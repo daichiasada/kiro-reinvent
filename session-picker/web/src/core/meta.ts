@@ -21,7 +21,7 @@ export const TRACKS: Record<string, TrackInfo> = {
   STG: { id: 'STG', ja: 'ストレージ', en: 'Storage' },
   NET: { id: 'NET', ja: 'ネットワーク', en: 'Networking' },
   CON: { id: 'CON', ja: 'コンテナ', en: 'Containers' },
-  MAM: { id: 'MAM', ja: 'マイグレーション・モダナイゼーション', en: 'Migration and modernization' },
+  MAM: { id: 'MAM', ja: '移行・モダナイゼーション', en: 'Migration and modernization' },
   DVT: { id: 'DVT', ja: 'デベロッパー・開発ツール', en: 'Developer tools' },
   ARC: { id: 'ARC', ja: 'アーキテクチャ', en: 'Architecture' },
   IND: { id: 'IND', ja: '業界・お客様事例', en: 'Industry and customer stories' },

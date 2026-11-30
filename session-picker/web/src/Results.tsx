@@ -3,7 +3,6 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Stack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
@@ -12,6 +11,7 @@ import type { ApiDay, ApiItem, RecommendResult } from './api';
 import { LEVEL_LABEL, MIN_GAP_MIN, TIGHT_MIN, sourceLink } from './core';
 import { dayLabel, hm, placeText } from './labels';
 import { AppIcon, iconEl } from './ui/icons';
+import { Choice, usePhone } from './ui/Choice';
 
 const REASON_TEXT: Record<string, string> = {
   daily_cap: 'ただいま混雑しているため、AI を使わない簡易おすすめを表示しています。時間をおいてもう一度お試しください。',
@@ -76,6 +76,7 @@ function DayView({ day }: { day: ApiDay }) {
           <li className="slot" key={it.id} data-testid={`slot-${day.date}-${i}`}>
             <Text type="label" className="slot-time">
               {hm(it.start)}
+              <span className="dash" aria-hidden="true"> – </span>
               <br />
               {hm(it.end)}
             </Text>
@@ -140,6 +141,7 @@ function Relaxed({ days }: { days: ApiDay[] }) {
             <li className="slot single">
               <Text type="label" className="slot-time">
                 {hm(it.start)}
+                <span className="dash" aria-hidden="true"> – </span>
                 <br />
                 {hm(it.end)}
               </Text>
@@ -167,6 +169,7 @@ export interface ResultsProps {
 }
 
 export function Results({ result, onCsv, onIcs, onHtml, htmlDisabled, onPrint, onShare, shareState, shareUrl, htmlNote }: ResultsProps) {
+  const phone = usePhone();
   const [view, setView] = useState<'all' | 'relaxed'>('all');
   const total = result.days.reduce((n, d) => n + d.items.length, 0);
   const shareable = result.mode === 'ai';
@@ -202,20 +205,39 @@ export function Results({ result, onCsv, onIcs, onHtml, htmlDisabled, onPrint, o
           {!shareable ? <Text type="supporting">簡易おすすめは共有リンクを作れません。</Text> : null}
           {shareState === 'copied' ? <Text type="supporting" data-testid="share-url">{shareUrl}</Text> : null}
           {shareState === 'failed' ? <Text type="supporting" color="accent">コピーできませんでした。リンク: {shareUrl}</Text> : null}
+          {phone ? (
+            <details className="no-print result-notes">
+              <summary>保存と公式カタログについて</summary>
+              <Stack gap={2}>
+                <Text type="supporting" className="no-print">
+            「公式カタログで見る」は、セッションコードで検索した状態の公式カタログ (AWS) を新しいタブで開きます。個別セッションのページは公開されていません。ICS には同じリンクを入れています。
+                </Text>
+                <Text type="supporting" className="no-print">
+            CSV と ICS は re:Translate のイベント画面の「取り込み」でそのまま読み込めます。時刻はラスベガス現地時間 (PST) です。
+                </Text>
+              </Stack>
+            </details>
+          ) : (
+            <>
           <Text type="supporting" className="no-print">
             「公式カタログで見る」は、セッションコードで検索した状態の公式カタログ (AWS) を新しいタブで開きます。個別セッションのページは公開されていません。ICS には同じリンクを入れています。
           </Text>
           <Text type="supporting" className="no-print">
             CSV と ICS は re:Translate のイベント画面の「取り込み」でそのまま読み込めます。時刻はラスベガス現地時間 (PST) です。
           </Text>
+            </>
+          )}
         </Stack>
       </Card>
 
       <nav className="no-print" aria-label="表示の切り替え">
-        <SegmentedControl label="表示" value={view} onChange={(v) => setView(v as 'all' | 'relaxed')}>
-          <SegmentedControlItem value="all" label="日ごとの候補" />
-          <SegmentedControlItem value="relaxed" label="1 日ゆったりプラン" />
-        </SegmentedControl>
+        <Choice
+          label="表示"
+          hideLabel
+          items={[{ id: 'all', ja: '日ごとの候補' }, { id: 'relaxed', ja: '1 日ゆったりプラン' }]}
+          value={view}
+          onChange={setView}
+        />
       </nav>
 
       {total === 0 ? (

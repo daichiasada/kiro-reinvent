@@ -1,5 +1,8 @@
 /* Layout glue and print rules. Colors, spacing and type use Astryx tokens only. */
-html { color-scheme: dark; }
+html { color-scheme: dark; scroll-padding-block-end: calc(var(--spacing-8) * 2); }
+h1, .cand-title { text-wrap: balance; word-break: auto-phrase; }
+.dash { display: none; }
+.result-notes summary { cursor: pointer; padding-block: var(--spacing-3); color: var(--color-text-secondary); }
 body { margin: 0; background: var(--color-background-body); color: var(--color-text-primary); }
 
 /* Two columns: the workspace (header, form, results, footer) and the chat panel on the right.
@@ -67,14 +70,14 @@ body { margin: 0; background: var(--color-background-body); color: var(--color-t
 .code { margin: 0; padding: var(--spacing-2); background: var(--color-background-body); border: 1px solid var(--color-border); border-radius: var(--radius-container); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-family-mono, monospace); font-size: var(--font-size-sm); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-1); }
 
-.chat-fab { /* allow-panel */ position: fixed; inset-block-end: var(--spacing-4); inset-inline-end: var(--spacing-4); z-index: 20; }
+.chat-fab { /* allow-panel */ position: fixed; inset-block-end: max(var(--spacing-4), env(safe-area-inset-bottom)); inset-inline-end: max(var(--spacing-4), env(safe-area-inset-right)); z-index: 20; }
 .chat-backdrop { /* allow-panel */ position: fixed; inset: 0; z-index: 25; border: 0; padding: 0; background: var(--color-background-body); opacity: 0.6; cursor: default; }
 
 .chips { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--spacing-1); }
 .chips legend { padding: 0; margin-block-end: var(--spacing-1); }
 
 .meta { display: inline-flex; align-items: center; gap: var(--spacing-1); min-width: 0; }
-.chips button[aria-pressed] { border: 1px solid var(--color-border-emphasized); min-height: var(--spacing-8); }
+.chips button[aria-pressed], .choice button[aria-pressed] { border: 1px solid var(--color-border-emphasized); min-height: var(--spacing-8); }
 
 .day > h2 { margin-block: 0 var(--spacing-3); padding-block-end: var(--spacing-1); border-bottom: 1px solid var(--color-border); }
 .slots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--spacing-3); }
@@ -112,12 +115,18 @@ body { margin: 0; background: var(--color-background-body); color: var(--color-t
   .chat-panel { /* allow-panel */ position: fixed; inset-block: 0; inset-inline-end: 0; width: min(26rem, 100vw); z-index: 30; }
 }
 @media (max-width: 520px) {
+  .workspace { padding-block-end: calc(var(--spacing-8) * 2 + env(safe-area-inset-bottom)); }
+  .privacy summary, .chat-panel summary { padding-block: var(--spacing-3); }
+  .drop { padding: var(--spacing-2); }
   .slot, .slot.single { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-1); }
   .slot > .cand.rank-2 { grid-column: 1; }
   .slot-time { padding-block-start: 0; }
   .slot-time br { display: none; }
+  .slot-time .dash { display: inline; }
   .between { padding-inline-start: var(--spacing-2); margin-inline-start: 0; }
 }
+/* Thumb sized hit areas for the collapsible section headers (phones and any touch screen). */
+@media (max-width: 520px), (pointer: coarse) { .astryx-collapsible-trigger { padding-block: var(--spacing-3); border-block: 1px solid transparent; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 
 /* Print: results only, light paper, no controls. */

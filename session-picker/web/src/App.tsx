@@ -356,7 +356,7 @@ export function App() {
           onDrop={(e) => { e.preventDefault(); setDragging(false); void importFile(e.dataTransfer.files[0]); }}
         >
           <Button label="JSON で保存" icon={iconEl('download')} variant="secondary" size="sm" tooltip="条件、チャット、結果 (あれば) を JSON ファイルに保存します" onClick={() => void saveJson()} data-testid="export-json" />
-          <Button label="取り込んで再開 (JSON / HTML)" icon={iconEl('upload')} variant="secondary" size="sm" tooltip="保存した JSON または HTML をここにドロップしても読み込めます" onClick={() => fileRef.current?.click()} data-testid="import-html" />
+          <Button label="取り込んで再開" icon={iconEl('upload')} variant="secondary" size="sm" tooltip="保存した JSON または HTML を選びます。ここにドロップしても読み込めます" onClick={() => fileRef.current?.click()} data-testid="import-html" />
           <Text type="supporting" className="drop-note" data-testid="json-note">保存するファイルにはチャットの内容 (会話と要約) が含まれます。共有する前に確認してください。</Text>
           <input ref={fileRef} type="file" accept=".json,.html,application/json,text/html" hidden data-testid="import-file" onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
         </section>
@@ -366,7 +366,7 @@ export function App() {
         <Card padding={4}>
           <Stack gap={4}>
             <Button
-              label={formOpen ? '条件フォームを閉じる' : '条件フォームを開く (チャットと同じ条件)'}
+              label={formOpen ? '条件フォームを閉じる' : '条件フォームを開く'}
               icon={iconEl('sliders')}
               variant="secondary"
               onClick={() => setFormOpen((o) => !o)}
@@ -462,6 +462,7 @@ export function App() {
         if (p) setChatError(p);
         else {
           setChatError(null);
+          if (narrow) setDrawerOpen(false); // on a phone the drawer covers the page: show the answer
           makeRecommend(form);
         }
       }}

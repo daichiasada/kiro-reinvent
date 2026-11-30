@@ -1,6 +1,5 @@
 import { Button } from '@astryxdesign/core/Button';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Slider } from '@astryxdesign/core/Slider';
 import { Stack } from '@astryxdesign/core/Stack';
@@ -11,6 +10,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { DAYS, DEFAULT_INPUT, FORMATS, LIMITS, TRACKS, type Experience, type Format, type Goal, type PickerInput } from './core';
 import { VENUE_CHOICES, dayLabel } from './labels';
+import { Choice } from './ui/Choice';
 import { iconEl } from './ui/icons';
 
 /** Tracks offered as chips (the server accepts any of the catalog tracks, at most 6). */
@@ -178,23 +178,8 @@ export function Form({ value: s, onChange, onSubmit, isLoading }: Props) {
       aria-label="おすすめ条件"
     >
       <Stack gap={4}>
-        <Stack gap={1}>
-          <Text type="label">あなたのレベル</Text>
-          <SegmentedControl label="あなたのレベル" layout="fill" value={s.experience} onChange={(v) => set('experience', v as Experience)}>
-            {EXPERIENCE.map((x) => (
-              <SegmentedControlItem key={x.id} value={x.id} label={x.ja} />
-            ))}
-          </SegmentedControl>
-        </Stack>
-
-        <Stack gap={1}>
-          <Text type="label">参加の目的</Text>
-          <SegmentedControl label="参加の目的" layout="fill" value={s.goal} onChange={(v) => set('goal', v as Goal)}>
-            {GOALS.map((x) => (
-              <SegmentedControlItem key={x.id} value={x.id} label={x.ja} />
-            ))}
-          </SegmentedControl>
-        </Stack>
+        <Choice label="あなたのレベル" items={EXPERIENCE} value={s.experience} onChange={(v) => set('experience', v)} />
+        <Choice label="参加の目的" items={GOALS} value={s.goal} onChange={(v) => set('goal', v)} />
 
         <Chips legend="興味のある分野" limit={MAX_TRACKS} items={TRACK_CHOICES.map((id) => ({ id, ja: TRACKS[id].ja }))} value={s.tracks} onToggle={(id) => set('tracks', toggle(s.tracks, id))} />
 
