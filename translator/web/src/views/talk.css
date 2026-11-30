@@ -18,13 +18,16 @@
   position: relative; z-index: 1; flex: none; width: 3.25rem; height: 3.25rem; border-radius: 50%; display: grid; place-items: center;
   background: var(--color-accent); color: var(--color-on-accent);
 }
-.mic-ring {
-  position: absolute; inset-inline-start: var(--spacing-2); inset-block-start: 50%; width: 3.25rem; height: 3.25rem; margin-block-start: -1.625rem; border-radius: 50%;
+/* The level ring is drawn by the icon itself (::before), so it always sits exactly behind it, whatever the button
+   layout does with the icon. The old <span class="mic-ring"> elements stay in the markup but draw nothing. */
+.mic-ring { display: none; }
+.mic-icon::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 50%;
   background: var(--color-error); opacity: 0; transform: scale(calc(1 + var(--level) * 0.9)); transition: transform 0.1s linear;
 }
 .mic.live { border-color: var(--color-error); }
 .mic.live .mic-icon { background: var(--color-error); color: var(--color-background-body); }
-.mic.live .mic-ring { opacity: 0.35; }
+.mic.live .mic-icon::before { opacity: 0.35; }
 .mic-label { font-size: var(--font-size-base); text-wrap: balance; text-align: start; min-width: 0; }
 .mic.big { padding: var(--spacing-2); margin: 0; min-height: 0; }
 
@@ -153,7 +156,7 @@
 @keyframes scan { from { background-position: 0 100%; } to { background-position: 0 -100%; } }
 @media (prefers-reduced-motion: reduce) {
   .bubble, .sub-line, .ar-label, .scanning, .caret, .bubble.partial .main::after { animation: none; }
-  .mic-ring { transition: none; }
+  .mic-icon::before { transition: none; }
 }
 
 /* ---------- Memo / report ---------- */
@@ -172,7 +175,6 @@
 .memo-actions > button.mic { padding-inline-start: var(--spacing-1); gap: var(--spacing-2); }
 .memo-actions > :not(.mic) { flex: none; }
 .memo-actions .mic-icon { width: 2.75rem; height: 2.75rem; }
-.memo-actions .mic-ring { inset-inline-start: var(--spacing-1); width: 2.75rem; height: 2.75rem; margin-block-start: -1.375rem; }
 .md { white-space: normal; }
 .md h1 { font-size: var(--font-size-xl); margin: var(--spacing-1) 0 var(--spacing-3); text-wrap: balance; }
 .md h2 { font-size: var(--font-size-lg); margin: var(--spacing-4) 0 var(--spacing-1-5); color: var(--color-text-accent); text-wrap: balance; }
