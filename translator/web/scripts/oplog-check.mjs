@@ -17,9 +17,10 @@ writeFileSync(entryFile, [
   `export * from '${lib}/oplog/settings.ts';`,
   `export * from '${lib}/oplog/log.ts';`,
   `export { replyOutcome } from '${lib}/oplog/voiceLog.ts';`,
-  `export { putOp, listOpRecords, getText, putText, oplogUsage, prune, deleteAllTexts } from '${lib}/oplog/db.ts';`,
+  `export { putOp, listOpRecords, getText, putText, oplogUsage, prune, deleteAllTexts, dumpOplogDb, restoreOplogDb } from '${lib}/oplog/db.ts';`,
   `export { buildTimeline } from '${lib}/timeline/build.ts';`,
-  `export { toExportItems, parseImport, KIND_LABEL, toJson, toHtml, toMarkdown, importedToTimeline } from '${lib}/timeline/export.ts';`,
+  `export { isOpKind } from '${lib}/timeline/types.ts';
+  export { toExportItems, parseImport, KIND_LABEL, toJson, toHtml, toMarkdown, importedToTimeline } from '${lib}/timeline/export.ts';`,
   `export { buildFacts, validateDraft } from '${lib}/timeline/aiFacts.ts';`,
   `export { toFix } from '${lib}/timeline/locLog.ts';`,
   `export { VENUES } from '${lib}/venues.ts';`,
@@ -53,6 +54,7 @@ function fakeIDB() {
         put: (v) => { const r = req(); st.rows.set(key(v), structuredClone(v)); fire(r, key(v)); return r; },
         get: (k) => { const r = req(); fire(r, st.rows.has(k) ? structuredClone(st.rows.get(k)) : undefined); return r; },
         getAll: () => { const r = req(); fire(r, [...st.rows.values()].map((v) => structuredClone(v))); return r; },
+        getAllKeys: () => { const r = req(); fire(r, [...st.rows.keys()]); return r; },
         count: () => { const r = req(); fire(r, st.rows.size); return r; },
         delete: (k) => { const r = req(); st.rows.delete(k); fire(r, undefined); return r; },
         clear: () => { const r = req(); st.rows.clear(); fire(r, undefined); return r; },
@@ -114,7 +116,7 @@ const rec = (kind, t, data = {}, o = {}) => ({ id: o.id ?? `${kind}-${t}`, kind,
 
 // ---- schema ----
 eq(O.OPLOG_SCHEMA_VERSION, 1, 'schema version');
-eq([...O.OP_KINDS], ['captions', 'translate', 'voice', 'reco', 'report'], 'kinds');
+eq([...O.OP_KINDS], ['captions', 'translate', 'voice', 'reco', 'report', 'announce'], 'kinds');
 ok(O.oplogEnabled() && O.captionTextEnabled() && O.showOpsPref(), 'all switches default to ON');
 O.setOplogEnabled(false); ok(!O.oplogEnabled(), 'switch off'); O.setOplogEnabled(true);
 
@@ -155,6 +157,7 @@ const ops = [
   rec('voice', at('2026-11-30T14:00:00-08:00'), { heard: 'あ', action: 'unknown', actionLabel: '不明な操作', result: 'failed', reply: '' }, { id: 'v3' }),
   rec('reco', at('2026-11-30T08:00:00-08:00'), { day: '2026-11-30', generatedAt: 1, interest: 'AI', cands: 30, titles: ['T1'], ai: true, adopted: 5 }, { id: 'rc' }),
   rec('report', at('2026-11-30T18:00:00-08:00'), { op: 'memo', reportId: 'r', title: 'R', photoCount: 1 }, { id: 'rp' }),
+  rec('announce', at('2026-11-30T10:30:00-08:00'), { lines: 3, durationSec: 12.4, audioSec: 15, spoken: true, textSaved: true, reason: 'silence', sensitivity: 'medium' }, { id: 'an', end: at('2026-11-30T10:30:12-08:00') }),
 ];
 const conv = (id, iso) => ({ id, startedAt: at(iso), endedAt: at(iso) + 5 * MIN, langs: ['en-US', 'ja-JP'], items: [] });
 const memo = { id: 'm1', reportId: 'r', at: at('2026-11-30T13:00:05-08:00'), kind: 'text', text: '資料を読む' };
@@ -176,14 +179,16 @@ eq(vg.map((i) => [i.title, i.ops.length]), [['音声操作 2 件', 2], ['音声�
 eq(vg[0].links, ['entry:m1'], 'the voice group links the memo it saved, which stays its own item');
 ok(by['entry:m1'] && items.filter((i) => i.kind === 'memo').length === 1, 'the memo is not duplicated');
 ok(by['op:rc'].kind === 'reco' && by['op:rp'].kind === 'report', 'reco and report items');
-ok(!items.some((i) => i.status === 'inferred' && i.evidence.some((e) => ['captions', 'voice', 'reco', 'report', 'translate'].includes(e))), 'operation items never create inferred stays');
+ok(by['op:an'] && by['op:an'].kind === 'announce' && by['op:an'].title === 'アナウンスを聞き取り' && by['op:an'].text.includes('3 行') && by['op:an'].text.includes('日本語で読み上げ'), 'announce item shows lines and spoken Japanese');
+ok(O.isOpKind('announce') && O.KIND_LABEL.announce === 'アナウンス', 'announce is an operation kind with a label');
+ok(!items.some((i) => i.status === 'inferred' && i.evidence.some((e) => ['captions', 'voice', 'reco', 'report', 'translate', 'announce'].includes(e))), 'operation items never create inferred stays');
 const hid = O.buildTimeline({ ...inp, overrides: [{ id: 'op:rc', hidden: true }] });
 ok(hid.find((i) => i.id === 'op:rc').hidden === true, 'an operation item can be hidden like any other');
 const none = O.buildTimeline({ ...inp, ops: undefined });
 ok(none.some((i) => i.id === 'conv:c1') && !none.some((i) => i.kind === 'captions'), 'without the log everything is as before');
-ok(Object.keys(O.KIND_LABEL).length === 13, 'every timeline kind has a label');
+ok(Object.keys(O.KIND_LABEL).length === 14, 'every timeline kind has a label');
 const ex = O.toExportItems(items, {});
-ok(!ex.some((i) => ['captions', 'translate', 'voice', 'reco', 'report'].includes(i.kind)), 'export items (the body) never contain operation-log kinds');
+ok(!ex.some((i) => ['captions', 'translate', 'voice', 'reco', 'report', 'announce'].includes(i.kind)), 'export items (the body) never contain operation-log kinds');
 const facts0 = O.buildFacts(items, ['2026-11-30']);
 ok(!facts0.text.includes('音声操作') && !facts0.text.includes('字幕'), 'operation items are not sent to the AI report facts by default');
 
@@ -206,7 +211,7 @@ ok(mdAt > 0 && onMd.slice(0, mdAt).indexOf('字幕で聞いた') < 0 && onMd.sli
 ok(!/音声操作|おすすめを作成/.test(onHtml.slice(0, bodyEnd)), 'HTML body has no operation items even when attached to a session');
 const jOn = JSON.parse(O.toJson(items, { ...eo, includeOps: true }));
 eq(jOn.oplog.version, O.OPLOG_SCHEMA_VERSION, 'JSON oplog block carries its version');
-ok(jOn.items.every((i) => !['captions', 'translate', 'voice', 'reco', 'report'].includes(i.kind)) && jOn.oplog.items.length === items.filter((i) => ['captions', 'translate', 'voice', 'reco', 'report'].includes(i.kind)).length, 'JSON: body items and oplog items are separate lists');
+ok(jOn.items.every((i) => !['captions', 'translate', 'voice', 'reco', 'report', 'announce'].includes(i.kind)) && jOn.oplog.items.length === items.filter((i) => ['captions', 'translate', 'voice', 'reco', 'report', 'announce'].includes(i.kind)).length, 'JSON: body items and oplog items are separate lists');
 const rt = O.parseImport(JSON.stringify(jOn));
 ok(rt.ok && rt.oplogCount === jOn.oplog.items.length && rt.items.filter((i) => i.kind === 'voice').length === 2, 'JSON round trip keeps the operation log');
 ok(O.parseImport(O.toJson(items, eo)).ok && O.parseImport(O.toJson(items, eo)).oplogCount === 0, 'JSON without the switch imports with no operation log');
@@ -380,6 +385,18 @@ await O.whenIdle();
 const after = await O.listOpRecords();
 ok(after.length === 1 && after[0].data.lines !== 3 && after[0].data.lines !== 4, 'switching the log off stops a running session from saving (updateOp and finishOp)');
 O.setOplogEnabled(true);
+await O.deleteAllOps();
+// ---- announce: logged like captions, kept by cloud backup (dump / restore of this DB, no kind filter) ----
+const an = O.startOp('announce', { lines: 0 });
+O.finishOp(an, { lines: 2, durationSec: 9, audioSec: 8, spoken: true, textSaved: true, reason: 'silence', sensitivity: 'medium' });
+O.saveCaptionText(an, [{ at: 1, en: 'Attention please.', ja: 'ご注意ください。' }], 1);
+await O.whenIdle();
+const dump = JSON.parse(JSON.stringify(await O.dumpOplogDb()));
+ok(dump.ops.some((r) => r.kind === 'announce' && r.done) && dump.texts.some((t) => t.id === an), 'backup dump holds the announce record and its text');
+await O.deleteAllOps();
+eq(await O.restoreOplogDb(dump), 2, 'restore adds the announce record and its text back');
+ok((await O.listOpRecords()).some((r) => r.kind === 'announce' && r.data.lines === 2), 'restored announce record is intact');
+eq(await O.restoreOplogDb(dump), 0, 'restoring again adds nothing (never overwrites)');
 await O.deleteAllOps();
 eq(O.replyOutcome('山田さんというメンバーは見つかりません。'), 'failed', 'a "not found" reply is a failed voice command');
 eq(O.replyOutcome('削除できるメモがありません。'), 'failed', 'nothing to delete is failed');

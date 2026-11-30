@@ -4,6 +4,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { useEffect, useRef, useState } from 'react';
 import { AppIcon, iconEl } from '../ui/icons';
@@ -11,12 +12,14 @@ import './talk.css';
 import { useCamera, useSimCaptions, useTranscriber, useWakeLock } from '../lib/hooks';
 import { logCaptions } from '../lib/oplog/captionsLog';
 import type { CaptionLine } from '../lib/oplog/types';
+import { StandbyPanel } from './StandbyPanel';
 
 /**
  * Keynote / session mode: English speech → live Japanese subtitles,
  * overlaid on the rear camera so it feels like subtitles on the stage.
  */
 export function CaptionsView() {
+  const [mode, setMode] = useState<'subs' | 'standby'>('subs');
   const [camera, setCamera] = useState(true);
   const [size, setSize] = useState(26);
   const [history, setHistory] = useState(false);
@@ -27,7 +30,7 @@ export function CaptionsView() {
   const live = useSimCaptions({ max: 1000 });
   const t = useTranscriber(live.push, { autoRestart: true, stability: 'high' });
   const camError = useCamera(videoRef, camera);
-  useWakeLock(t.state !== 'idle');
+  useWakeLock(t.state !== 'idle' && mode === 'subs');
 
   const visible = history ? live.items : live.items.slice(-3);
   useEffect(() => {
@@ -56,8 +59,30 @@ export function CaptionsView() {
     return logCaptions(() => ({ lines: [...seen.current.values()], ar: cameraRef.current }));
   }, [running]);
 
+  const switchMode = (m: 'subs' | 'standby') => {
+    if (m === 'standby') t.stop();
+    setMode(m);
+  };
+  const modeBar = (
+    <div className={`cap-mode ${mode === 'standby' ? 'inline' : ''}`}>
+      <SegmentedControl label="字幕の使い方" size="lg" layout="fill" value={mode} onChange={(v) => switchMode(v as 'subs' | 'standby')}>
+        <SegmentedControlItem value="subs" label="字幕" icon={iconEl('captions', 16)} data-testid="cap-mode-subs" />
+        <SegmentedControlItem value="standby" label="待ち受け" icon={iconEl('megaphone', 16)} data-testid="cap-mode-standby" />
+      </SegmentedControl>
+    </div>
+  );
+  if (mode === 'standby') {
+    return (
+      <div className="captions has-mode">
+        {modeBar}
+        <StandbyPanel />
+      </div>
+    );
+  }
+
   return (
-    <div className="captions">
+    <div className="captions has-mode">
+      {modeBar}
       {camera && <video ref={videoRef} className="bg-video" playsInline muted />}
       <div className="toolbar">
         <ToggleButton label="AR" icon={iconEl('camera')} isPressed={camera} onPressedChange={setCamera} data-testid="cap-ar" />

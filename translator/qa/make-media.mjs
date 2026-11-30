@@ -28,6 +28,71 @@ async function wav(name, text, voice, lang, lead = 0.5, tail = 2) {
   writeFileSync(out + name, Buffer.concat([h, pcm]));
 }
 
+// ---- Announcement standby (FEAT-004): PA announcement over venue chatter ----
+// Synthetic only: Polly voices talking at once (babble) plus pink noise. It is NOT real venue noise (no real
+// hall recording was available); see ANNOUNCE_DESIGN.md for what that does and does not show.
+{
+  let seed = 20261201;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const toF = (b) => Float32Array.from({ length: b.length >> 1 }, (_, i) => b.readInt16LE(i * 2) / 32768);
+  const rmsOf = (a) => Math.sqrt(a.reduce((x, v) => x + v * v, 0) / Math.max(1, a.length));
+  const scaleTo = (a, rms) => { const g = rms / (rmsOf(a) || 1); return a.map((v) => v * g); };
+  const mix = (len, parts) => {
+    const o = new Float32Array(len);
+    for (const [a, at] of parts) for (let i = 0; i < a.length && at + i < len; i++) o[at + i] += a[i];
+    return o;
+  };
+  const pink = (len) => { // Paul Kellet filter
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    return Float32Array.from({ length: len }, () => {
+      const w = rnd() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+      b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+      const o = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362; b6 = w * 0.115926;
+      return o;
+    });
+  };
+  const toBuf = (a) => { const b = Buffer.alloc(a.length * 2); a.forEach((v, i) => b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v * 32767))), i * 2)); return b; };
+  const R = 16000;
+  const chatter = [
+    ['Kendra', 'en-US', 'Did you see the keynote this morning? I thought the agents demo was really impressive, and the new pricing slide was a surprise.'],
+    ['Kevin', 'en-US', 'I am heading to the expo hall after lunch. Do you want to grab a coffee first, or should we go to the builders session?'],
+    ['Salli', 'en-US', 'My badge scanner stopped working, so I had to go back to the registration desk and wait in line for twenty minutes.'],
+    ['Joey', 'en-US', 'The shuttle to the other hotel leaves every fifteen minutes, but the line is long, so maybe we should just walk over there.'],
+    ['Ivy', 'en-US', 'We are building a customer support assistant, and honestly the hardest part has been evaluating the answers it gives.'],
+    ['Justin', 'en-US', 'Have you tried the new chalk talk? They said there would be seats left, but when I arrived the room was already full.'],
+  ];
+  const voices = [];
+  for (const [v, l, t] of chatter) voices.push(toF(await synth(t, v, l)));
+  const VOICE_RMS = 0.05; // reference level of one chatter voice before mixing
+  const babbleLen = 40 * R;
+  const babble = (len) => { // each voice loops with a different offset so they overlap randomly
+    const parts = [];
+    voices.forEach((a, k) => { for (let at = -Math.floor(rnd() * a.length); at < len; at += a.length + Math.floor((0.4 + k * 0.25) * R)) parts.push([at < 0 ? a.subarray(-at) : a, Math.max(0, at)]); });
+    return mix(len, parts);
+  };
+  const base = babble(babbleLen);
+  const BABBLE_RMS = 0.012; // about -38 dBFS: loud chatter in a hall, as the phone sees it
+  const noise = mix(babbleLen, [[scaleTo(base, BABBLE_RMS), 0], [scaleTo(pink(babbleLen), 0.004), 0]]);
+  const sentence = 'Attention please. The keynote will begin in 10 minutes. Please take your seats.';
+  const ann = toF(await synth(sentence, 'Joanna', 'en-US'));
+  const ANN_RMS = 0.05; // about -26 dBFS speech, ~12 dB above the chatter rms
+  const annS = scaleTo(ann, ANN_RMS);
+  const floor = scaleTo(pink(30 * R), 0.002);
+  const lead = 8 * R; // chatter alone for 8 s (the room is already noisy when standby starts), then the announcement
+  const total = lead + annS.length + 9 * R;
+  const clip = mix(total, [[floor.subarray(0, total), 0], [noise.subarray(0, total), 0], [annS, lead]]);
+  await wav('announce-clip.wav', toBuf(clip), '', '', 0, 0);
+  await wav('announce-voice.wav', toBuf(mix(annS.length + 12 * R, [[annS, 2 * R]])), '', '', 0, 0);
+  await wav('announce-noise.wav', toBuf(noise.subarray(0, 26 * R)), '', '', 0, 0);
+  // Long chatter-only clip for the offline false-positive measurement (fed to scripts, not to Chrome).
+  await wav('announce-quiet.wav', toBuf(floor.subarray(0, 10 * R)), '', '', 0, 0); // quiet room floor (measurement only)
+  await wav('announce-noise-long.wav', toBuf(noise), '', '', 0, 0);
+  writeFileSync(out + 'announce-clip.json', JSON.stringify({ sentence, annStartSec: lead / R, annSec: annS.length / R, totalSec: total / R, babbleRms: BABBLE_RMS, annRms: ANN_RMS, noisePinkRms: 0.004, floorPinkRms: 0.002 }, null, 1));
+  console.log('announce media ready');
+  if (process.env.ANNOUNCE_ONLY) process.exit(0);
+}
+
 await wav('en.wav', 'Welcome to re Invent. Today we are announcing three new services for builders. Let me show you how agents can deploy your application in minutes.', 'Matthew', 'en-US');
 await wav('ja.wav', 'すみません、基調講演の会場はどこですか。', 'Kazuha', 'ja-JP');
 

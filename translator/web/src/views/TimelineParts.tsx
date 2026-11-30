@@ -8,7 +8,7 @@ import { AppIcon, type IconKey } from '../ui/icons';
 
 export const KIND_ICON: Record<TimelineKind, IconKey> = {
   session: 'ticket', photo: 'image', memo: 'notebook', move: 'route', stay: 'pin', conv: 'chat', cam: 'camera', ask: 'search',
-  captions: 'captions', translate: 'translate', voice: 'mic', reco: 'sparkles', report: 'file',
+  captions: 'captions', translate: 'translate', voice: 'mic', reco: 'sparkles', report: 'file', announce: 'megaphone',
 };
 
 /** Where a photo comes from: a Blob on this device, or a data URL from an imported file. */

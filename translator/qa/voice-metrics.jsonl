@@ -140,3 +140,8 @@
 {"label":"oplog-two-tabs","listenMs":3336,"haikuCalls":1,"inputTokens":4077,"outputTokens":20,"pollyChars":44,"novaCalls":0}
 {"label":"oplog-broken","listenMs":3315,"haikuCalls":1,"inputTokens":4077,"outputTokens":20,"pollyChars":44,"novaCalls":0}
 {"label":"translate mode (1 line, 2 replies)","listenMs":57744,"haikuCalls":2,"inputTokens":4406,"outputTokens":53,"pollyChars":120,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":66820,"haikuCalls":2,"inputTokens":4406,"outputTokens":53,"pollyChars":121,"novaCalls":0}
+{"label":"oplog-next","listenMs":3343,"haikuCalls":1,"inputTokens":4083,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"oplog-memo","listenMs":5322,"haikuCalls":1,"inputTokens":4095,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"oplog-two-tabs","listenMs":3399,"haikuCalls":1,"inputTokens":4083,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"oplog-broken","listenMs":3344,"haikuCalls":1,"inputTokens":4083,"outputTokens":20,"pollyChars":44,"novaCalls":0}

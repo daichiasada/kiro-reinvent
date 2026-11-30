@@ -1,6 +1,6 @@
 import type { Entry } from '../db';
 import { minutesOf, groupVoice } from '../oplog/group';
-import type { CaptionsData, OpRecord, RecoData, ReportData, TranslateData, VoiceData } from '../oplog/types';
+import type { AnnounceData, CaptionsData, OpRecord, RecoData, ReportData, TranslateData, VoiceData } from '../oplog/types';
 import type { TimelineItem } from './types';
 
 /** Pure: timeline items for the operation log. `placeAt` is build.ts's fix lookup. */
@@ -36,6 +36,12 @@ export function opItems(ops: OpRecord[], entries: Entry[], placeAt: (ts: number)
         kind: 'translate', start: r.at, end, title: `翻訳モード (${minutesOf(end - r.at)}分)`,
         text: [SPEED[d.speed] ?? d.speed, d.earphone ? 'イヤホンあり' : 'イヤホンなし', `返事 ${d.replies} 件`].join(' / '),
       }, 'translate'));
+    } else if (r.kind === 'announce') {
+      const d = r.data as unknown as AnnounceData;
+      out.push(mk(r, {
+        kind: 'announce', start: r.at, end: Math.max(end, r.at), title: 'アナウンスを聞き取り',
+        text: `${d.lines} 行 / ${Math.max(1, Math.round(d.durationSec))} 秒${d.spoken ? ' / 日本語で読み上げ' : ''}${r.recovered ? ' / 途中で中断' : ''}`,
+      }, 'announce'));
     } else if (r.kind === 'reco') {
       const d = r.data as unknown as RecoData;
       out.push(mk(r, {

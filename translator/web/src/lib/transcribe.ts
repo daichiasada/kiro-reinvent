@@ -121,3 +121,46 @@ export async function startTranscription(o: StartOptions): Promise<Transcription
     setMuted: mic.setMuted,
   };
 }
+
+export interface FeedOptions {
+  onEvent(e: TranscriptEvent): void;
+  /** Called once if the stream fails or the service ends it, not after stop(). */
+  onEnd(err?: unknown): void;
+}
+
+/**
+ * English transcription of audio that someone else owns (announcement standby): chunks come from `audio`,
+ * the microphone stays open outside. Ends cleanly when `audio` ends; `stop()` is for giving up early.
+ * startTranscription (conversation, captions, re:Voice) is not affected.
+ */
+export async function startTranscriptionOn(audio: AsyncIterable<Uint8Array>, o: FeedOptions): Promise<{ stop(): void }> {
+  let stopped = false;
+  const response = await transcribe().send(
+    new StartStreamTranscriptionCommand({
+      MediaEncoding: 'pcm',
+      MediaSampleRateHertz: 16000,
+      LanguageCode: 'en-US',
+      EnablePartialResultsStabilization: true,
+      PartialResultsStability: 'high',
+      AudioStream: (async function* () {
+        for await (const chunk of audio) yield { AudioEvent: { AudioChunk: chunk } };
+      })(),
+    }),
+  );
+  void (async () => {
+    try {
+      for await (const event of response.TranscriptResultStream ?? []) {
+        for (const r of event.TranscriptEvent?.Transcript?.Results ?? []) {
+          const text = r.Alternatives?.[0]?.Transcript?.trim();
+          if (!text || !r.ResultId) continue;
+          const words = r.Alternatives?.[0]?.Items?.length ? wordsOf(r.Alternatives[0].Items) : undefined;
+          o.onEvent({ id: r.ResultId, text, partial: !!r.IsPartial, lang: 'en-US', words });
+        }
+      }
+      if (!stopped) o.onEnd();
+    } catch (err) {
+      if (!stopped) o.onEnd(err);
+    }
+  })();
+  return { stop: () => { stopped = true; } };
+}

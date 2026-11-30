@@ -195,8 +195,12 @@ export function useLiveTranslate(opts: { onFinal?: (u: Utterance) => void; parti
  * words are cut into phrases, translated by Nova Micro (Amazon Translate as fallback) and appended to the
  * Japanese line of their utterance. On-screen text of a phrase may be revised until the phrase is done.
  */
-export function useSimCaptions(opts: { max?: number } = {}) {
+export function useSimCaptions(opts: { max?: number; /** Speak the Japanese (announcement standby). Default off: captions are silent. */ speak?: boolean; onSpeakingChange?: (speaking: boolean) => void } = {}) {
   const max = opts.max ?? 200;
+  const speakRef = useRef(!!opts.speak);
+  speakRef.current = !!opts.speak;
+  const speakingCb = useRef(opts.onSpeakingChange);
+  speakingCb.current = opts.onSpeakingChange;
   const [items, setItems] = useState<Utterance[]>([]);
   const engine = useRef<InterpretEngine | null>(null);
   const phrases = useRef(new Map<string, Map<number, string>>());
@@ -211,14 +215,17 @@ export function useSimCaptions(opts: { max?: number } = {}) {
         setItems((prev) => prev.map((u) => (u.id === sourceId ? { ...u, translated: joined } : u)));
       },
       onError: (err) => console.warn('interpret failed', err),
+      onSpeakingChange: (s) => speakingCb.current?.(s),
     });
-    e.setMuted(true);
+    e.setMuted(!speakRef.current);
     engine.current = e;
     return () => {
       e.stop();
       engine.current = null;
     };
   }, []);
+
+  useEffect(() => engine.current?.setMuted(!opts.speak), [opts.speak]);
 
   const push = useCallback(
     (ev: TranscriptEvent) => {

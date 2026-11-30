@@ -152,3 +152,15 @@ Tool: `npx modern-web-guidance@latest` (1.0.1). Each row is a real `search` quer
 | 相手に見せる | fullscreen dialog back button close | `platform-controls-dismiss-dialog` | adopted | The card is an Astryx `Dialog` (`variant="fullscreen"`), a modal `<dialog>`, so Escape and the Android back gesture (close request) close it without a `history.pushState` hack. A visible 閉じる button is always there. Back gesture is not verified on a real device. |
 | 相手に見せる | fullscreen dialog back button close | `dialog` | adopted | Focus moves into the dialog and returns on close (Astryx). The Fullscreen API was not used: the dialog already covers the viewport and needs no permission prompt. |
 | 会話 | fullscreen dialog back button close | `light-dismiss-a-dialog` | not adopted | A stray tap while showing the phone to someone should not close the card. |
+
+## アナウンス待ち受け (task-solo-conv-quality-announce FEAT-004)
+
+`npx modern-web-guidance@latest search "audio worklet"` / `"wake lock"` / `"vibration"` を実行した。3 つとも専用のガイドは見つからず、近いものを参照した。
+
+| Screen | Search phrase | Guide ID | Decision | Reason |
+|---|---|---|---|---|
+| 字幕 / 待ち受け | audio worklet | `custom-ml-model-inference` | not adopted (記録のみ) | 端末内で小さな音声モデルを動かす案 (Silero VAD + ONNX Runtime Web) に当たる。追加の読み込みが数 MB になり、合成の雑踏では音量と帯域の検出器で足りたので見送り。ANNOUNCE_DESIGN.md に比較を記録。 |
+| 字幕 / 待ち受け | audio worklet | `privacy` | adopted | データを最小にする: 待ち受け中の音声は端末内の 3 秒のリングバッファだけに置き、検出したときだけ送る。音声は保存しない。 |
+| 字幕 / 待ち受け | audio worklet | `performance` | adopted | 既存の `/pcm-worklet.js` はそのまま (100 ms の塊)。特徴の計算は 100 ms ごとに 1024 点 FFT 2 回だけ。画面の更新は 250 ms に 1 回に間引く。 |
+| 字幕 / 待ち受け | wake lock | (該当なし) | adopted (既存) | 既存の `useWakeLock` (Screen Wake Lock API、`visibilitychange` で取り直し) を待ち受け中に使う。画面オフ・バックグラウンドでマイクが止まる可能性は API では防げないので、画面に注意を出す。 |
+| 字幕 / 待ち受け | vibration | `form-factor-adaptation` | adopted | 設定の切り替え (SegmentedControl) は 2.75rem 以上、スイッチは余白つきの行で 44px の押せる場所を確保。振動は `navigator.vibrate?.()` を try で囲み、無い端末 (iOS Safari など) では何もしない。 |

@@ -5,8 +5,8 @@
  */
 export const OPLOG_SCHEMA_VERSION = 1;
 
-export type OpKind = 'captions' | 'translate' | 'voice' | 'reco' | 'report';
-export const OP_KINDS: readonly OpKind[] = ['captions', 'translate', 'voice', 'reco', 'report'];
+export type OpKind = 'captions' | 'translate' | 'voice' | 'reco' | 'report' | 'announce';
+export const OP_KINDS: readonly OpKind[] = ['captions', 'translate', 'voice', 'reco', 'report', 'announce'];
 
 export interface OpRecord {
   id: string;
@@ -32,6 +32,21 @@ export interface CaptionsData {
   /** Caption text was saved (the switch was on). The text itself lives in the `texts` store. */
   textSaved: boolean;
   stability?: string;
+}
+/** One announcement caught by the standby mode (字幕 tab). The text itself lives in the `texts` store, like captions. */
+export interface AnnounceData {
+  /** Final English lines heard in this detection. */
+  lines: number;
+  /** Seconds from detection to the end of the session. */
+  durationSec: number;
+  /** Audio seconds sent to Transcribe (pre-roll included): what the hour cap counts. */
+  audioSec: number;
+  /** Japanese was spoken into the earphones. */
+  spoken: boolean;
+  textSaved: boolean;
+  /** silence: the announcement ended. max: cut at the longest session. cap: hourly cap reached. stop: standby switched off. error. */
+  reason: string;
+  sensitivity: string;
 }
 export interface TranslateData {
   speed: 'fast' | 'balanced' | 'accurate';

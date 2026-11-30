@@ -34,6 +34,7 @@ re:Voice の翻訳モードを、「文が終わってから訳す」方式か�
 
 - 文末 (. ? !) は常に区切ります。カンマ・コロンと接続詞 (and, but, because, which, that など) の直前は、節が上の語数以上のときに区切ります。
 - 部分結果が変わっても、すでに区切った部分は戻しません。確定結果が来たら、区切り済みの部分を除いた残りだけを訳します。
+- 句の途中で切らない (FEAT-003): 無音や強制で切るとき、末尾が a、the、to、of、in、with、not、do、have、will、can など次の語を必要とする語なら、その手前まで戻して切る。「a single」のような冠詞 + 形容詞、数字と単位 (「10」+「minutes」) も同じ。変更前は「do not have to」だけを訳して意味が逆になった (根拠: `TRANSLATION_QUALITY.md`、`web/scripts/sim-check.mjs` に既知の悪い例)。
 - 設定はスイッチ「通訳の速さ」で、`localStorage` の `voiceSpeed` に保存します。通訳中に切り替えても次の区切りから効きます。
 
 ## 読み上げの速さと捨てる規則
@@ -44,7 +45,7 @@ re:Voice の翻訳モードを、「文が終わってから訳す」方式か�
 
 ## 用語集
 
-`sim/glossary.ts` に re:Invent、AgentCore、Bedrock、Kiro、Lambda、S3 など 20 語。
+`sim/glossary.ts` に re:Invent、AgentCore、Bedrock、Kiro、Lambda、S3 など 20 語。聞き間違いの変種 (Kiro の "Quiro" など) は評価 (`TRANSLATION_QUALITY.md`) で見つかったものを追加した。
 
 1. 英語側: Transcribe の表記ゆれ ("Agent Core"、"reinvent") を正式な綴りに直します。
 2. 翻訳: LLM のプロンプトに「この語は訳さず英字のまま」と渡し、Amazon Translate 側は固有名詞を保護します。出力に `jaVariants` (再発明など) が出たら英字に戻します。

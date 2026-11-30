@@ -33,7 +33,7 @@ const FILTERS: { id: Filter; label: string; kinds: TimelineKind[] }[] = [
   { id: 'move', label: '移動', kinds: ['move', 'stay'] },
   { id: 'conv', label: '会話', kinds: ['conv'] },
   { id: 'ask', label: '質問', kinds: ['ask'] },
-  { id: 'usage', label: '字幕・翻訳', kinds: ['captions', 'translate'] },
+  { id: 'usage', label: '字幕・翻訳', kinds: ['captions', 'translate', 'announce'] },
   { id: 'voice', label: '音声操作', kinds: ['voice'] },
   { id: 'reco', label: 'おすすめ', kinds: ['reco'] },
   { id: 'report', label: '報告書', kinds: ['report'] },

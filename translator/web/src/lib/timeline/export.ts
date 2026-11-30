@@ -10,7 +10,7 @@ import { TIMELINE_SCHEMA_VERSION, isOpKind, type SessionSummary, type TimelineIt
  */
 export const KIND_LABEL: Record<TimelineKind, string> = {
   session: 'セッション', photo: '写真', memo: 'メモ', move: '移動', stay: '滞在', conv: '会話', cam: 'カメラ', ask: '質問',
-  captions: '字幕', translate: '翻訳モード', voice: '音声操作', reco: 'おすすめ', report: '報告書',
+  captions: '字幕', translate: '翻訳モード', voice: '音声操作', reco: 'おすすめ', report: '報告書', announce: 'アナウンス',
 };
 export const STATUS_LABEL: Record<TimelineStatus, string> = { confirmed: '確認済み', planned: '予定のみ (参加未確認)', inferred: '推定' };
 
@@ -220,7 +220,7 @@ export function toJson(items: TimelineItem[], o: ExportOptions): string {
 }
 
 // ---------- import (untrusted input) ----------
-const KINDS: TimelineKind[] = ['session', 'photo', 'memo', 'move', 'stay', 'conv', 'cam', 'ask', 'captions', 'translate', 'voice', 'reco', 'report'];
+const KINDS: TimelineKind[] = ['session', 'photo', 'memo', 'move', 'stay', 'conv', 'cam', 'ask', 'captions', 'translate', 'voice', 'reco', 'report', 'announce'];
 const STATUSES: TimelineStatus[] = ['confirmed', 'planned', 'inferred'];
 const MIN_TS = Date.UTC(2000, 0, 1);
 const MAX_TS = Date.UTC(2100, 0, 1);
@@ -250,7 +250,7 @@ function cleanSession(v: unknown): SessionSummary | undefined {
 
 export type ImportResult = { ok: true; items: ExportItem[]; photos: Record<string, string>; oplogCount: number } | { ok: false; error: string };
 export const MAX_IMPORT_OPLOG = 5000;
-const OP_KIND_LIST: TimelineKind[] = ['captions', 'translate', 'voice', 'reco', 'report'];
+const OP_KIND_LIST: TimelineKind[] = ['captions', 'translate', 'voice', 'reco', 'report', 'announce'];
 
 /** Validates a JSON string from outside. Unknown keys are ignored, strings are length-limited, links are rebuilt. */
 export function parseImport(text: string): ImportResult {

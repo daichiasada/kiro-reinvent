@@ -7,7 +7,7 @@ import { run } from '../lib/db';
 import { openTab } from '../lib/events';
 import { minutesOf } from '../lib/oplog/group';
 import { getCaptionText } from '../lib/oplog/log';
-import type { CaptionText, CaptionsData, RecoData, ReportData, TranslateData, VoiceData } from '../lib/oplog/types';
+import type { AnnounceData, CaptionText, CaptionsData, RecoData, ReportData, TranslateData, VoiceData } from '../lib/oplog/types';
 import { fmtTime } from '../lib/timeline/time';
 import type { TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
@@ -29,6 +29,7 @@ export function OpDetail({ item, onOpen }: { item: TimelineItem; onOpen?: (id: s
   if (!r) return null;
   const dur = `${minutesOf(item.end - item.start)} 分`;
   if (item.kind === 'captions') return <CaptionsBody item={item} d={r.data as unknown as CaptionsData} id={r.id} dur={dur} recovered={!!r.recovered} />;
+  if (item.kind === 'announce') return <AnnounceBody item={item} d={r.data as unknown as AnnounceData} id={r.id} recovered={!!r.recovered} />;
   if (item.kind === 'translate') {
     const d = r.data as unknown as TranslateData;
     return (
@@ -114,6 +115,37 @@ function CaptionsBody({ item, d, id, dur, recovered }: { item: TimelineItem; d: 
       )}
       <Button label="字幕を開く" icon={iconEl('captions')} onClick={() => openTab('subs')} data-testid="tl-op-open-subs" />
       <Text size="sm" color="secondary" textWrap="pretty">{`${fmtTime(item.start)} 開始。音声は保存していません。`}</Text>
+    </section>
+  );
+}
+
+const ANNOUNCE_END: Record<string, string> = { silence: '放送が終わって自動で閉じた', max: '最長の長さで打ち切り', cap: '1 時間の上限に達して閉じた', stop: '待ち受けを止めて閉じた', error: '接続エラー' };
+
+function AnnounceBody({ item, d, id, recovered }: { item: TimelineItem; d: AnnounceData; id: string; recovered: boolean }) {
+  const [text, setText] = useState<CaptionText | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    void getCaptionText(id).then((t) => alive && setText(t ?? null), () => alive && setText(null));
+    return () => { alive = false; };
+  }, [id]);
+  return (
+    <section className="tl-section" data-testid="tl-op-announce">
+      <Facts rows={[['長さ', `${Math.max(1, Math.round(d.durationSec))} 秒`], ['聞き取った行数', `${d.lines} 行`], ['文字起こしした音声', `${Math.round(d.audioSec)} 秒`], ['日本語の読み上げ', d.spoken ? 'した' : 'しなかった'], ['感度', ({ low: '低', medium: '中', high: '高' } as Record<string, string>)[d.sensitivity]], ['終わり方', recovered ? '途中で中断 (最後の保存時刻まで)' : ANNOUNCE_END[d.reason]]]} />
+      {text === undefined ? null : text && text.lines.length > 0 ? (
+        <div className="tl-optext" data-testid="tl-op-text">
+          <Heading level={4}>放送の本文</Heading>
+          {text.lines.map((l) => (
+            <div key={`${l.at}-${l.en}`} className="tl-opcmd">
+              <Text size="sm" textWrap="pretty">{l.ja || '…'}</Text>
+              <Text size="sm" color="secondary" textWrap="pretty">{l.en}</Text>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-op-notext">放送の本文は保存されていません (データ管理で本文の保存を切り替えられます)。</Text>
+      )}
+      <Button label="待ち受けを開く" icon={iconEl('megaphone')} onClick={() => openTab('subs')} data-testid="tl-op-open-standby" />
+      <Text size="sm" color="secondary" textWrap="pretty">{`${fmtTime(item.start)} に検出。音声は保存していません。`}</Text>
     </section>
   );
 }

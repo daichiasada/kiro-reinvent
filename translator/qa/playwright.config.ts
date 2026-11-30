@@ -56,7 +56,7 @@ export default defineConfig({
       // re:Voice multi-turn flows: tests/voiceKit.ts fakeVoice() gives each getUserMedia call its own clip
       // (camera stays Chrome's menu.y4m). SwiftShader for the main app's map in the colleague test.
       name: 'voice',
-      testMatch: /voice\.(ops|translate|team|sim|oplog)\.spec\.ts/,
+      testMatch: /voice\.(ops|translate|team|sim|oplog|announce)\.spec\.ts/,
       dependencies: ['setup'],
       use: {
         storageState: '.auth/state.json',

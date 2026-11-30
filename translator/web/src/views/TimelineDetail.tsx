@@ -40,7 +40,7 @@ interface Props {
 
 const EVIDENCE: Record<string, string> = {
   stamp: 'スタンプまたは参加済みの記録', stay: '会場に滞在した位置の記録', location: '位置の記録', photo: '写真の撮影時刻と場所', memo: 'メモ', manual: '手入力',
-  conversation: '会話の記録', ask: '質問の記録', captions: '字幕の利用記録', translate: '翻訳モードの利用記録', voice: '音声操作の記録', reco: 'おすすめ生成の記録', report: '報告書の記録',
+  conversation: '会話の記録', ask: '質問の記録', captions: '字幕の利用記録', translate: '翻訳モードの利用記録', voice: '音声操作の記録', reco: 'おすすめ生成の記録', report: '報告書の記録', announce: 'アナウンス待ち受けの記録',
 };
 
 /** Detail sheet: session overview, enlarged photo, edit memo, fix time, hide, delete, attach / detach, and the manual "I was here". */

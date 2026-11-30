@@ -8,9 +8,9 @@ import type { OpRecord } from '../oplog/types';
 export const TIMELINE_SCHEMA_VERSION = 1;
 
 export type TimelineKind = 'session' | 'photo' | 'memo' | 'move' | 'stay' | 'conv' | 'cam' | 'ask'
-  | 'captions' | 'translate' | 'voice' | 'reco' | 'report';
+  | 'captions' | 'translate' | 'voice' | 'reco' | 'report' | 'announce';
 /** Kinds that come from the operation log (what the user did with the app), as opposed to what they recorded. */
-export const OP_ITEM_KINDS: readonly TimelineKind[] = ['captions', 'translate', 'voice', 'reco', 'report'];
+export const OP_ITEM_KINDS: readonly TimelineKind[] = ['captions', 'translate', 'voice', 'reco', 'report', 'announce'];
 export const isOpKind = (k: TimelineKind) => OP_ITEM_KINDS.includes(k);
 /** confirmed: stamped or recorded. planned: on the plan but no proof. inferred: guessed from other items. */
 export type TimelineStatus = 'confirmed' | 'planned' | 'inferred';

@@ -1,0 +1,227 @@
+{
+ "clip": {
+  "low": {
+   "sessions": [
+    [
+     8.1,
+     14.7
+    ]
+   ],
+   "sentSec": 6.7,
+   "annStart": 8,
+   "annEnd": 13.4
+  },
+  "medium": {
+   "sessions": [
+    [
+     5.7,
+     15
+    ]
+   ],
+   "sentSec": 9.4,
+   "annStart": 8,
+   "annEnd": 13.4
+  },
+  "high": {
+   "sessions": [
+    [
+     5.5,
+     15.5
+    ]
+   ],
+   "sentSec": 10.1,
+   "annStart": 8,
+   "annEnd": 13.4
+  }
+ },
+ "noise": {
+  "low": {
+   "minutes": 6,
+   "opened": 0,
+   "sentSec": 0,
+   "perHourSec": 0
+  },
+  "medium": {
+   "minutes": 6,
+   "opened": 0,
+   "sentSec": 0,
+   "perHourSec": 0
+  },
+  "high": {
+   "minutes": 6,
+   "opened": 9,
+   "sentSec": 133.1,
+   "perHourSec": 1331
+  }
+ },
+ "sweep": [
+  {
+   "chatterDb": -12,
+   "snrDb": 24.4,
+   "low": {
+    "detected": true,
+    "noiseOpenSecPerHour": 0
+   },
+   "medium": {
+    "detected": true,
+    "noiseOpenSecPerHour": 0
+   },
+   "high": {
+    "detected": true,
+    "noiseOpenSecPerHour": 1163.1
+   }
+  },
+  {
+   "chatterDb": -6,
+   "snrDb": 18.4,
+   "low": {
+    "detected": true,
+    "noiseOpenSecPerHour": 0
+   },
+   "medium": {
+    "detected": true,
+    "noiseOpenSecPerHour": 0
+   },
+   "high": {
+    "detected": true,
+    "noiseOpenSecPerHour": 1190.8
+   }
+  },
+  {
+   "chatterDb": 0,
+   "snrDb": 12.4,
+   "low": {
+    "detected": true,
+    "noiseOpenSecPerHour": 0
+   },
+   "medium": {
+    "detected": true,
+    "noiseOpenSecPerHour": 0
+   },
+   "high": {
+    "detected": true,
+    "noiseOpenSecPerHour": 1190.8
+   }
+  },
+  {
+   "chatterDb": 3,
+   "snrDb": 9.4,
+   "low": {
+    "detected": false,
+    "noiseOpenSecPerHour": 0
+   },
+   "medium": {
+    "detected": true,
+    "noiseOpenSecPerHour": 0
+   },
+   "high": {
+    "detected": true,
+    "noiseOpenSecPerHour": 1190.8
+   }
+  },
+  {
+   "chatterDb": 6,
+   "snrDb": 6.4,
+   "low": {
+    "detected": false,
+    "noiseOpenSecPerHour": 0
+   },
+   "medium": {
+    "detected": true,
+    "noiseOpenSecPerHour": 0
+   },
+   "high": {
+    "detected": true,
+    "noiseOpenSecPerHour": 1190.8
+   }
+  },
+  {
+   "chatterDb": 9,
+   "snrDb": 3.4,
+   "low": {
+    "detected": false,
+    "noiseOpenSecPerHour": 0
+   },
+   "medium": {
+    "detected": false,
+    "noiseOpenSecPerHour": 0
+   },
+   "high": {
+    "detected": true,
+    "noiseOpenSecPerHour": 1190.8
+   }
+  }
+ ],
+ "harder": {
+  "neighbour speech at -12 dB re announcement, every 12 s": {
+   "low": {
+    "opened": 0,
+    "openSecPerHour": 0
+   },
+   "medium": {
+    "opened": 6,
+    "openSecPerHour": 456
+   },
+   "high": {
+    "opened": 22,
+    "openSecPerHour": 3166
+   }
+  },
+  "neighbour speech at -6 dB re announcement, every 12 s": {
+   "low": {
+    "opened": 0,
+    "openSecPerHour": 0
+   },
+   "medium": {
+    "opened": 30,
+    "openSecPerHour": 2466
+   },
+   "high": {
+    "opened": 22,
+    "openSecPerHour": 3283
+   }
+  },
+  "0.2 s loud noise bursts (clap, door), every 7 s": {
+   "low": {
+    "opened": 0,
+    "openSecPerHour": 0
+   },
+   "medium": {
+    "opened": 0,
+    "openSecPerHour": 0
+   },
+   "high": {
+    "opened": 9,
+    "openSecPerHour": 1331
+   }
+  },
+  "sudden chatter onset every 40 s (quiet 20 s / chatter 20 s)": {
+   "low": {
+    "opened": 9,
+    "openSecPerHour": 621
+   },
+   "medium": {
+    "opened": 9,
+    "openSecPerHour": 738
+   },
+   "high": {
+    "opened": 18,
+    "openSecPerHour": 1829
+   }
+  },
+  "quiet room (pink floor only), 6 min": {
+   "low": {
+    "opened": 0,
+    "openSecPerHour": 0
+   },
+   "medium": {
+    "opened": 0,
+    "openSecPerHour": 0
+   },
+   "high": {
+    "opened": 0,
+    "openSecPerHour": 0
+   }
+  }
+ }
+}
