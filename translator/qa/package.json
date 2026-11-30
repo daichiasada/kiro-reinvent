@@ -1,0 +1,1 @@
+{"name":"reinvent-translator-qa","private":true,"type":"module","scripts":{"test":"playwright test"},"devDependencies":{"@aws-sdk/client-polly":"^3.1175.0","@playwright/test":"^1.65.1","@resvg/resvg-js":"^2.6.2"}}

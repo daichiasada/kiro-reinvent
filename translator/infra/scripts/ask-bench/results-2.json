@@ -1,0 +1,288 @@
+[
+  {
+    "id": "lambda-timeout",
+    "variant": "A nova",
+    "firstTokenMs": 2578,
+    "totalMs": 3242,
+    "usage": {
+      "inputTokens": 2697,
+      "outputTokens": 175,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 2697,
+          "outputTokens": 175
+        }
+      }
+    },
+    "costUsd": 0.00137126,
+    "answer": "タイムアウトは 1 秒から 15 分までの間で任意に設定できます。[1]\n- Lambda マネージドインスタンスを使用する場合は、非同期呼び出しおよびイベントソースマッピング呼び出し（Amazon MQ および Amazon DocumentDB を除く）では、最大で 5,400 秒（90 分）のタイムアウトがサポートされます。[2][3][4][5][6]\nしたがって、Lambda 関数の最大実行時間は、使用する呼び出しタイプとインスタンスタイプによって異なります。[2][3][4][5][6][1]",
+    "sources": [
+      "https://aws.amazon.com/jp/lambda/faqs/",
+      "https://docs.aws.amazon.com/sdk-for-python/v4/reference/clients/lambda/operations/update_function_configuration/",
+      "https://docs.aws.amazon.com/sdk-for-cpp/latest/api/aws-cpp-sdk-lambda/html/class_aws_1_1_lambda_1_1_model_1_1_update_function_configuration_request.html",
+      "https://docs.aws.amazon.com/sdk-for-kotlin/api/latest/lambda/aws.sdk.kotlin.services.lambda.model/-create-function-request/-builder/timeout.html",
+      "https://docs.aws.amazon.com/sdk-for-kotlin/api/latest/lambda/aws.sdk.kotlin.services.lambda.model/-update-function-configuration-request/timeout.html",
+      "https://docs.aws.amazon.com/sdk-for-cpp/latest/api/aws-cpp-sdk-lambda/html/class_aws_1_1_lambda_1_1_model_1_1_create_function_request.html"
+    ],
+    "removed": 1,
+    "grounded": true,
+    "rewritten": "Lambda 関数の最大実行時間は? / AWS Lambda maximum execution time limit"
+  },
+  {
+    "id": "s3-consistency",
+    "variant": "A nova",
+    "firstTokenMs": 2723,
+    "totalMs": 3235,
+    "usage": {
+      "inputTokens": 2893,
+      "outputTokens": 178,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 2893,
+          "outputTokens": 178
+        }
+      }
+    },
+    "costUsd": 0.0014441899999999997,
+    "answer": "S3 はリスト操作にも強力な整合性を提供するため、書き込み後、変更を反映した状態でバケット内のオブジェクトのリスト化をすぐに実行できます。[1][2][3][4][5][6][7]",
+    "sources": [
+      "https://aws.amazon.com/s3/faqs/",
+      "https://aws.amazon.com/s3/consistency/",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html",
+      "https://aws.amazon.com/blogs/media/me-releases-and-launches-from-reinvent-2020/",
+      "https://aws.amazon.com/blogs/aws/amazon-s3-update-strong-read-after-write-consistency/",
+      "https://aws.amazon.com/jp/s3/faqs/",
+      "https://aws.amazon.com/jp/s3/features/"
+    ],
+    "removed": 2,
+    "grounded": true,
+    "rewritten": "S3 の整合性モデルは? / S3 consistency model"
+  },
+  {
+    "id": "followup-price",
+    "variant": "A nova",
+    "firstTokenMs": 2677,
+    "totalMs": 3223,
+    "usage": {
+      "inputTokens": 3033,
+      "outputTokens": 147,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 3033,
+          "outputTokens": 147
+        }
+      }
+    },
+    "costUsd": 0.0014051399999999998,
+    "answer": "Lambda関数の料金は、リクエスト数と実行時間に基づいて計算されます。[1]\n- Lambdaイベント関数の料金は、リクエスト数と実行時間に基づいて計算され、GB/秒で測定されます。[1]\n- Lambda MicroVMの料金はインスタンス秒単位です。[2]\n- Lambda Web関数の料金は、リクエスト数とアクティブCPU時間に基づきます。[3][4]\n無料利用枠には、月間100万リクエストと400,000 GB/秒が含まれます。[1]",
+    "sources": [
+      "https://aws.amazon.com/jp/lambda/pricing/",
+      "https://aws.amazon.com/lambda/faqs/",
+      "https://aws.amazon.com/jp/lambda/pricing/",
+      "https://aws.amazon.com/jp/lambda/pricing/"
+    ],
+    "removed": 1,
+    "grounded": true,
+    "rewritten": "Lambda関数の料金は? / AWS Lambda pricing"
+  },
+  {
+    "id": "off-topic",
+    "variant": "A nova",
+    "firstTokenMs": 2442,
+    "totalMs": 2824,
+    "usage": {
+      "inputTokens": 2591,
+      "outputTokens": 117,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 2591,
+          "outputTokens": 117
+        }
+      }
+    },
+    "costUsd": 0.00117678,
+    "answer": "分かりません。AWS ドキュメントと aws.amazon.com/jp から、この質問に答えられる内容は見つかりませんでした。",
+    "sources": [],
+    "removed": 0,
+    "grounded": false,
+    "rewritten": "今夜のラスベガスで一番人気のピザ屋はどこですか? / popular pizza restaurants in Las Vegas tonight"
+  },
+  {
+    "id": "jp-events",
+    "variant": "A nova",
+    "firstTokenMs": 2814,
+    "totalMs": 3823,
+    "usage": {
+      "inputTokens": 3207,
+      "outputTokens": 264,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 3207,
+          "outputTokens": 264
+        }
+      }
+    },
+    "costUsd": 0.0017843099999999999,
+    "answer": "- 4月6日に東京でAWSクラウドアドバンテージセミナーが開催されました[1]。\n- 4月16日に宮崎で日本AWSユーザーグループが開催されました[1]。\n- 4月19日に福岡で日本AWSユーザーグループが開催されました[1]。\n- 4月20日に佐賀で日本AWSユーザーグループが開催されました[1]。\n- 4月21日に山口で日本AWSユーザーグループが開催されました[1]。\n- 4月22日に金沢で日本AWSユーザーグループが開催されました[1]。\n- 4月23日に大阪で日本AWSユーザーグループが開催されました[1]。\n- 4月25日に札幌で日本AWSユーザーグループが開催されました[1]。\n- 4月26日に名古屋で日本AWSユーザーグループが開催されました[1]。\nこれらのイベントでは、AWSのユーザーや開発者が集まり、クラウドコンピューティングに関する知識を共有し、ネットワーキングを図ることができます[1]。",
+    "sources": [
+      "https://aws.amazon.com/blogs/aws/aws-events-and-webinars-for-april-2011/"
+    ],
+    "removed": 1,
+    "grounded": true,
+    "rewritten": "AWS 主催の日本のイベントやセミナーにはどんなものがありますか? / AWS events seminars Japan"
+  },
+  {
+    "id": "lambda-timeout",
+    "variant": "A haiku",
+    "firstTokenMs": 2450,
+    "totalMs": 2953,
+    "usage": {
+      "inputTokens": 3709,
+      "outputTokens": 98,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 197,
+          "outputTokens": 29
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 3512,
+          "outputTokens": 69
+        }
+      }
+    },
+    "costUsd": 0.00438746,
+    "answer": "Lambda 関数は、1 回あたりの実行時間を最長 15 分に設定することができます。[1] タイムアウトは 1 秒から 15 分までの間で任意に設定できます。[1]",
+    "sources": [
+      "https://aws.amazon.com/jp/lambda/faqs/"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "Lambda 関数の最大実行時間は? / AWS Lambda maximum execution time limit"
+  },
+  {
+    "id": "s3-consistency",
+    "variant": "A haiku",
+    "firstTokenMs": 2628,
+    "totalMs": 4204,
+    "usage": {
+      "inputTokens": 3990,
+      "outputTokens": 287,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 199,
+          "outputTokens": 29
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 3791,
+          "outputTokens": 258
+        }
+      }
+    },
+    "costUsd": 0.005734520000000001,
+    "answer": "Amazon S3 は、パフォーマンスや可用性を変更することなく、追加コストなしで、強力なリードアフターライトの整合性を自動的に提供します。[1][2] 新しいオブジェクトの書き込みが成功した後、または既存のオブジェクトが上書きされた後、後続の読み取りリクエストはすぐにオブジェクトの最新バージョンを受け取ります。[1][3] S3 はリスト操作にも強力な整合性を提供するため、書き込み後、変更を反映した状態でバケット内のオブジェクトのリスト化をすぐに実行できます。[1][2] PUT と DELETE リクエスト、オブジェクトタグ、ACL、メタデータの読み取り操作も強力に一貫しています。[3]",
+    "sources": [
+      "https://aws.amazon.com/s3/faqs/",
+      "https://aws.amazon.com/s3/consistency/",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "S3 の整合性モデルは? / S3 consistency model"
+  },
+  {
+    "id": "followup-price",
+    "variant": "A haiku",
+    "firstTokenMs": 2628,
+    "totalMs": 4379,
+    "usage": {
+      "inputTokens": 3978,
+      "outputTokens": 290,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 259,
+          "outputTokens": 29
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 3719,
+          "outputTokens": 261
+        }
+      }
+    },
+    "costUsd": 0.00569162,
+    "answer": "Lambda イベント関数の料金は、処理されたリクエスト数とコードの実行時間に基づいて計算され、GB/秒で測定されます。[1] 無料利用枠には、月間 100 万リクエストと 400,000 GB/秒が含まれます。[2] リクエスト料金は 100 万リクエストあたり 0.20 USD で、実行時間は GB/秒あたり 0.00001667 USD です。[1] 関数に割り当てるメモリを選択すると、それに比例した CPU とリソースが得られます。[2] 大規模なワークロードを実行する場合、ティアード価格設定により、6 億 GB/秒を超える x86 アーキテクチャで 10%、15 億 GB/秒を超える場合は 20% の割引が適用されます。[3]",
+    "sources": [
+      "https://docs.aws.amazon.com/whitepapers/latest/big-data-analytics-options/aws-lambda.html",
+      "https://aws.amazon.com/jp/lambda/pricing/",
+      "https://aws.amazon.com/blogs/compute/introducing-tiered-pricing-for-aws-lambda/"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "Lambda関数の料金は? / AWS Lambda pricing"
+  },
+  {
+    "id": "off-topic",
+    "variant": "A haiku",
+    "firstTokenMs": 2451,
+    "totalMs": 2646,
+    "usage": {
+      "inputTokens": 3290,
+      "outputTokens": 80,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 206,
+          "outputTokens": 36
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 3084,
+          "outputTokens": 44
+        }
+      }
+    },
+    "costUsd": 0.0038013800000000005,
+    "answer": "分かりません。AWS ドキュメントと aws.amazon.com/jp から、この質問に答えられる内容は見つかりませんでした。",
+    "sources": [],
+    "removed": 0,
+    "grounded": false,
+    "rewritten": "今夜のラスベガスで一番人気のピザ屋はどこですか? / popular pizza restaurants in Las Vegas tonight"
+  },
+  {
+    "id": "jp-events",
+    "variant": "A haiku",
+    "firstTokenMs": 2651,
+    "totalMs": 4272,
+    "usage": {
+      "inputTokens": 3981,
+      "outputTokens": 304,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 204,
+          "outputTokens": 33
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 3777,
+          "outputTokens": 271
+        }
+      }
+    },
+    "costUsd": 0.005803270000000001,
+    "answer": "2008年5月19日から6月1日にかけて、AWS のエバンジェリストがインドのバンガロールで開催される Great Indian Developer Summit 2008 で講演し、その後6月3日から6月11日まで日本を訪問して、札幌や東京でミーティングやプレゼンテーションを予定していました。[1]\n具体的には、宮崎、九州（福岡）、佐賀、山口、金沢、大阪、札幌、名古屋でのユーザーグループイベントが予定されていました。[2]\nまた、AWS Summits と AWS re:Invent では、AWS AI League というコンテストに参加できる機会があります。[3]",
+    "sources": [
+      "https://aws.amazon.com/blogs/aws/amazon-web-serv/",
+      "https://aws.amazon.com/blogs/aws/aws-events-and-webinars-for-april-2011/",
+      "https://aws.amazon.com/jp/ai/aileague/"
+    ],
+    "removed": 2,
+    "grounded": true,
+    "rewritten": "AWS 主催の日本のイベントやセミナーにはどんなものがありますか? / AWS events seminars Japan"
+  }
+]

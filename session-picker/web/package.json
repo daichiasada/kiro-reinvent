@@ -1,0 +1,36 @@
+{
+  "name": "reinvent-picker-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check:core": "node scripts/core-check.mjs",
+    "translate": "node scripts/translate-titles.mjs",
+    "check:export": "node scripts/export-check.mjs",
+    "check:state": "node scripts/state-check.mjs",
+    "check:chat": "node scripts/chat-check.mjs",
+    "check:layout": "node scripts/layout-check.mjs --self-test",
+    "build": "tsc -p . && node scripts/core-check.mjs && node scripts/export-check.mjs && node scripts/state-check.mjs && node scripts/chat-check.mjs && node scripts/layout-check.mjs --self-test && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.17",
+    "@astryxdesign/theme-neutral": "^0.7.17",
+    "@stylexjs/stylex": "^0.19.2",
+    "lucide-react": "^1.77.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.17",
+    "@aws-sdk/client-bedrock-runtime": "^3.1175.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}

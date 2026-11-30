@@ -1,0 +1,27 @@
+// Local shell check: sign in, screenshot the shell, tab bar geometry, more sheet, sign-out confirm. Usage: node shell-after.mjs <outDir>
+import { chromium, devices } from '@playwright/test';
+const url = process.env.APP_URL ?? 'http://localhost:4173';
+const out = process.argv[2];
+const b = await chromium.launch();
+const c = await b.newContext({ ...devices['Pixel 7'], viewport: { width: 412, height: 915 }, locale: 'ja-JP' });
+const p = await c.newPage();
+p.on('console', (m) => m.type() === 'error' && console.log('console.error', m.text().slice(0, 200)));
+await p.goto(url); await p.waitForTimeout(1500);
+await p.screenshot({ path: `${out}/01-signin.png` });
+await p.getByLabel('メールアドレス').fill(process.env.QA_EMAIL);
+await p.getByLabel('パスワード', { exact: true }).fill(process.env.QA_PASSWORD);
+await p.getByRole('button', { name: 'サインイン' }).click();
+await p.getByTestId('nav-conv').waitFor(); await p.waitForTimeout(800);
+await p.screenshot({ path: `${out}/02-shell-conv.png` });
+const geo = await p.evaluate(() => { const nav = document.querySelector('nav.tabbar'); return { navW: nav.clientWidth, scrollW: nav.scrollWidth, items: [...nav.querySelectorAll('button')].map((x) => { const r = x.getBoundingClientRect(); return { id: x.dataset.testid, l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), label: x.getAttribute('aria-label') }; }) }; });
+console.log(JSON.stringify(geo));
+await p.getByTestId('nav-more').click(); await p.waitForTimeout(600);
+await p.screenshot({ path: `${out}/03-more-sheet.png` });
+console.log('sheet ids', await p.evaluate(() => [...document.querySelectorAll('[data-testid^=nav-]')].map((e) => e.dataset.testid + ':' + e.tagName)));
+await p.getByTestId('nav-subs').click(); await p.waitForTimeout(800);
+await p.screenshot({ path: `${out}/04-captions-under-more.png` });
+console.log('more aria-current', await p.getByTestId('nav-more').getAttribute('aria-current'));
+await p.getByTestId('nav-more').click(); await p.waitForTimeout(500);
+await p.getByTestId('nav-signout').click(); await p.waitForTimeout(600);
+await p.screenshot({ path: `${out}/05-signout-confirm.png` });
+await b.close();

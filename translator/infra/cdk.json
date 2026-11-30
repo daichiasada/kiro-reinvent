@@ -1,0 +1,7 @@
+{
+  "app": "npx tsx bin/app.ts",
+  "context": {
+    "knowledgeBaseId": "SQZ9Y909RH",
+    "knowledgeBaseCrawledAt": "2026-11-22"
+  }
+}

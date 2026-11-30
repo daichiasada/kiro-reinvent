@@ -1,0 +1,65 @@
+{
+  "name": "retranslate2",
+  "like": "neutral",
+  "mode": "dark-only",
+  "settings": [
+    {
+      "thing": "accent",
+      "value": "#2dd4bf",
+      "source": "dial"
+    },
+    {
+      "thing": "neutral",
+      "value": "#64748b",
+      "source": "dial"
+    },
+    {
+      "thing": "corners",
+      "value": "large",
+      "source": "dial"
+    },
+    {
+      "thing": "headings",
+      "value": "semibold",
+      "source": "dial",
+      "axis": "weight"
+    },
+    {
+      "thing": "surfaces",
+      "value": "outlined",
+      "source": "dial"
+    },
+    {
+      "thing": "height",
+      "value": "48px",
+      "source": "property",
+      "on": "button"
+    },
+    {
+      "thing": "height",
+      "value": "48px",
+      "source": "property",
+      "on": "inputs"
+    },
+    {
+      "thing": "--color-border-emphasized",
+      "value": "#74839a",
+      "source": "token",
+      "mode": "dark"
+    },
+    {
+      "thing": "font",
+      "value": "'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Meiryo', system-ui, sans-serif",
+      "source": "dial"
+    },
+    {
+      "thing": "background-color",
+      "value": "#2b3646",
+      "source": "property",
+      "on": "progress-bar-track",
+      "mode": "dark"
+    }
+  ],
+  "lifted": [],
+  "palette": "5f8e6b1d52022b47985041860a1210e15ea989021576ceaf73d509aa80022757"
+}

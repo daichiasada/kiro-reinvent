@@ -1,0 +1,2 @@
+// Written by `astryx experimental theme editor show retranslate2` after every build of themes/retranslate2/; do not edit it here. Change the theme with the editor. 
+export {retranslate2Theme, colorModes} from './retranslate2';

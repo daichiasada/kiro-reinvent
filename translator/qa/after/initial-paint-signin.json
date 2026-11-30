@@ -1,0 +1,36 @@
+{
+ "url": "https://d2bf5zclm989ck.cloudfront.net",
+ "device": "Pixel 7",
+ "cache": "disabled (cold)",
+ "screen": "sign-in",
+ "runs": [
+  {
+   "fcpMs": 264,
+   "lcpMs": 264,
+   "loadMs": 216,
+   "transferBytes": 668358,
+   "requests": 39
+  },
+  {
+   "fcpMs": 188,
+   "lcpMs": 188,
+   "loadMs": 132,
+   "transferBytes": 668715,
+   "requests": 39
+  },
+  {
+   "fcpMs": 184,
+   "lcpMs": 184,
+   "loadMs": 133,
+   "transferBytes": 668331,
+   "requests": 39
+  }
+ ],
+ "median": {
+  "fcpMs": 188,
+  "lcpMs": 188,
+  "loadMs": 133,
+  "transferBytes": 668358,
+  "requests": 39
+ }
+}

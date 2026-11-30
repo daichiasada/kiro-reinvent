@@ -1,0 +1,38 @@
+// FEAT-003 screenshots at 412x915 for 位置 and イベント. Usage: QA_PW=... node f3-shots.mjs <outDir>
+import { chromium, devices } from '@playwright/test';
+const out = process.argv[2];
+const b = await chromium.launch();
+const c = await b.newContext({ ...devices['Pixel 7'], viewport: { width: 412, height: 915 }, locale: 'ja-JP', permissions: ['geolocation'], geolocation: { latitude: 36.1215, longitude: -115.1695, accuracy: 20 } });
+const p = await c.newPage();
+p.on('console', (m) => m.type() === 'error' && console.log('console.error', m.text().slice(0, 200)));
+p.on('pageerror', (e) => console.log('pageerror', e.message));
+await p.goto('http://localhost:4173'); await p.waitForTimeout(1500);
+await p.getByLabel('メールアドレス').fill('qa-f3@example.com');
+await p.getByLabel('パスワード', { exact: true }).fill(process.env.QA_PW);
+await p.getByRole('button', { name: 'サインイン' }).click();
+await p.getByTestId('nav-conv').waitFor(); await p.waitForTimeout(800);
+const hs = async (n) => { const r = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, over: [...document.querySelectorAll('.view *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.scroll-row,.maplibregl-map,.floor-scroll,.building,.events > .ev-list')).slice(0, 5).map((e) => e.className?.baseVal ?? e.className ?? e.tagName) })); console.log(n, JSON.stringify(r)); };
+const shot = async (n, w = 900) => { await p.waitForTimeout(w); await p.screenshot({ path: `${out}/${n}.png` }); await hs(n); };
+const step = async (n, fn) => { try { await fn(); } catch (e) { console.log('step failed', n, e.message.split('\n')[0]); } };
+await p.getByTestId('nav-map').click(); await shot('01-map', 4000);
+await step('share', async () => { await p.getByTestId('share-toggle').click(); await p.waitForTimeout(5000); });
+await shot('02-map-sharing', 1500);
+await step('hist', async () => { await p.getByTestId('team-tab-history').click(); }); await shot('03-history');
+await step('members', async () => { await p.getByTestId('team-tab-members').click(); }); await shot('04-members');
+await step('floor', async () => { await p.getByTestId('map-mode-floor').click(); await p.getByTestId('team-handle').click(); }); await shot('05-venues');
+const cards = await p.getByTestId('venue-card').count(); console.log('venue cards', cards);
+await step('venue', async () => { for (let i = 0; i < cards; i++) { await p.getByTestId('venue-card').nth(i).click(); await p.waitForTimeout(1500); if (await p.getByTestId('floor-slab').count()) break; await p.getByTestId('floor-back').click(); } }); await shot('06-floor', 2500);
+await step('tap', async () => { const img = p.locator('.floor-img img'); const bb = await img.boundingBox(); await p.mouse.click(bb.x + bb.width * 0.4, bb.y + bb.height * 0.4); }); await shot('07-checkin-sheet');
+await step('close', async () => { await p.keyboard.press('Escape'); });
+await step('add', async () => { await p.getByTestId('floor-add').click(); }); await shot('08-floor-upload');
+await step('wipe', async () => { await p.getByTestId('map-mode-map').click(); await p.getByTestId('team-handle').click(); await p.getByTestId('share-toggle').click(); p.once('dialog', (d) => d.accept()); await p.getByTestId('map-wipe').click(); await p.waitForTimeout(1000); });
+await p.getByTestId('nav-events').click(); await shot('09-events', 1500);
+await step('scroll', async () => { await p.locator('.events').evaluate((e) => (e.scrollTop = 520)); }); await shot('10-events-list', 500);
+await step('plan', async () => { await p.getByRole('button', { name: '参加する' }).first().click(); }); await shot('11-events-planned', 600);
+await step('add-form', async () => { await p.locator('.events').evaluate((e) => (e.scrollTop = 0)); await p.getByTestId('ev-add').click(); }); await shot('12-add-form', 600);
+await step('mode', async () => { await p.getByTestId('ev-add').click(); await p.getByTestId('ev-mode-reco').click(); }); await shot('13-reco-onboarding', 1200);
+await step('prefs', async () => { await p.getByRole('button', { name: '興味のあるトラック' }).count(); await p.getByTestId('reco-submit').click(); }); await shot('14-reco-list', 6000);
+await step('act', async () => { await p.getByRole('button', { name: '参加する' }).first().click(); }); await shot('15-reco-toast', 900);
+await step('edit', async () => { await p.getByTestId('reco-edit').click(); }); await shot('16-reco-edit', 800);
+// cleanup: the plan and prefs live in this temp user's browser storage only
+await b.close();

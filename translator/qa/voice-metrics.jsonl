@@ -1,0 +1,142 @@
+{"label":"saveMemo (Chrome fake capture)","listenMs":4556,"haikuCalls":1,"inputTokens":4029,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (2nd, Chrome fake capture)","listenMs":4556,"haikuCalls":1,"inputTokens":4029,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"nextSession","listenMs":3305,"haikuCalls":1,"inputTokens":4017,"outputTokens":20,"pollyChars":110,"novaCalls":0}
+{"label":"openFloor","listenMs":4091,"haikuCalls":1,"inputTokens":4024,"outputTokens":58,"pollyChars":25,"novaCalls":0}
+{"label":"clarify+openFloor","listenMs":7062,"haikuCalls":2,"inputTokens":8051,"outputTokens":110,"pollyChars":43,"novaCalls":0}
+{"label":"none","listenMs":4286,"haikuCalls":1,"inputTokens":4025,"outputTokens":19,"pollyChars":16,"novaCalls":0}
+{"label":"saveMemo","listenMs":5300,"haikuCalls":1,"inputTokens":4029,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"deleteLastMemo (いいえ)","listenMs":15892,"haikuCalls":1,"inputTokens":4019,"outputTokens":22,"pollyChars":70,"novaCalls":0}
+{"label":"deleteLastMemo (はい)","listenMs":15608,"haikuCalls":1,"inputTokens":4019,"outputTokens":22,"pollyChars":94,"novaCalls":0}
+{"label":"explainCamera","listenMs":2881,"haikuCalls":1,"inputTokens":4014,"outputTokens":21,"pollyChars":79,"novaCalls":1}
+{"label":"nextSession (after error)","listenMs":3308,"haikuCalls":1,"inputTokens":4017,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession (headset handler)","listenMs":3301,"haikuCalls":1,"inputTokens":4017,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"whereColleague","listenMs":3284,"haikuCalls":1,"inputTokens":4018,"outputTokens":22,"pollyChars":68,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57239,"haikuCalls":2,"inputTokens":4340,"outputTokens":53,"pollyChars":119,"novaCalls":0}
+{"label":"saveMemo","listenMs":5228,"haikuCalls":1,"inputTokens":4101,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57667,"haikuCalls":2,"inputTokens":4412,"outputTokens":53,"pollyChars":119,"novaCalls":0}
+{"label":"saveMemo","listenMs":5300,"haikuCalls":1,"inputTokens":4101,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (Chrome fake capture)","listenMs":4560,"haikuCalls":1,"inputTokens":4131,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (2nd, Chrome fake capture)","listenMs":4556,"haikuCalls":1,"inputTokens":4131,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"nextSession","listenMs":3313,"haikuCalls":1,"inputTokens":4119,"outputTokens":20,"pollyChars":110,"novaCalls":0}
+{"label":"openFloor","listenMs":4091,"haikuCalls":1,"inputTokens":4126,"outputTokens":58,"pollyChars":25,"novaCalls":0}
+{"label":"clarify+openFloor","listenMs":7056,"haikuCalls":2,"inputTokens":8255,"outputTokens":110,"pollyChars":43,"novaCalls":0}
+{"label":"none","listenMs":4279,"haikuCalls":1,"inputTokens":4127,"outputTokens":19,"pollyChars":16,"novaCalls":0}
+{"label":"saveMemo","listenMs":5304,"haikuCalls":1,"inputTokens":4131,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"deleteLastMemo (いいえ)","listenMs":15921,"haikuCalls":1,"inputTokens":4121,"outputTokens":22,"pollyChars":70,"novaCalls":0}
+{"label":"deleteLastMemo (はい)","listenMs":15615,"haikuCalls":1,"inputTokens":4121,"outputTokens":22,"pollyChars":94,"novaCalls":0}
+{"label":"explainCamera","listenMs":2886,"haikuCalls":1,"inputTokens":4116,"outputTokens":21,"pollyChars":62,"novaCalls":1}
+{"label":"nextSession (after error)","listenMs":3300,"haikuCalls":1,"inputTokens":4119,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession (headset handler)","listenMs":3300,"haikuCalls":1,"inputTokens":4119,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"saveMemo","listenMs":5302,"haikuCalls":1,"inputTokens":4131,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"whereColleague","listenMs":3289,"haikuCalls":1,"inputTokens":4120,"outputTokens":22,"pollyChars":64,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57239,"haikuCalls":2,"inputTokens":4442,"outputTokens":53,"pollyChars":119,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57307,"haikuCalls":2,"inputTokens":4412,"outputTokens":53,"pollyChars":119,"novaCalls":0}
+{"label":"saveMemo (Chrome fake capture)","listenMs":4560,"haikuCalls":1,"inputTokens":4131,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (2nd, Chrome fake capture)","listenMs":4557,"haikuCalls":1,"inputTokens":4131,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"nextSession","listenMs":3304,"haikuCalls":1,"inputTokens":4119,"outputTokens":20,"pollyChars":110,"novaCalls":0}
+{"label":"openFloor","listenMs":4089,"haikuCalls":1,"inputTokens":4126,"outputTokens":58,"pollyChars":25,"novaCalls":0}
+{"label":"clarify+openFloor","listenMs":7059,"haikuCalls":2,"inputTokens":8255,"outputTokens":110,"pollyChars":43,"novaCalls":0}
+{"label":"none","listenMs":4280,"haikuCalls":1,"inputTokens":4127,"outputTokens":19,"pollyChars":16,"novaCalls":0}
+{"label":"saveMemo","listenMs":5310,"haikuCalls":1,"inputTokens":4131,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"deleteLastMemo (いいえ)","listenMs":15914,"haikuCalls":1,"inputTokens":4121,"outputTokens":22,"pollyChars":70,"novaCalls":0}
+{"label":"deleteLastMemo (はい)","listenMs":15614,"haikuCalls":1,"inputTokens":4121,"outputTokens":22,"pollyChars":94,"novaCalls":0}
+{"label":"explainCamera","listenMs":2902,"haikuCalls":1,"inputTokens":4116,"outputTokens":21,"pollyChars":82,"novaCalls":1}
+{"label":"nextSession (after error)","listenMs":3299,"haikuCalls":1,"inputTokens":4119,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession (headset handler)","listenMs":3304,"haikuCalls":1,"inputTokens":4119,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"saveMemo","listenMs":5311,"haikuCalls":1,"inputTokens":4131,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"whereColleague","listenMs":3285,"haikuCalls":1,"inputTokens":4120,"outputTokens":22,"pollyChars":64,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57777,"haikuCalls":2,"inputTokens":4442,"outputTokens":53,"pollyChars":119,"novaCalls":0}
+{"label":"saveMemo (Chrome fake capture)","listenMs":4556,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (2nd, Chrome fake capture)","listenMs":4554,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"nextSession","listenMs":3326,"haikuCalls":1,"inputTokens":4107,"outputTokens":20,"pollyChars":110,"novaCalls":0}
+{"label":"openFloor","listenMs":4088,"haikuCalls":1,"inputTokens":4114,"outputTokens":58,"pollyChars":25,"novaCalls":0}
+{"label":"clarify+openFloor","listenMs":7050,"haikuCalls":2,"inputTokens":8231,"outputTokens":110,"pollyChars":43,"novaCalls":0}
+{"label":"none","listenMs":4286,"haikuCalls":1,"inputTokens":4115,"outputTokens":19,"pollyChars":16,"novaCalls":0}
+{"label":"saveMemo","listenMs":5306,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"deleteLastMemo (いいえ)","listenMs":15904,"haikuCalls":1,"inputTokens":4109,"outputTokens":22,"pollyChars":70,"novaCalls":0}
+{"label":"deleteLastMemo (はい)","listenMs":15618,"haikuCalls":1,"inputTokens":4109,"outputTokens":22,"pollyChars":94,"novaCalls":0}
+{"label":"explainCamera","listenMs":2884,"haikuCalls":1,"inputTokens":4104,"outputTokens":21,"pollyChars":79,"novaCalls":1}
+{"label":"nextSession (after error)","listenMs":3310,"haikuCalls":1,"inputTokens":4107,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession (headset handler)","listenMs":3315,"haikuCalls":1,"inputTokens":4107,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"saveMemo","listenMs":5311,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"whereColleague","listenMs":3292,"haikuCalls":1,"inputTokens":4108,"outputTokens":22,"pollyChars":57,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57816,"haikuCalls":2,"inputTokens":4430,"outputTokens":53,"pollyChars":119,"novaCalls":0}
+{"label":"saveMemo (Chrome fake capture)","listenMs":4559,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (2nd, Chrome fake capture)","listenMs":4554,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":58006,"haikuCalls":2,"inputTokens":4430,"outputTokens":53,"pollyChars":120,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":83880,"haikuCalls":2,"inputTokens":4430,"outputTokens":53,"pollyChars":121,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":58129,"haikuCalls":2,"inputTokens":4430,"outputTokens":53,"pollyChars":120,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":58005,"haikuCalls":2,"inputTokens":4430,"outputTokens":53,"pollyChars":120,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57836,"haikuCalls":2,"inputTokens":4430,"outputTokens":53,"pollyChars":121,"novaCalls":0}
+{"label":"saveMemo (Chrome fake capture)","listenMs":4565,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (2nd, Chrome fake capture)","listenMs":4563,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"nextSession","listenMs":3317,"haikuCalls":1,"inputTokens":4107,"outputTokens":20,"pollyChars":110,"novaCalls":0}
+{"label":"openFloor","listenMs":4093,"haikuCalls":1,"inputTokens":4114,"outputTokens":58,"pollyChars":25,"novaCalls":0}
+{"label":"clarify+openFloor","listenMs":7065,"haikuCalls":2,"inputTokens":8231,"outputTokens":110,"pollyChars":43,"novaCalls":0}
+{"label":"none","listenMs":4299,"haikuCalls":1,"inputTokens":4115,"outputTokens":19,"pollyChars":16,"novaCalls":0}
+{"label":"saveMemo","listenMs":5311,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"deleteLastMemo (いいえ)","listenMs":15916,"haikuCalls":1,"inputTokens":4109,"outputTokens":22,"pollyChars":70,"novaCalls":0}
+{"label":"deleteLastMemo (はい)","listenMs":15639,"haikuCalls":1,"inputTokens":4109,"outputTokens":22,"pollyChars":94,"novaCalls":0}
+{"label":"explainCamera","listenMs":2882,"haikuCalls":1,"inputTokens":4104,"outputTokens":21,"pollyChars":79,"novaCalls":1}
+{"label":"nextSession (after error)","listenMs":3317,"haikuCalls":1,"inputTokens":4107,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession (headset handler)","listenMs":3470,"haikuCalls":1,"inputTokens":4107,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"saveMemo","listenMs":5307,"haikuCalls":1,"inputTokens":4119,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"whereColleague","listenMs":3322,"haikuCalls":1,"inputTokens":4108,"outputTokens":22,"pollyChars":57,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57968,"haikuCalls":2,"inputTokens":4430,"outputTokens":53,"pollyChars":121,"novaCalls":0}
+{"label":"saveMemo (Chrome fake capture)","listenMs":4562,"haikuCalls":1,"inputTokens":4140,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (2nd, Chrome fake capture)","listenMs":4556,"haikuCalls":1,"inputTokens":4140,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"nextSession","listenMs":3317,"haikuCalls":1,"inputTokens":4128,"outputTokens":20,"pollyChars":110,"novaCalls":0}
+{"label":"openFloor","listenMs":4087,"haikuCalls":1,"inputTokens":4135,"outputTokens":58,"pollyChars":25,"novaCalls":0}
+{"label":"clarify+openFloor","listenMs":7064,"haikuCalls":2,"inputTokens":8273,"outputTokens":110,"pollyChars":43,"novaCalls":0}
+{"label":"none","listenMs":4289,"haikuCalls":1,"inputTokens":4136,"outputTokens":19,"pollyChars":16,"novaCalls":0}
+{"label":"saveMemo","listenMs":5306,"haikuCalls":1,"inputTokens":4140,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"deleteLastMemo (いいえ)","listenMs":15937,"haikuCalls":1,"inputTokens":4130,"outputTokens":22,"pollyChars":70,"novaCalls":0}
+{"label":"deleteLastMemo (はい)","listenMs":15620,"haikuCalls":1,"inputTokens":4130,"outputTokens":22,"pollyChars":94,"novaCalls":0}
+{"label":"nextSession (after error)","listenMs":3305,"haikuCalls":1,"inputTokens":4128,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession (headset handler)","listenMs":3287,"haikuCalls":1,"inputTokens":4128,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"saveMemo","listenMs":5305,"haikuCalls":1,"inputTokens":4140,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"whereColleague","listenMs":3287,"haikuCalls":1,"inputTokens":4129,"outputTokens":22,"pollyChars":59,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57955,"haikuCalls":2,"inputTokens":4451,"outputTokens":53,"pollyChars":121,"novaCalls":0}
+{"label":"explainCamera","listenMs":2880,"haikuCalls":1,"inputTokens":4139,"outputTokens":21,"pollyChars":79,"novaCalls":1}
+{"label":"saveMemo (Chrome fake capture)","listenMs":4560,"haikuCalls":1,"inputTokens":4096,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (2nd, Chrome fake capture)","listenMs":4573,"haikuCalls":1,"inputTokens":4096,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"nextSession","listenMs":3314,"haikuCalls":1,"inputTokens":4084,"outputTokens":20,"pollyChars":110,"novaCalls":0}
+{"label":"openFloor","listenMs":4090,"haikuCalls":1,"inputTokens":4091,"outputTokens":58,"pollyChars":25,"novaCalls":0}
+{"label":"clarify+openFloor","listenMs":7057,"haikuCalls":2,"inputTokens":8185,"outputTokens":110,"pollyChars":43,"novaCalls":0}
+{"label":"none","listenMs":4298,"haikuCalls":1,"inputTokens":4092,"outputTokens":19,"pollyChars":16,"novaCalls":0}
+{"label":"saveMemo","listenMs":5306,"haikuCalls":1,"inputTokens":4096,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"deleteLastMemo (いいえ)","listenMs":15932,"haikuCalls":1,"inputTokens":4086,"outputTokens":22,"pollyChars":70,"novaCalls":0}
+{"label":"deleteLastMemo (はい)","listenMs":15638,"haikuCalls":1,"inputTokens":4086,"outputTokens":22,"pollyChars":94,"novaCalls":0}
+{"label":"explainCamera","listenMs":2893,"haikuCalls":1,"inputTokens":4081,"outputTokens":21,"pollyChars":80,"novaCalls":1}
+{"label":"nextSession (after error)","listenMs":3318,"haikuCalls":1,"inputTokens":4084,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession (headset handler)","listenMs":3316,"haikuCalls":1,"inputTokens":4084,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"saveMemo","listenMs":5312,"haikuCalls":1,"inputTokens":4096,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57987,"haikuCalls":2,"inputTokens":4407,"outputTokens":53,"pollyChars":121,"novaCalls":0}
+{"label":"oplog-next","listenMs":3327,"haikuCalls":1,"inputTokens":4084,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"oplog-memo","listenMs":5309,"haikuCalls":1,"inputTokens":4096,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"oplog-two-tabs","listenMs":3324,"haikuCalls":1,"inputTokens":4084,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"oplog-broken","listenMs":3404,"haikuCalls":1,"inputTokens":4084,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"saveMemo (Chrome fake capture)","listenMs":4564,"haikuCalls":1,"inputTokens":4114,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"saveMemo (2nd, Chrome fake capture)","listenMs":4556,"haikuCalls":1,"inputTokens":4114,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"oplog-next","listenMs":3313,"haikuCalls":1,"inputTokens":4102,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"oplog-memo","listenMs":5316,"haikuCalls":1,"inputTokens":4114,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"oplog-two-tabs","listenMs":3343,"haikuCalls":1,"inputTokens":4102,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"oplog-broken","listenMs":3321,"haikuCalls":1,"inputTokens":4102,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession","listenMs":3324,"haikuCalls":1,"inputTokens":4102,"outputTokens":20,"pollyChars":110,"novaCalls":0}
+{"label":"openFloor","listenMs":4093,"haikuCalls":1,"inputTokens":4109,"outputTokens":58,"pollyChars":25,"novaCalls":0}
+{"label":"clarify+openFloor","listenMs":7069,"haikuCalls":2,"inputTokens":8221,"outputTokens":110,"pollyChars":43,"novaCalls":0}
+{"label":"none","listenMs":4296,"haikuCalls":1,"inputTokens":4110,"outputTokens":19,"pollyChars":16,"novaCalls":0}
+{"label":"saveMemo","listenMs":5304,"haikuCalls":1,"inputTokens":4114,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"deleteLastMemo (いいえ)","listenMs":15930,"haikuCalls":1,"inputTokens":4104,"outputTokens":22,"pollyChars":70,"novaCalls":0}
+{"label":"deleteLastMemo (はい)","listenMs":15641,"haikuCalls":1,"inputTokens":4104,"outputTokens":22,"pollyChars":94,"novaCalls":0}
+{"label":"explainCamera","listenMs":2894,"haikuCalls":1,"inputTokens":4099,"outputTokens":21,"pollyChars":91,"novaCalls":1}
+{"label":"nextSession (after error)","listenMs":3299,"haikuCalls":1,"inputTokens":4102,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession (headset handler)","listenMs":3311,"haikuCalls":1,"inputTokens":4102,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"saveMemo","listenMs":5310,"haikuCalls":1,"inputTokens":4114,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"whereColleague","listenMs":3290,"haikuCalls":1,"inputTokens":4103,"outputTokens":22,"pollyChars":25,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57758,"haikuCalls":2,"inputTokens":4425,"outputTokens":53,"pollyChars":120,"novaCalls":0}
+{"label":"oplog-next","listenMs":3324,"haikuCalls":1,"inputTokens":4077,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"oplog-memo","listenMs":5312,"haikuCalls":1,"inputTokens":4089,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"oplog-two-tabs","listenMs":3336,"haikuCalls":1,"inputTokens":4077,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"oplog-broken","listenMs":3315,"haikuCalls":1,"inputTokens":4077,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"translate mode (1 line, 2 replies)","listenMs":57744,"haikuCalls":2,"inputTokens":4406,"outputTokens":53,"pollyChars":120,"novaCalls":0}

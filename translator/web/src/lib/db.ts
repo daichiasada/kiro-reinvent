@@ -1,0 +1,134 @@
+/**
+ * On-device storage for memos and photos (IndexedDB). Nothing here leaves the
+ * phone unless the user shares or exports a report.
+ */
+export interface Report {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Last AI-generated report (Markdown). */
+  output?: string;
+}
+
+export interface Entry {
+  id: string;
+  reportId: string;
+  at: number;
+  kind: 'text' | 'photo';
+  text?: string;
+  photo?: Blob;
+  caption?: string;
+}
+
+const DB_NAME = 'retranslate';
+let dbPromise: Promise<IDBDatabase> | undefined;
+
+function db(): Promise<IDBDatabase> {
+  return (dbPromise ??= new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 4);
+    // Handles a fresh DB (oldVersion 0) and every older version; each branch only adds stores.
+    req.onupgradeneeded = (ev) => {
+      const d = req.result;
+      if (ev.oldVersion < 1) {
+        d.createObjectStore('reports', { keyPath: 'id' });
+        d.createObjectStore('entries', { keyPath: 'id' }).createIndex('reportId', 'reportId');
+      }
+      if (ev.oldVersion < 2) {
+        d.createObjectStore('events', { keyPath: 'id' }); // user-added / imported events
+        d.createObjectStore('plans', { keyPath: 'eventId' }); // attend / skip / stamp state
+      }
+      if (ev.oldVersion < 3) {
+        d.createObjectStore('prefs', { keyPath: 'key' }); // recommendation preferences (on device only)
+      }
+      if (ev.oldVersion < 4) {
+        // On-device history (see HISTORY_STORAGE.md) and cached AI recommendations.
+        d.createObjectStore('convSessions', { keyPath: 'id' }).createIndex('startedAt', 'startedAt');
+        d.createObjectStore('camShots', { keyPath: 'id' }).createIndex('at', 'at');
+        d.createObjectStore('askThreads', { keyPath: 'id' }).createIndex('updatedAt', 'updatedAt');
+        d.createObjectStore('recoAi', { keyPath: 'key' });
+      }
+    };
+    req.onsuccess = () => {
+      const d = req.result;
+      d.onversionchange = () => { d.close(); dbPromise = undefined; }; // let a newer tab upgrade
+      resolve(d);
+    };
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('他のタブが古い版を開いています。閉じてから再読み込みしてください'));
+    // Ask the browser not to evict our data under storage pressure.
+    void navigator.storage?.persist?.();
+  })).catch((e) => {
+    dbPromise = undefined; // do not cache a failure; the next call retries
+    throw e;
+  });
+}
+
+export type StoreName = 'reports' | 'entries' | 'events' | 'plans' | 'prefs' | 'convSessions' | 'camShots' | 'askThreads' | 'recoAi';
+
+export function run<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
+  return db().then(
+    (d) =>
+      new Promise<T>((resolve, reject) => {
+        const tx = d.transaction(store, mode);
+        const req = fn(tx.objectStore(store));
+        tx.oncomplete = () => resolve(req ? req.result : (undefined as T));
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
+      }),
+  );
+}
+
+export const newId = () => crypto.randomUUID();
+
+export async function listReports(): Promise<Report[]> {
+  const all = await run<Report[]>('reports', 'readonly', (s) => s.getAll());
+  return all.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export const getReport = (id: string) => run<Report | undefined>('reports', 'readonly', (s) => s.get(id));
+export const saveReport = (r: Report) => run('reports', 'readwrite', (s) => void s.put(r));
+
+export async function deleteReport(id: string) {
+  const entries = await listEntries(id);
+  await run('entries', 'readwrite', (s) => entries.forEach((e) => s.delete(e.id)));
+  await run('reports', 'readwrite', (s) => void s.delete(id));
+}
+
+export async function listEntries(reportId: string): Promise<Entry[]> {
+  const all = await run<Entry[]>('entries', 'readonly', (s) => s.index('reportId').getAll(reportId));
+  return all.sort((a, b) => a.at - b.at);
+}
+
+export async function saveEntry(e: Entry) {
+  await run('entries', 'readwrite', (s) => void s.put(e));
+  const r = await getReport(e.reportId);
+  if (r) await saveReport({ ...r, updatedAt: Date.now() });
+}
+
+export const deleteEntry = (id: string) => run('entries', 'readwrite', (s) => void s.delete(id));
+
+// ---- "current report": where the camera tab saves photos ----
+const CURRENT_KEY = 'currentReportId';
+export const getCurrentReportId = () => localStorage.getItem(CURRENT_KEY);
+export const setCurrentReportId = (id: string | null) =>
+  id ? localStorage.setItem(CURRENT_KEY, id) : localStorage.removeItem(CURRENT_KEY);
+
+export function defaultTitle(d = new Date()) {
+  return `re:Invent メモ ${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export async function createReport(title = defaultTitle()): Promise<Report> {
+  const now = Date.now();
+  const r: Report = { id: newId(), title, createdAt: now, updatedAt: now };
+  await saveReport(r);
+  setCurrentReportId(r.id);
+  return r;
+}
+
+/** Returns the current report, creating one if needed (used by the camera tab). */
+export async function ensureCurrentReport(): Promise<Report> {
+  const id = getCurrentReportId();
+  const r = id ? await getReport(id) : undefined;
+  return r ?? createReport();
+}

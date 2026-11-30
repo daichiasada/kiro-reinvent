@@ -1,0 +1,40 @@
+export interface AppConfig {
+  region: string;
+  userPoolId: string;
+  userPoolClientId: string;
+  identityPoolId: string;
+  modelId: string;
+  /** Titan text embeddings model used to embed the recommendation interests. */
+  embedModelId?: string;
+  locationTable: string;
+  floorMapBucket: string;
+  /** Private bucket for the opt-in cloud backup (one prefix per Cognito identity). */
+  backupBucket?: string;
+  mapStyleUrl: string;
+  knowledgeBaseId: string;
+  /** YYYY-MM-DD the aws.amazon.com/jp pages were last crawled (shown in the 質問 tab). */
+  knowledgeBaseCrawledAt: string;
+  /** Function URL of the ask Lambda (AuthType AWS_IAM, NDJSON stream) used by the 質問 tab. */
+  askUrl?: string;
+  /** Bedrock model (Claude Haiku 4.5 US inference profile) that turns a re:Voice utterance into an action. */
+  voiceModelId?: string;
+  /** Bedrock model (Nova Micro US inference profile) for simultaneous-interpretation translation. */
+  simModelId?: string;
+  /** Bedrock model (Claude Haiku 4.5 US inference profile) for finished conversation utterances. */
+  convModelId?: string;
+}
+
+let config: AppConfig | undefined;
+
+/** Loads /config.json, which the CDK stack writes at deploy time. */
+export async function loadConfig(): Promise<AppConfig> {
+  const res = await fetch('/config.json', { cache: 'no-store' });
+  if (!res.ok) throw new Error(`config.json を読み込めません (${res.status})`);
+  config = (await res.json()) as AppConfig;
+  return config;
+}
+
+export function getConfig(): AppConfig {
+  if (!config) throw new Error('config not loaded');
+  return config;
+}

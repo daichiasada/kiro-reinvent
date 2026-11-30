@@ -1,0 +1,19 @@
+import { App } from 'aws-cdk-lib';
+import { PickerStack } from '../lib/picker-stack';
+
+const app = new App();
+const ctx = (k: string) => app.node.tryGetContext(k) as string | undefined;
+
+new PickerStack(app, 'ReInventPicker', {
+  env: { region: 'us-west-2', account: process.env.CDK_DEFAULT_ACCOUNT },
+  // Chosen in PICKER_DESIGN.md (model comparison). Override: -c modelId=us.anthropic.claude-haiku-4-5-20251001-v1:0
+  modelId: ctx('modelId') ?? 'us.amazon.nova-2-lite-v1:0',
+  chatModelId: ctx('chatModelId'),
+  dailyCap: Number(ctx('dailyCap') ?? 1500),
+  ipLimit10m: Number(ctx('ipLimit10m') ?? 10),
+  ipLimitDay: Number(ctx('ipLimitDay') ?? 60),
+  reservedConcurrency: Number(ctx('reservedConcurrency') ?? 5),
+  budgetUsd: Number(ctx('budgetUsd') ?? 100),
+  // Unset by default. Without it the budget alerts go only to the SNS topic (see README).
+  budgetEmail: ctx('budgetEmail'),
+});

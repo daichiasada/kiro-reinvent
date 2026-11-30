@@ -1,0 +1,121 @@
+:root {
+  /* App tokens are bridged to Astryx theme tokens (theme: retranslate2, see DESIGN_LANGUAGE.md). */
+  --bg: var(--color-background-body);
+  --panel: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+  --line: var(--color-border);
+  --text: var(--color-text-primary);
+  --muted: var(--color-text-secondary);
+  --accent: var(--color-accent);
+  --accent2: var(--color-info);
+  --live: var(--color-error);
+  --target: 44px; /* minimum touch target, WCAG 2.5.5 */
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body, #root { height: 100%; margin: 0; background: var(--bg); color: var(--text); }
+button { font: inherit; color: inherit; cursor: pointer; }
+input { font: inherit; }
+
+/* Sign-in screen */
+[data-amplify-authenticator] { min-height: 100%; display: grid; place-items: center; padding: 16px; }
+
+.app { height: 100dvh; display: flex; flex-direction: column; }
+.view { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+
+/* Bottom tab bar: no Astryx component covers an icon-over-label bar, so it is custom and token-only.
+   Five equal columns (412px / 5 = 82px each), 56px high, safe-area aware. */
+.tabbar {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--spacing-0-5);
+  padding: var(--spacing-1) var(--spacing-1) max(var(--spacing-1), env(safe-area-inset-bottom));
+  background: var(--color-background-surface); border-top: var(--border-width, 1px) solid var(--color-border);
+}
+.tabbar-item {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-0-5);
+  min-height: 56px; min-width: var(--target); padding: var(--spacing-1) var(--spacing-0-5);
+  border: 0; border-radius: var(--radius-container); background: transparent; color: var(--color-text-secondary);
+  transition: background-color 0.15s var(--ease-standard, ease), color 0.15s var(--ease-standard, ease);
+}
+.tabbar-item:active { background: var(--color-overlay-pressed); }
+.tabbar-item:focus-visible { outline: 2px solid var(--focus-outline-color, var(--color-accent)); outline-offset: -2px; }
+.tabbar-item[aria-current='page'] { color: var(--color-text-accent); background: var(--color-accent-muted); }
+.tabbar-item[aria-current='page']::before {
+  content: ''; position: absolute; inset-block-start: 0; inset-inline: 30%; height: 3px; border-radius: var(--radius-full); background: var(--color-accent);
+}
+.page-title {
+  display: flex; align-items: center; gap: var(--spacing-2); padding: var(--spacing-2) var(--spacing-4);
+  padding-top: max(var(--spacing-2), env(safe-area-inset-top)); border-bottom: var(--border-width, 1px) solid var(--color-border); background: var(--color-background-surface);
+}
+.page-title h1 { margin: 0; text-wrap: balance; }
+@media (prefers-reduced-motion: reduce) { .tabbar-item { transition: none; } }
+
+/* Sign-in (Amplify Authenticator) mapped to Astryx tokens. */
+[data-amplify-authenticator] { --amplify-colors-background-primary: var(--color-background-body);
+  --amplify-colors-background-secondary: var(--color-background-surface);
+  --amplify-colors-font-primary: var(--color-text-primary);
+  --amplify-colors-font-secondary: var(--color-text-secondary);
+  --amplify-colors-font-interactive: var(--color-text-accent);
+  --amplify-colors-border-primary: var(--color-border-emphasized);
+  --amplify-colors-border-focus: var(--color-accent);
+  --amplify-colors-brand-primary-10: var(--color-accent-muted);
+  --amplify-colors-brand-primary-80: var(--color-accent);
+  --amplify-colors-brand-primary-90: var(--color-accent);
+  --amplify-colors-brand-primary-100: var(--color-accent);
+  --amplify-components-button-primary-background-color: var(--color-accent);
+  --amplify-components-button-primary-color: var(--color-on-accent);
+  --amplify-components-button-primary-hover-background-color: var(--color-accent);
+  --amplify-components-button-primary-hover-color: var(--color-on-accent);
+  --amplify-components-button-primary-active-background-color: var(--color-accent);
+  --amplify-components-button-primary-focus-background-color: var(--color-accent);
+  --amplify-components-button-primary-focus-color: var(--color-on-accent);
+  --amplify-components-button-link-color: var(--color-text-accent);
+  --amplify-components-button-border-radius: var(--radius-element);
+  --amplify-components-fieldcontrol-border-radius: var(--radius-element);
+  --amplify-components-fieldcontrol-border-color: var(--color-border-emphasized);
+  --amplify-components-fieldcontrol-color: var(--color-text-primary);
+  --amplify-components-fieldcontrol-focus-border-color: var(--color-accent);
+  --amplify-components-fieldcontrol-focus-box-shadow: 0 0 0 2px var(--color-accent);
+  --amplify-components-authenticator-modal-background-color: var(--color-background-body);
+  --amplify-components-authenticator-router-background-color: var(--color-background-surface);
+  --amplify-components-authenticator-router-border-color: var(--color-border);
+  --amplify-components-authenticator-router-border-width: var(--border-width, 1px);
+  --amplify-components-authenticator-router-box-shadow: none;
+  --amplify-components-field-label-color: var(--color-text-primary);
+  --amplify-components-heading-color: var(--color-text-primary);
+  --amplify-components-text-color: var(--color-text-primary);
+  --amplify-components-tabs-item-color: var(--color-text-secondary);
+  --amplify-components-tabs-item-active-color: var(--color-text-accent);
+  --amplify-components-tabs-item-active-border-color: var(--color-accent);
+  --amplify-components-tabs-item-hover-color: var(--color-text-primary);
+  --amplify-components-tabs-item-focus-color: var(--color-text-accent);
+  --amplify-components-button-border-color: var(--color-border-emphasized);
+  --amplify-components-button-color: var(--color-text-primary);
+  --amplify-components-button-hover-background-color: var(--color-overlay-hover);
+  --amplify-components-button-hover-color: var(--color-text-primary);
+  --amplify-components-button-height: var(--target);
+  --amplify-components-fieldcontrol-height: var(--target);
+}
+.auth-brand { display: flex; flex-direction: column; align-items: center; gap: var(--spacing-2); padding: var(--spacing-6) var(--spacing-4) var(--spacing-2); text-align: center; text-wrap: balance; }
+[data-amplify-authenticator] [data-amplify-router] { border-radius: var(--radius-container); }
+[data-amplify-authenticator] [data-amplify-container] { max-width: 100%; }
+
+.empty { color: var(--muted); text-align: center; margin: auto; padding: 16px; line-height: 1.7; }
+
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+@keyframes scan { from { background-position: 0 100%; } to { background-position: 0 -100%; } }
+
+
+/* ---------- Astryx integration ---------- */
+button { touch-action: manipulation; }
+
+/* View transition between tabs: short cross-fade on the main view only, tab bar stays put. */
+.view { view-transition-name: main-view; }
+.tabbar { view-transition-name: tab-bar; }
+::view-transition-group(tab-bar) { animation: none; }
+::view-transition-old(main-view), ::view-transition-new(main-view) { animation-duration: 0.15s; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* Sign-in: password reveal button follows the field. */
+[data-amplify-authenticator] .amplify-field__show-password { color: var(--color-text-secondary); background: transparent; border-color: var(--color-border-emphasized); min-width: var(--target); min-height: var(--target); }

@@ -1,0 +1,41 @@
+{
+  "type": "MANAGED_KNOWLEDGE_BASE_CONNECTOR",
+  "managedKnowledgeBaseConnectorConfiguration": {
+    "connectorParameters": {
+      "type": "WEB",
+      "version": "1",
+      "connectionConfiguration": {
+        "seedUrls": [
+          "https://aws.amazon.com/jp/events/",
+          "https://aws.amazon.com/jp/new/",
+          "https://aws.amazon.com/jp/about-aws/",
+          "https://aws.amazon.com/jp/ai/",
+          "https://aws.amazon.com/jp/bedrock/",
+          "https://aws.amazon.com/jp/sagemaker/",
+          "https://aws.amazon.com/jp/q/",
+          "https://aws.amazon.com/jp/ec2/",
+          "https://aws.amazon.com/jp/s3/",
+          "https://aws.amazon.com/jp/lambda/"
+        ],
+        "authType": "NO_AUTH"
+      },
+      "crawlConfiguration": {
+        "crawlDepth": 3,
+        "maxLinksPerUrl": 40,
+        "maxCrawledUrlsPerMinute": 120,
+        "syncScope": "PATH_SPECIFIC",
+        "crawlAttachments": false
+      },
+      "filterConfiguration": {
+        "exclusionPatterns": [
+          ".*/jp/pm/.*",
+          ".*/blogs/.*",
+          ".*/case-studies/.*",
+          ".*/tags?/.*",
+          ".*/about-aws/whats-new/20(0|1|2[0-4]).*",
+          ".*/(confirmation|registration-confirmation)/.*"
+        ]
+      }
+    }
+  }
+}

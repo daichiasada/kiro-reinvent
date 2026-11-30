@@ -1,0 +1,46 @@
+// FEAT-002 screenshots at 412x915 for conversation, captions, camera, ask, memo. Usage: node f2-shots.mjs <outDir>
+import { chromium, devices } from '@playwright/test';
+import path from 'node:path';
+const out = process.argv[2];
+const media = path.join(import.meta.dirname, 'media');
+const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${media}/en.wav`, `--use-file-for-fake-video-capture=${media}/menu.y4m`] });
+const c = await b.newContext({ ...devices['Pixel 7'], viewport: { width: 412, height: 915 }, locale: 'ja-JP', permissions: ['microphone', 'camera', 'clipboard-read', 'clipboard-write'] });
+const p = await c.newPage();
+p.on('console', (m) => m.type() === 'error' && console.log('console.error', m.text().slice(0, 200)));
+p.on('pageerror', (e) => console.log('pageerror', e.message));
+await p.goto('http://localhost:4173'); await p.waitForTimeout(1500);
+await p.getByLabel('メールアドレス').fill('qa-f2@example.com');
+await p.getByLabel('パスワード', { exact: true }).fill(process.env.QA_PW);
+await p.getByRole('button', { name: 'サインイン' }).click();
+await p.getByTestId('nav-conv').waitFor(); await p.waitForTimeout(800);
+const hs = async (n) => { const r = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, over: [...document.querySelectorAll('.view *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.bubbles,.toolbar,.conv-bar,.phrases,.half.flipped')).slice(0, 5).map((e) => e.className || e.tagName) })); console.log(n, JSON.stringify(r)); };
+const shot = async (n) => { await p.waitForTimeout(700); await p.screenshot({ path: `${out}/${n}.png` }); await hs(n); };
+await shot('01-conv-empty');
+await p.getByTestId('conv-phrases').click();
+await p.getByTestId('conv-input').fill('すみません、この長い文章は折り返して表示されるはずです。Long English words like supercalifragilisticexpialidocious_and_more_and_more_and_more');
+await p.getByTestId('conv-send').click().catch(() => {});
+await shot('02-conv-phrases-sent');
+await p.getByTestId('conv-mic-ja-JP').click(); await p.waitForTimeout(2500);
+await shot('03-conv-listening');
+await p.getByTestId('conv-mic-ja-JP').click();
+await p.getByTestId('nav-more').click(); await p.getByTestId('nav-subs').click(); await shot('04-captions-empty');
+await p.getByTestId('cap-toggle').click(); await p.waitForTimeout(6000); await shot('05-captions-live');
+await p.getByTestId('cap-history').click(); await shot('06-captions-history');
+await p.getByTestId('cap-toggle').click();
+await p.getByTestId('nav-cam').click(); await p.waitForTimeout(6000); await shot('07-camera-live');
+await p.getByTestId('cam-shutter').click(); await p.waitForTimeout(6000); await shot('08-camera-frozen');
+const lab = p.locator('.ar-label').first(); if (await lab.count()) { await lab.click(); await shot('09-camera-card'); }
+await p.getByTestId('cam-explain').click(); await p.waitForTimeout(6000); await shot('10-camera-ai-sheet');
+await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+await p.getByTestId('nav-more').click(); await p.getByTestId('nav-ask').click(); await shot('11-ask-empty');
+await p.getByTestId('ask-sample').first().click(); await p.waitForTimeout(12000); await shot('12-ask-answer');
+await p.getByTestId('nav-more').click(); await p.getByTestId('nav-memo').click(); await shot('13-memo-list-empty');
+await p.getByTestId('memo-new').click(); await shot('14-memo-detail-empty');
+await p.getByTestId('memo-mic').click(); await p.waitForTimeout(7000); await shot('15-memo-recording');
+await p.getByTestId('memo-mic').click(); await shot('16-memo-entry');
+await p.getByTestId('memo-report').click(); await p.waitForTimeout(15000); await shot('17-memo-report');
+await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+await p.getByTestId('memo-back').click(); await shot('18-memo-list');
+// cleanup the created local data
+await p.getByTestId('memo-row').first().click(); p.once('dialog', (d) => d.accept()); await p.getByTestId('memo-delete-report').click(); await p.waitForTimeout(500);
+await b.close();

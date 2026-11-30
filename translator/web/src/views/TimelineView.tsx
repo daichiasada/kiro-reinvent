@@ -1,0 +1,249 @@
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { Text } from '@astryxdesign/core/Text';
+import { ToggleButton } from '@astryxdesign/core/ToggleButton';
+import { useToast } from '@astryxdesign/core/Toast';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { errorMessage } from '../lib/aws';
+import { laDate } from '../lib/eventsParse';
+import { answerPlan } from '../lib/timeline/actions';
+import { importedToTimeline, nest, type ExportItem } from '../lib/timeline/export';
+import { loadTimeline, type TimelineData } from '../lib/timeline/load';
+import { TRIP_DAYS, TRAVEL_DAYS, dayKey, fmtDay, fmtTime } from '../lib/timeline/time';
+import { isOpKind, type TimelineItem, type TimelineKind } from '../lib/timeline/types';
+import { setShowOpsPref, showOpsPref } from '../lib/oplog/settings';
+import { DayTabs } from '../ui/DayTabs';
+import { RecordSwitch } from '../ui/RecordSwitch';
+import { iconEl } from '../ui/icons';
+import { TimelineDetail } from './TimelineDetail';
+import { TimelineExport } from './TimelineExport';
+import { TimelineReport } from './TimelineReport';
+import { KIND_ICON, Photo, StatusBadge, TimeCol, kindName, AppIcon, type PhotoSource } from './TimelineParts';
+import './place.css';
+import './timeline.css';
+
+const PAGE = 60;
+type Filter = 'all' | 'session' | 'photo' | 'memo' | 'move' | 'conv' | 'ask' | 'usage' | 'voice' | 'reco' | 'report';
+const FILTERS: { id: Filter; label: string; kinds: TimelineKind[] }[] = [
+  { id: 'all', label: 'すべて', kinds: [] },
+  { id: 'session', label: 'セッション', kinds: ['session'] },
+  { id: 'photo', label: '写真', kinds: ['photo', 'cam'] },
+  { id: 'memo', label: 'メモ', kinds: ['memo'] },
+  { id: 'move', label: '移動', kinds: ['move', 'stay'] },
+  { id: 'conv', label: '会話', kinds: ['conv'] },
+  { id: 'ask', label: '質問', kinds: ['ask'] },
+  { id: 'usage', label: '字幕・翻訳', kinds: ['captions', 'translate'] },
+  { id: 'voice', label: '音声操作', kinds: ['voice'] },
+  { id: 'reco', label: 'おすすめ', kinds: ['reco'] },
+  { id: 'report', label: '報告書', kinds: ['report'] },
+];
+
+/** タイムライン: when, where and what, per day, built from memos, photos, stamps and (optionally) the location log. */
+export function TimelineView() {
+  const [data, setData] = useState<TimelineData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [imported, setImported] = useState<{ items: TimelineItem[]; photos: Record<string, string> } | null>(null);
+  const [day, setDay] = useState<string>('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [jst, setJst] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
+  const [showOps, setShowOps] = useState(showOpsPref);
+  const [limit, setLimit] = useState(PAGE);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const showToast = useToast();
+
+  const reload = useCallback(async () => {
+    try {
+      setData(await loadTimeline());
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, []);
+  useEffect(() => void reload(), [reload]);
+
+  const all = imported ? imported.items : data?.items;
+  const days = useMemo(() => {
+    const extra = new Set((all ?? []).map((i) => dayKey(i.start)));
+    return [...TRAVEL_DAYS.slice(0, 1), ...TRIP_DAYS, ...TRAVEL_DAYS.slice(1)].filter((d) => TRIP_DAYS.includes(d) || extra.has(d))
+      .concat([...extra].filter((d) => !TRIP_DAYS.includes(d) && !TRAVEL_DAYS.includes(d)))
+      .sort();
+  }, [all]);
+  // First open: today if it is a trip day, else the first day that has anything.
+  useEffect(() => {
+    if (day || !all) return;
+    const today = laDate(Date.now());
+    const first = days.find((d) => all.some((i) => dayKey(i.start) === d));
+    setDay(TRIP_DAYS.includes(today) ? today : first ?? TRIP_DAYS[1]);
+  }, [all, day, days]);
+
+  const photoOf = useCallback((id: string): PhotoSource | undefined => {
+    if (imported) return imported.photos[id] ? { url: imported.photos[id] } : undefined;
+    const b = data?.blobs.get(id);
+    return b ? { blob: b.thumb } : undefined;
+  }, [data, imported]);
+
+  const dayItems = useMemo(() => (all ?? []).filter((i) => dayKey(i.start) === day && (showHidden || !i.hidden) && (showOps || !isOpKind(i.kind))), [all, day, showHidden, showOps]);
+  const hiddenCount = useMemo(() => (all ?? []).filter((i) => dayKey(i.start) === day && i.hidden).length, [all, day]);
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const f of FILTERS) c[f.id] = f.id === 'all' ? dayItems.length : dayItems.filter((i) => f.kinds.includes(i.kind)).length;
+    return c;
+  }, [dayItems]);
+
+  const rows = useMemo(() => {
+    const kinds = FILTERS.find((f) => f.id === filter)!.kinds;
+    // Photos, memos and so on sit inside their session unless the filter asks for exactly those items.
+    if (filter === 'all' || filter === 'session') {
+      const nodes = nest(dayItems);
+      return filter === 'all' ? nodes : nodes.filter((n) => n.item.kind === 'session');
+    }
+    return dayItems.filter((i) => kinds.includes(i.kind)).map((item) => ({ item, children: [] as TimelineItem[] }));
+  }, [dayItems, filter]);
+
+  useEffect(() => setLimit(PAGE), [day, filter]);
+
+  const answer = async (it: TimelineItem, status: 'attended' | 'skipped') => {
+    const id = it.session?.eventId;
+    if (!id) return;
+    try {
+      await answerPlan(id, status);
+      showToast({ body: status === 'attended' ? '参加済みにしました' : '見送りにしました', isAutoHide: true });
+      await reload();
+    } catch (e) {
+      showToast({ body: errorMessage(e), type: 'error', isAutoHide: true });
+    }
+  };
+
+  const open = all?.find((i) => i.id === openId) ?? null;
+  const gapsToday = imported ? [] : (data?.gaps ?? []).filter((g) => dayKey(g.start) === day && g.end - g.start >= 30 * 60_000);
+
+  if (error) return <div className="timeline"><Banner status="error" title="タイムラインを読み込めませんでした" description={error} collapsible={false} /><Button label="再読み込み" onClick={() => void reload()} /></div>;
+  if (!all) return <p className="empty"><Spinner label="読み込み中" /></p>;
+
+  const shown = rows.slice(0, limit);
+  return (
+    <div className="timeline" data-testid="timeline">
+      {imported && (
+        <Banner
+          status="info"
+          title="読み込んだタイムラインを表示中"
+          description="閲覧のみです。このスマホには保存されません。"
+          collapsible={false}
+          data-testid="tl-imported"
+        />
+      )}
+      <DayTabs days={days} day={day} dayLabel={(d) => fmtDay(d).replace(' ', '')} onDay={setDay} />
+      <div className="chips scroll-row" role="group" aria-label="種類で絞り込む">
+        {FILTERS.filter((f) => showOps || !f.kinds.some(isOpKind)).map((f) => (
+          <ToggleButton
+            key={f.id}
+            label={`${f.label}${f.id !== 'all' ? ` ${counts[f.id]}` : ''}`}
+            isPressed={filter === f.id}
+            onPressedChange={() => setFilter(f.id)}
+            data-testid={`tl-filter-${f.id}`}
+          />
+        ))}
+      </div>
+      <div className="tl-tools">
+        <div className="chips" role="group" aria-label="時刻の表示">
+          <ToggleButton label="ラスベガス時間" isPressed={!jst} onPressedChange={() => setJst(false)} data-testid="tl-tz-la" />
+          <ToggleButton label="日本時間も表示" isPressed={jst} onPressedChange={() => setJst(true)} data-testid="tl-tz-both" />
+        </div>
+      </div>
+      <div className="chips">
+        {!imported && <Button label="報告書を作る" icon={iconEl('sparkles')} variant="primary" onClick={() => setReportOpen(true)} data-testid="tl-report-open" />}
+        <Button label="書き出し・共有" icon={iconEl('share')} onClick={() => setExportOpen(true)} data-testid="tl-export-open" />
+        {!imported && <Button label="ここにいた" icon={iconEl('plus')} onClick={() => setAdding(true)} data-testid="tl-add" />}
+        {imported && <Button label="閉じる" icon={iconEl('close')} onClick={() => { setImported(null); setDay(''); }} data-testid="tl-imported-close" />}
+        {!imported && <ToggleButton label="操作の記録を表示" icon={iconEl('history')} isPressed={showOps} onPressedChange={(v) => { setShowOps(v); setShowOpsPref(v); if (!v && FILTERS.find((f) => f.id === filter)!.kinds.some(isOpKind)) setFilter('all'); }} data-testid="tl-show-ops" />}
+        {hiddenCount > 0 && <ToggleButton label={`非表示 ${hiddenCount} 件を表示`} isPressed={showHidden} onPressedChange={setShowHidden} data-testid="tl-show-hidden" />}
+      </div>
+      {!imported && <RecordSwitch />}
+
+      {shown.length === 0 && (
+        <div className="empty-note" data-testid="tl-empty">
+          <Text textWrap="pretty">{fmtDay(day)} の記録はまだありません。</Text>
+          <Text color="secondary" textWrap="pretty">メモや写真を残す、セッションにスタンプを押す、位置の記録をオンにすると、ここに並びます。</Text>
+        </div>
+      )}
+      <ol className="tl-list" aria-label={`${fmtDay(day)} のタイムライン`}>
+        {shown.map(({ item, children }) => (
+          <li key={item.id} className={`tl-row ${item.kind} ${item.status} ${item.hidden ? 'is-hidden' : ''}`} data-testid="tl-item" data-item-id={item.id} data-kind={item.kind} data-status={item.status}>
+            <TimeCol item={item} jst={jst} />
+            <span className="tl-rail" aria-hidden="true"><span className="tl-dot" /></span>
+            <div className="tl-body">
+              <button type="button" className="tl-card" onClick={() => setOpenId(item.id)} aria-label={`${fmtTime(item.start)} ${kindName(item.kind)} ${item.title}`}>
+                <span className="tl-head">
+                  <AppIcon name={KIND_ICON[item.kind]} size={16} color="accent" />
+                  <Text size="sm" color="secondary">{kindName(item.kind)}</Text>
+                  <StatusBadge item={item} />
+                  {item.hidden && <Text size="sm" color="secondary">非表示</Text>}
+                </span>
+                <Text weight="semibold" textWrap="pretty" className="tl-title">{item.title}</Text>
+                {item.session && <Text size="sm" color="secondary" textWrap="pretty">{[item.session.code, item.session.levelLabel, item.session.typeLabel].filter(Boolean).join(' / ')}</Text>}
+                {(item.placeName !== item.title || item.session?.room) && (item.placeName || item.session?.room) && <Text size="sm" color="secondary" textWrap="pretty">{[item.placeName === item.title ? '' : item.placeName, item.session?.room].filter(Boolean).join(' / ')}</Text>}
+                {item.text && item.kind !== 'session' && item.text !== item.title && <Text size="sm" textWrap="pretty" className="tl-text">{item.text}</Text>}
+                {photoOf(item.id) && <Photo src={photoOf(item.id)} alt={`${fmtTime(item.start)} の写真`} className="tl-photo" />}
+                {children.length > 0 && (
+                  <span className="tl-kids">
+                    {children.map((c) => (
+                      <span key={c.id} className="tl-kid" data-testid="tl-attached">
+                        <AppIcon name={KIND_ICON[c.kind]} size={16} />
+                        {photoOf(c.id) ? <Photo src={photoOf(c.id)} alt={`${fmtTime(c.start)} の写真`} className="tl-kid-photo" /> : <Text size="sm" textWrap="pretty" className="tl-kid-text">{isOpKind(c.kind) ? c.title : c.text || c.title}</Text>}
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </button>
+              {item.needsConfirm && !imported && (
+                <div className="tl-ask" data-testid="tl-confirm">
+                  <Text size="sm" weight="semibold">参加しましたか?</Text>
+                  <div className="chips">
+                    <Button label="参加済み" variant="primary" onClick={() => void answer(item, 'attended')} data-testid="tl-attended" />
+                    <Button label="見送り" onClick={() => void answer(item, 'skipped')} data-testid="tl-skipped" />
+                  </div>
+                </div>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {rows.length > shown.length && <Button label={`さらに表示 (残り ${rows.length - shown.length} 件)`} onClick={() => setLimit(limit + PAGE)} data-testid="tl-more" />}
+      {gapsToday.length > 0 && (
+        <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-gaps">
+          {`位置が取れなかった時間: ${gapsToday.map((g) => `${fmtTime(g.start)} - ${fmtTime(g.end)}`).join('、')} (画面が消えていたため。滞在としては数えていません)`}
+        </Text>
+      )}
+
+      <TimelineDetail
+        item={open}
+        all={all}
+        data={imported ? null : data}
+        readOnly={!!imported}
+        photos={imported?.photos}
+        day={day}
+        adding={adding}
+        onClose={() => { setOpenId(null); setAdding(false); }}
+        onChanged={reload}
+        onOpen={setOpenId}
+        jst={jst}
+      />
+      {!imported && (
+        <TimelineReport isOpen={reportOpen} onOpenChange={setReportOpen} items={all} data={data} days={[...new Set(all.filter((i) => !i.hidden).map((i) => dayKey(i.start)))].sort()} />
+      )}
+      <TimelineExport
+        isOpen={exportOpen}
+        onOpenChange={setExportOpen}
+        items={all}
+        data={imported ? null : data}
+        importedPhotos={imported?.photos}
+        onImport={(items: ExportItem[], photos: Record<string, string>) => { setImported({ items: importedToTimeline(items), photos }); setDay(''); setFilter('all'); }}
+      />
+    </div>
+  );
+}

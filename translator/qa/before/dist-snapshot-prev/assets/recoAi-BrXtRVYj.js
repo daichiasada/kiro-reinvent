@@ -1,0 +1,7 @@
+import{t as e}from"./ConverseStreamCommand-Dvn2C5Jd.js";import{D as t,J as n,S as r,Y as i,at as a,s as o}from"./events-Dz40QyZ5.js";var s=`あなたは AWS re:Invent のセッション選びを手伝うアシスタントです。
+与えられた候補リストを、関心キーワードへの合致度で並べ替え、各候補に 1 行 (40 文字以内) の日本語の理由を付けます。
+ルール:
+- 根拠にしてよいのは、タイトル、トラック、形式、時間、会場だけです。セッションの内容や登壇者を推測して書かない。
+- 「〜のようです」「〜に近い題名です」のように断定を避ける。
+- 出力は JSON のみ: {"order":[候補番号,...],"reasons":{"候補番号":"理由"}}。order には最大 12 件。`;async function c(c,l,u){let d=c.slice(0,30),f=d.map((e,i)=>`${i}: ${e.event.title} |${e.event.label??``} | ${t(r(e.event))}-${t(o(e.event))} | ${n(e.event.venueId)?.short??`会場未設定`}`),p=await i().send(new e({modelId:a().modelId,system:[{text:s}],messages:[{role:`user`,content:[{text:`関心キーワード: ${l||`(未設定)`}\n\n候補:\n${f.join(`
+`)}`}]}],inferenceConfig:{maxTokens:900,temperature:.2}}),{abortSignal:u}),m=``;for await(let e of p.stream??[])m+=e.contentBlockDelta?.delta?.text??``;let h=/\{[\s\S]*\}/.exec(m)?.[0];if(!h)throw Error(`AI の応答を解釈できませんでした`);let g=JSON.parse(h),_=(Array.isArray(g.order)?g.order:[]).map(Number).filter(e=>Number.isInteger(e)&&e>=0&&e<d.length),v=new Map;if([...new Set(_)].forEach((e,t)=>{let n=g.reasons?.[String(e)];v.set(d[e].event.id,{bonus:1.5*(1-t/12),reason:typeof n==`string`?n.replace(/\s+/g,` `).slice(0,60):``})}),!v.size)throw Error(`AI から有効な候補が返りませんでした`);return v}export{c as aiRerank};

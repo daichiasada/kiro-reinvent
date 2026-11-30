@@ -1,0 +1,10 @@
+import { chromium, devices } from '@playwright/test';
+const b = await chromium.launch();
+const c = await b.newContext({ ...devices['Pixel 7'], locale: 'ja-JP', storageState: '.auth/state.json' });
+const p = await c.newPage();
+await p.goto('https://d2bf5zclm989ck.cloudfront.net');
+await p.getByTestId('nav-events').click();
+await p.getByTestId('ev-add').click(); await p.waitForTimeout(800);
+await p.evaluate(()=>document.querySelector('.events').scrollTo(0, 700));
+await p.screenshot({ path: process.argv[2] });
+await b.close();

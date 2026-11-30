@@ -1,0 +1,326 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorMessage } from '../lib/aws';
+import {
+  createReport, defaultTitle, deleteEntry, deleteReport, getCurrentReportId, getReport, listEntries, listReports, newId,
+  saveEntry, saveReport, setCurrentReportId, type Entry, type Report,
+} from '../lib/db';
+import { openTab } from '../lib/events';
+import { useTranscriber, useWakeLock } from '../lib/hooks';
+import { toJpeg } from '../lib/image';
+import { logReport } from '../lib/oplog/reportLog';
+import { getConfig } from '../config';
+import { download, exportHtml, fileName, generateReport, markdownToHtml, photosOf, shareReport } from '../lib/report';
+import type { TranscriptEvent } from '../lib/transcribe';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { BottomSheet } from '@astryxdesign/core/BottomSheet';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Heading } from '@astryxdesign/core/Heading';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { Text } from '@astryxdesign/core/Text';
+import { TextArea as Textarea } from '@astryxdesign/core/TextArea';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { useToast } from '@astryxdesign/core/Toast';
+import { AppIcon, iconEl } from '../ui/icons';
+import './talk.css';
+
+/** Voice memos (Japanese) + photos → AI-written trip report. */
+export function MemoView() {
+  const [reports, setReports] = useState<Report[] | null>(null);
+  const [current, setCurrent] = useState<Report | null>(null);
+
+  const refresh = useCallback(async () => {
+    setReports(await listReports());
+    const id = getCurrentReportId();
+    setCurrent((id && (await getReport(id))) || null);
+  }, []);
+  useEffect(() => void refresh(), [refresh]);
+
+  const open = (r: Report | null) => {
+    setCurrentReportId(r?.id ?? null);
+    setCurrent(r);
+    if (!r) void refresh();
+  };
+
+  if (!reports) return null;
+  return current ? <ReportDetail key={current.id} report={current} onBack={() => open(null)} onChange={setCurrent} /> : <ReportList reports={reports} onOpen={open} />;
+}
+
+function ReportList({ reports, onOpen }: { reports: Report[]; onOpen: (r: Report) => void }) {
+  const [counts, setCounts] = useState<Record<string, { text: number; photo: number }>>({});
+  useEffect(() => {
+    void Promise.all(reports.map(async (r) => {
+      const es = await listEntries(r.id);
+      return [r.id, { text: es.filter((e) => e.kind === 'text').length, photo: es.filter((e) => e.kind === 'photo').length }] as const;
+    })).then((kv) => setCounts(Object.fromEntries(kv)));
+  }, [reports]);
+
+  return (
+    <div className="memo">
+      <div className="memo-scroll">
+        <Button label="新しいメモを始める" icon={iconEl('plus')} variant="primary" width="100%" onClick={async () => onOpen(await createReport())} data-testid="memo-new" />
+        <Button label="タイムラインで見る" icon={iconEl('timeline')} width="100%" onClick={() => openTab('timeline')} data-testid="memo-timeline" />
+        {reports.length === 0 && (
+          <div className="empty-note">
+            <Text textWrap="pretty">セッションや商談ごとにメモを作り、話した内容と写真を記録します。最後に AI が報告書にまとめます。</Text>
+            <span className="with-icon note-lock"><AppIcon name="lock" size={16} /><Text color="secondary" textWrap="pretty">データはこのスマホの中だけに保存されます。</Text></span>
+          </div>
+        )}
+        {reports.length > 0 && (
+          <List hasDividers aria-label="メモ一覧">
+            {reports.map((r) => (
+              <ListItem
+                key={r.id}
+                label={r.title}
+                description={
+                  new Date(r.updatedAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) +
+                  (counts[r.id] ? ` ・ メモ ${counts[r.id].text} ・ 写真 ${counts[r.id].photo}` : '')
+                }
+                startContent={<AppIcon name={r.output ? 'file' : 'notebook'} size={24} />}
+                endContent={r.output ? <Badge variant="success" label="レポート済" icon={<AppIcon name="check" size={16} />} /> : undefined}
+                onClick={() => onOpen(r)}
+                data-testid="memo-row"
+              />
+            ))}
+          </List>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: () => void; onChange: (r: Report) => void }) {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [draft, setDraft] = useState('');
+  const [partial, setPartial] = useState('');
+  const [sheet, setSheet] = useState<{ text: string; loading: boolean; error?: string } | null>(null);
+  const showToast = useToast();
+  const listRef = useRef<HTMLDivElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const reload = useCallback(async () => setEntries(await listEntries(report.id)), [report.id]);
+  useEffect(() => void reload(), [reload]);
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  }, [entries.length]);
+
+  const flash = (msg: string, type: 'info' | 'error' = 'info') => showToast({ body: msg, type, isAutoHide: true });
+
+  // ---- Japanese dictation: finals are appended to the editable draft ----
+  const onEvent = useCallback((e: TranscriptEvent) => {
+    if (e.partial) return setPartial(e.text);
+    setPartial('');
+    setDraft((d) => (d ? `${d}${/[。！？!?]$/.test(d) ? '' : '。'}${e.text}` : e.text));
+  }, []);
+  const t = useTranscriber(onEvent);
+  const recording = t.state === 'live' || t.state === 'connecting';
+  useWakeLock(recording);
+
+  const addText = async (text: string) => {
+    if (!text.trim()) return;
+    await saveEntry({ id: newId(), reportId: report.id, at: Date.now(), kind: 'text', text: text.trim() });
+    setDraft('');
+    await reload();
+  };
+
+  const toggleRecord = async () => {
+    if (!recording) return void t.start('ja-JP');
+    t.stop();
+    // Commit what was said (plus any unfinished partial) as one memo.
+    const text = draft + (partial ? (draft ? '。' : '') + partial : '');
+    setPartial('');
+    await addText(text);
+  };
+
+  // Takes a copy: the <input> is reset right after, which empties its live FileList.
+  const addPhotos = async (files: File[]) => {
+    if (!files.length) return;
+    try {
+      for (const f of files) {
+        const photo = await toJpeg(f, 2048, 0.88);
+        await saveEntry({ id: newId(), reportId: report.id, at: f.lastModified || Date.now(), kind: 'photo', photo });
+      }
+      await reload();
+      flash(`写真を ${files.length} 枚追加しました`);
+    } catch (err) {
+      flash(errorMessage(err), 'error');
+    }
+  };
+
+  const update = async (e: Entry, patch: Partial<Entry>) => {
+    await saveEntry({ ...e, ...patch });
+    await reload();
+  };
+  const remove = async (e: Entry) => {
+    if (!confirm(e.kind === 'photo' ? 'この写真を削除しますか?' : 'このメモを削除しますか?')) return;
+    await deleteEntry(e.id);
+    await reload();
+  };
+
+  const rename = async (title: string) => {
+    const r = { ...report, title: title.trim() || defaultTitle(new Date(report.createdAt)), updatedAt: Date.now() };
+    await saveReport(r);
+    onChange(r);
+  };
+
+  const removeReport = async () => {
+    if (!confirm(`「${report.title}」とメモ・写真をすべて削除しますか? 元に戻せません。`)) return;
+    await deleteReport(report.id);
+    onBack();
+  };
+
+  const generate = async () => {
+    if (recording) await toggleRecord();
+    abortRef.current?.abort();
+    const ac = (abortRef.current = new AbortController());
+    const latest = await listEntries(report.id);
+    setSheet({ text: '', loading: true });
+    let text = '';
+    try {
+      await generateReport(report, latest, (d) => setSheet({ text: (text += d), loading: true }), ac.signal);
+      const r = { ...report, output: text, updatedAt: Date.now() };
+      await saveReport(r);
+      logReport({ op: 'memo', reportId: report.id, title: report.title, template: 'メモの報告書', model: getConfig().modelId, photoCount: photosOf(latest).length, chars: text.length });
+      onChange(r);
+      setSheet({ text, loading: false });
+    } catch (err) {
+      if (!ac.signal.aborted) setSheet({ text, loading: false, error: errorMessage(err) });
+    }
+  };
+
+  const output = sheet?.text || report.output || '';
+  const photoNo = new Map(photosOf(entries).map((e, i) => [e.id, i + 1]));
+
+  return (
+    <div className="memo">
+      <header className="memo-head">
+        <IconButton label="一覧に戻る" icon={iconEl('back')} onClick={onBack} data-testid="memo-back" />
+        <div className="memo-title">
+          <TitleField key={report.title} title={report.title} onCommit={rename} />
+        </div>
+        <IconButton label="レポートを削除" icon={iconEl('trash')} variant="destructive" onClick={removeReport} data-testid="memo-delete-report" />
+      </header>
+
+      <div className="memo-scroll" ref={listRef}>
+        {entries.length === 0 && !draft && (
+          <div className="empty-note">
+            <Text textWrap="pretty">下のマイクボタンを押して日本語で話すとメモになります。</Text>
+            <Text color="secondary" textWrap="pretty">カメラボタンで写真を撮って添付できます。</Text>
+          </div>
+        )}
+        {entries.map((e) => (
+          <Card key={e.id} padding={3}>
+            <div className={`entry ${e.kind}`} data-testid="memo-entry">
+              <div className="entry-head">
+                <Text size="sm" color="secondary" hasTabularNumbers>
+                  {new Date(e.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}
+                  {e.kind === 'photo' && ` ・ 写真${photoNo.get(e.id)}`}
+                </Text>
+                <IconButton label="削除" icon={iconEl('trash')} size="sm" variant="ghost" onClick={() => remove(e)} data-testid="memo-entry-delete" />
+              </div>
+              {e.kind === 'text' ? (
+                <EntryField label="メモ" initial={e.text ?? ''} multiline onCommit={(v) => update(e, { text: v })} />
+              ) : (
+                <>
+                  <Thumb blob={e.photo!} />
+                  <EntryField label="写真の説明" initial={e.caption ?? ''} placeholder="説明を追加 (任意)" onCommit={(v) => update(e, { caption: v })} />
+                </>
+              )}
+            </div>
+          </Card>
+        ))}
+        {(draft || partial || recording) && (
+          <Card padding={3} variant="teal">
+            <div className="entry draft" data-testid="memo-draft">
+              <div className="entry-head">
+                {recording ? (
+                  <Badge variant="error" label="録音中 (話し終えたら停止で保存)" icon={<AppIcon name="mic" size={16} />} />
+                ) : (
+                  <Text size="sm" color="secondary">下書き</Text>
+                )}
+              </div>
+              <Textarea label="下書き" isLabelHidden value={draft} onChange={setDraft} rows={3} placeholder="話した内容がここに入ります" width="100%" controlClassName="ta-auto" />
+              {partial && <Text as="p" color="accent" className="partial-text">{partial}</Text>}
+              {!recording && draft && <Button label="メモに追加" variant="primary" onClick={() => addText(draft)} data-testid="memo-add-draft" />}
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {t.error && t.state === 'error' && (
+        <div className="floating-note"><Banner status="error" title="音声入力でエラーが起きました" description={t.error} collapsible={false} /></div>
+      )}
+
+      <div className="memo-actions">
+        <IconButton label="写真を撮る" icon={iconEl('camera')} onClick={() => cameraInput.current?.click()} data-testid="memo-camera" />
+        <IconButton label="ギャラリーから追加" icon={iconEl('image')} onClick={() => galleryInput.current?.click()} data-testid="memo-gallery" />
+        <button className={`mic ${recording ? 'live' : ''}`} style={{ ['--level' as string]: t.level }} onClick={toggleRecord} aria-pressed={recording} data-testid="memo-mic">
+          <span className="mic-ring" />
+          <span className="mic-icon">{t.state === 'connecting' ? <Spinner size="md" shade="inherit" /> : <AppIcon name={recording ? 'stop' : 'mic'} size={24} />}</span>
+          <span className="mic-label">{recording ? '保存' : '話してメモ'}</span>
+        </button>
+        <Button label="レポート" icon={iconEl('sparkles')} variant="primary" onClick={output && !sheet ? () => setSheet({ text: output, loading: false }) : generate} isDisabled={!entries.length && !draft} data-testid="memo-report" />
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void addPhotos(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+        <input ref={galleryInput} type="file" accept="image/*" multiple hidden onChange={(e) => { void addPhotos(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+      </div>
+
+      <BottomSheet
+        isOpen={!!sheet}
+        onOpenChange={(o) => { if (!o) { abortRef.current?.abort(); setSheet(null); } }}
+        label="レポート"
+        height="tall"
+      >
+        {sheet && (
+          <div className="sheet-col" data-testid="memo-sheet">
+            <div className="sheet-head">
+              <Heading level={3}><span className="with-icon"><AppIcon name="sparkles" size={20} color="accent" />レポート</span></Heading>
+              {sheet.loading && <Spinner size="sm" />}
+            </div>
+            {!sheet.loading && sheet.text && (
+              <div className="sheet-actions">
+                <Button label="共有" icon={iconEl('share')} variant="primary" onClick={async () => flash((await shareReport(report, entries, sheet.text)) === 'copied' ? 'クリップボードにコピーしました' : '共有しました')} data-testid="memo-share" />
+                <Button label="HTML保存" icon={iconEl('download')} onClick={async () => download(await exportHtml(report, entries, sheet.text), fileName(report, 'html'))} data-testid="memo-save-html" />
+                <Button label="コピー" icon={iconEl('copy')} onClick={async () => { await navigator.clipboard.writeText(sheet.text); flash('コピーしました'); }} data-testid="memo-copy" />
+                <Button label="作り直す" icon={iconEl('refresh')} onClick={generate} data-testid="memo-regenerate" />
+              </div>
+            )}
+            {sheet.error && <Banner status="error" title="レポートを作成できませんでした" description={sheet.error} collapsible={false} />}
+            <div className="sheet-body md" dangerouslySetInnerHTML={{ __html: markdownToHtml(sheet.text) || '<p>作成中…</p>' }} />
+          </div>
+        )}
+      </BottomSheet>
+    </div>
+  );
+}
+
+/** Report title: edits locally and commits on blur, like the previous uncontrolled input. */
+function TitleField({ title, onCommit }: { title: string; onCommit: (v: string) => void }) {
+  const [v, setV] = useState(title);
+  return <TextInput label="レポート名" isLabelHidden width="100%" value={v} onChange={setV} onBlur={() => onCommit(v)} data-testid="memo-title" />;
+}
+
+/** Entry text or caption: edits locally and saves on blur only when changed. */
+function EntryField({ label, initial, placeholder, multiline, onCommit }: { label: string; initial: string; placeholder?: string; multiline?: boolean; onCommit: (v: string) => void }) {
+  const [v, setV] = useState(initial);
+  const commit = () => v !== initial && onCommit(v);
+  return multiline ? (
+    <Textarea label={label} isLabelHidden value={v} onChange={setV} onBlur={commit} rows={Math.min(8, Math.ceil(initial.length / 22) + 1)} width="100%" controlClassName="ta-auto" />
+  ) : (
+    <TextInput label={label} isLabelHidden value={v} onChange={setV} onBlur={commit} placeholder={placeholder} width="100%" />
+  );
+}
+
+function Thumb({ blob }: { blob: Blob }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const u = URL.createObjectURL(blob);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [blob]);
+  return url ? <img className="entry-photo" src={url} alt="" /> : null;
+}

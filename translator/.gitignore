@@ -1,0 +1,12 @@
+node_modules/
+dist/
+cdk.out/
+web/public/config.json
+qa/node_modules/
+qa/.auth/
+qa/test-results/
+qa/playwright-report/
+qa/media/
+
+outputs.json
+**/outputs.json

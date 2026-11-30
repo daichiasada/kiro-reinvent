@@ -1,0 +1,119 @@
+import { Button } from '@astryxdesign/core/Button';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Text } from '@astryxdesign/core/Text';
+import { useToast } from '@astryxdesign/core/Toast';
+import { Fragment, useEffect, useState } from 'react';
+import { run } from '../lib/db';
+import { openTab } from '../lib/events';
+import { minutesOf } from '../lib/oplog/group';
+import { getCaptionText } from '../lib/oplog/log';
+import type { CaptionText, CaptionsData, RecoData, ReportData, TranslateData, VoiceData } from '../lib/oplog/types';
+import { fmtTime } from '../lib/timeline/time';
+import type { TimelineItem } from '../lib/timeline/types';
+import { iconEl } from '../ui/icons';
+
+const SPEED: Record<string, string> = { fast: '速さ優先', balanced: 'バランス', accurate: '正確さ優先' };
+const RESULT: Record<string, string> = { executed: '実行した', asked: '聞き返した', cancelled: '取り消した', failed: 'できなかった' };
+const OP_LABEL: Record<ReportData['op'], string> = { memo: 'メモの報告書', draft: 'タイムラインの AI 下書き', export: '書き出し' };
+
+const Facts = ({ rows }: { rows: [string, string | undefined][] }) => (
+  <dl className="tl-facts" data-testid="tl-op-facts">
+    {rows.filter((r): r is [string, string] => !!r[1]).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
+  </dl>
+);
+
+/** Detail of an operation-log item: what was done, the saved text where there is some, and a way back to the screen. */
+export function OpDetail({ item, onOpen }: { item: TimelineItem; onOpen?: (id: string) => void }) {
+  const r = item.ops?.[0];
+  const showToast = useToast();
+  if (!r) return null;
+  const dur = `${minutesOf(item.end - item.start)} 分`;
+  if (item.kind === 'captions') return <CaptionsBody item={item} d={r.data as unknown as CaptionsData} id={r.id} dur={dur} recovered={!!r.recovered} />;
+  if (item.kind === 'translate') {
+    const d = r.data as unknown as TranslateData;
+    return (
+      <section className="tl-section" data-testid="tl-op-translate">
+        <Facts rows={[['時間', dur], ['速さ', SPEED[d.speed] ?? d.speed], ['イヤホン', d.earphone ? 'あり' : 'なし'], ['相手の発言', `${d.heard} 行`], ['自分の返事', `${d.replies} 件 (英語とカタカナ)`], ['終わり方', r.recovered ? '途中で中断' : d.reason === 'idle' ? '英語が聞こえず自動停止' : d.reason === 'error' ? '接続エラー' : '手動で停止']]} />
+        <Text size="sm" color="secondary" textWrap="pretty">会話の本文は「会話」の履歴に残っています。タイムラインには同じ内容を二重に出しません。</Text>
+        <Button label="会話の履歴を開く" icon={iconEl('chat')} onClick={() => openTab('conv')} data-testid="tl-op-open-conv" />
+      </section>
+    );
+  }
+  if (item.kind === 'voice') {
+    return (
+      <section className="tl-section" data-testid="tl-op-voice">
+        <Heading level={4}>{`操作 ${item.ops!.length} 件`}</Heading>
+        {item.ops!.map((o) => {
+          const d = o.data as unknown as VoiceData;
+          return (
+            <div className="tl-opcmd" key={o.id} data-testid="tl-op-cmd">
+              <Text size="sm" color="secondary" hasTabularNumbers>{`${fmtTime(o.at)} ${d.actionLabel} / ${RESULT[d.result] ?? d.result}`}</Text>
+              <Text textWrap="pretty">{`「${d.heard}」`}</Text>
+              {d.reply && <Text size="sm" color="secondary" textWrap="pretty">{`返事: ${d.reply}`}</Text>}
+            </div>
+          );
+        })}
+        {item.links?.map((id) => <Button key={id} label="保存したメモを開く" icon={iconEl('notebook')} onClick={() => onOpen?.(id)} data-testid="tl-op-open-memo" />)}
+        <Text size="sm" color="secondary" textWrap="pretty">音声は保存していません。聞き取った文字だけを、このスマホの中に残しています。</Text>
+      </section>
+    );
+  }
+  if (item.kind === 'reco') {
+    const d = r.data as unknown as RecoData;
+    const open = async () => {
+      const all = await run<{ generatedAt: number }[]>('recoAi', 'readonly', (s) => s.getAll()).catch(() => []);
+      if (all.some((p) => p.generatedAt === d.generatedAt)) openTab('events');
+      else showToast({ body: 'このおすすめの保存は残っていません (新しい 20 件だけ保存しています)', isAutoHide: true });
+    };
+    return (
+      <section className="tl-section" data-testid="tl-op-reco">
+        <Facts rows={[['対象の日', d.day], ['方法', d.ai ? 'AI' : 'ルールのみ (AI が使えなかったため)'], ['関心', d.interest || undefined], ['候補', `${d.cands} 件`], ['採用', d.ai ? `${d.adopted} 件` : undefined], ['モデル', d.model], ['注記', r.id.startsWith('bf:') ? '保存されていたプランから復元 (関心と候補名は残っていません)' : undefined]]} />
+        {d.titles.length > 0 && (
+          <>
+            <Heading level={4}>上位の候補</Heading>
+            <ol className="tl-oplist">{d.titles.map((t) => <li key={t}><Text size="sm" textWrap="pretty">{t}</Text></li>)}</ol>
+          </>
+        )}
+        <Button label="おすすめを開く" icon={iconEl('sparkles')} onClick={() => void open()} data-testid="tl-op-open-reco" />
+      </section>
+    );
+  }
+  const d = r.data as unknown as ReportData;
+  return (
+    <section className="tl-section" data-testid="tl-op-report">
+      <Facts rows={[['種類', OP_LABEL[d.op]], ['題名', d.title], ['様式', d.template], ['期間', d.period ? (d.period.from === d.period.to ? d.period.from : `${d.period.from} から ${d.period.to}`) : undefined], ['モデル', d.model], ['形式', d.formats?.join(' / ')], ['写真', `${d.photoCount} 枚`], ['文字数', d.chars ? `${d.chars} 字` : undefined], ['注記', r.approx ? '時刻は報告書の最終更新です (作成時刻の目安)' : undefined]]} />
+      {d.body && <Text textWrap="pretty" className="tl-opbody" data-testid="tl-op-body">{d.body}</Text>}
+      {d.op === 'memo' && <Button label="メモで報告書を開く" icon={iconEl('notebook')} onClick={() => openTab('memo')} data-testid="tl-op-open-memo-report" />}
+      {d.op !== 'memo' && <Text size="sm" color="secondary" textWrap="pretty">{d.body ? '下書きの本文を端末内に残しています。操作の記録を消すと一緒に消えます。' : '書き出したファイルは端末に残りません。'}</Text>}
+    </section>
+  );
+}
+
+function CaptionsBody({ item, d, id, dur, recovered }: { item: TimelineItem; d: CaptionsData; id: string; dur: string; recovered: boolean }) {
+  const [text, setText] = useState<CaptionText | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    void getCaptionText(id).then((t) => alive && setText(t ?? null), () => alive && setText(null));
+    return () => { alive = false; };
+  }, [id]);
+  return (
+    <section className="tl-section" data-testid="tl-op-captions">
+      <Facts rows={[['時間', dur], ['字幕の行数', `${d.lines} 行`], ['AR カメラ', d.ar ? '使った' : '使わなかった'], ['終わり方', recovered ? '途中で中断 (最後の保存時刻まで)' : undefined]]} />
+      {text === undefined ? null : text && text.lines.length > 0 ? (
+        <div className="tl-optext" data-testid="tl-op-text">
+          <Heading level={4}>字幕の本文</Heading>
+          {text.lines.map((l) => (
+            <div key={`${l.at}-${l.en}`} className="tl-opcmd">
+              <Text size="sm" textWrap="pretty">{l.ja || '…'}</Text>
+              <Text size="sm" color="secondary" textWrap="pretty">{l.en}</Text>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-op-notext">字幕の本文は保存されていません (データ管理で本文の保存を切り替えられます)。</Text>
+      )}
+      <Button label="字幕を開く" icon={iconEl('captions')} onClick={() => openTab('subs')} data-testid="tl-op-open-subs" />
+      <Text size="sm" color="secondary" textWrap="pretty">{`${fmtTime(item.start)} 開始。音声は保存していません。`}</Text>
+    </section>
+  );
+}

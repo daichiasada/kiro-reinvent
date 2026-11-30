@@ -1,0 +1,26 @@
+{
+  "name": "reinvent-picker-infra",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "synth": "cdk synth",
+    "deploy": "cdk deploy --require-approval never",
+    "destroy": "cdk destroy"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.278.0",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1175.0",
+    "@aws-sdk/client-dynamodb": "^3.1175.0",
+    "@aws-sdk/lib-dynamodb": "^3.1175.0",
+    "@types/node": "^22.20.5",
+    "aws-cdk": "^2.1149.0",
+    "esbuild": "^0.28.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

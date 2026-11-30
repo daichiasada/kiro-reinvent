@@ -1,0 +1,301 @@
+{
+ "model": "us.amazon.nova-2-lite-v1:0",
+ "totals": {
+  "chatCalls": 8,
+  "chatIn": 19453,
+  "chatOut": 1479,
+  "recCalls": 3,
+  "recIn": 15196,
+  "recOut": 859,
+  "embed": 34
+ },
+ "results": [
+  {
+   "persona": "C1",
+   "name": "クラウド初心者のアプリ開発者 (チャット)",
+   "finalInput": {
+    "experience": "saa",
+    "goal": "handson",
+    "tracks": [
+     "SVS",
+     "ANT"
+    ],
+    "keywords": "Lambda, Bedrock",
+    "formats": [
+     "workshop",
+     "builders"
+    ],
+    "days": [
+     "2026-12-01",
+     "2026-12-02"
+    ],
+    "timeFrom": "08:00",
+    "timeTo": "20:00",
+    "venues": [],
+    "avoid": "sponsor",
+    "englishAnxiety": true,
+    "perDay": 5
+   },
+   "inputBeforeAdjust": {
+    "experience": "saa",
+    "goal": "handson",
+    "tracks": [
+     "SVS",
+     "ANT"
+    ],
+    "keywords": "Lambda, Bedrock",
+    "formats": [
+     "workshop",
+     "builders"
+    ],
+    "days": [
+     "2026-12-01",
+     "2026-12-02"
+    ],
+    "timeFrom": "08:00",
+    "timeTo": "20:00",
+    "venues": [],
+    "avoid": "sponsor",
+    "englishAnxiety": true,
+    "perDay": 5
+   },
+   "transcript": [
+    {
+     "user": "Lambda と Bedrock で社内のヘルプボットを作りたいです。クラウドは初心者です。",
+     "reply": "LambdaとBedrockのハンズオンセッションを探します。参加できる日はいつですか。(例: 12/1 から 12/3)",
+     "mode": "ai",
+     "ready": false,
+     "changed": [
+      "tracks",
+      "keywords",
+      "formats"
+     ],
+     "tokens": {
+      "in": 2297,
+      "out": 176
+     }
+    },
+    {
+     "user": "ハンズオンがいいです。英語は少し不安です。",
+     "reply": "英語に少し不安があるとのこと、理解しました。参加できる日を教えてください。",
+     "mode": "ai",
+     "ready": false,
+     "changed": [
+      "englishAnxiety"
+     ],
+     "tokens": {
+      "in": 2400,
+      "out": 134
+     }
+    },
+    {
+     "user": "12/1 と 12/2 に参加します。",
+     "reply": "12/1と12/2のハンズオンセッションですね。時間帯は08:00から20:00で、1日に5件まで参加希望です。何か避けたいセッションはありますか?",
+     "mode": "ai",
+     "ready": false,
+     "changed": [
+      "days"
+     ],
+     "tokens": {
+      "in": 2454,
+      "out": 227
+     }
+    },
+    {
+     "user": "スポンサーのセッションは避けたいです。",
+     "reply": "スポンサーのセッションは避けたいとのこと、承知しました。参加希望の分野と形式、日は全て設定できました。おすすめのセッションをご紹介できます。",
+     "mode": "ai",
+     "ready": true,
+     "changed": [
+      "avoid"
+     ],
+     "tokens": {
+      "in": 2547,
+      "out": 184
+     }
+    }
+   ],
+   "first": {
+    "metrics": {
+     "n": 7,
+     "levels": {
+      "200": 1,
+      "300": 6
+     },
+     "l200_300": 7,
+     "overlaps": 0,
+     "badHops": 0,
+     "tightHops": 2,
+     "dups": 0,
+     "inInput": 3,
+     "inExpect": 5,
+     "outsideDays": 0,
+     "outsideTime": 0,
+     "ai": 5,
+     "noReason": 0
+    },
+    "tokens": {
+     "embed": 14,
+     "in": 5003,
+     "out": 305
+    },
+    "summary": "LambdaとBedrockに焦点を当てたハンズオンセッションとワークショップを厳選しました。レベル200～300で、英語への不安を考慮してワークショップとビルダーズセッションを優先しています。"
+   }
+  },
+  {
+   "persona": "C2",
+   "name": "データアナリスト (チャット、調整あり)",
+   "finalInput": {
+    "experience": "saa",
+    "goal": "latest",
+    "tracks": [
+     "DAT"
+    ],
+    "keywords": "Athena, Redshift",
+    "formats": [
+     "workshop",
+     "builders"
+    ],
+    "days": [
+     "2026-12-02",
+     "2026-12-03"
+    ],
+    "timeFrom": "08:00",
+    "timeTo": "20:00",
+    "venues": [],
+    "avoid": "",
+    "englishAnxiety": false,
+    "perDay": 5
+   },
+   "inputBeforeAdjust": {
+    "experience": "saa",
+    "goal": "handson",
+    "tracks": [
+     "DAT"
+    ],
+    "keywords": "Athena, Redshift",
+    "formats": [
+     "workshop",
+     "builders"
+    ],
+    "days": [
+     "2026-12-02",
+     "2026-12-03"
+    ],
+    "timeFrom": "08:00",
+    "timeTo": "20:00",
+    "venues": [],
+    "avoid": "",
+    "englishAnxiety": false,
+    "perDay": 5
+   },
+   "transcript": [
+    {
+     "user": "Athena や Redshift でデータ分析基盤を学びたいです。",
+     "reply": "AthenaやRedshiftのデータ分析基盤について、ハンズオンで学びたいとのことですね。次に、具体的なセッション形式をお聞かせください。ワークショップやビルダーズセッションをお探しですか?それとも、ブレイクアウトやチャルトトークをお探しですか?",
+     "mode": "ai",
+     "ready": false,
+     "changed": [
+      "tracks",
+      "keywords"
+     ],
+     "tokens": {
+      "in": 2291,
+      "out": 185
+     }
+    },
+    {
+     "user": "講義より手を動かしたいです。",
+     "reply": "ハンズオンで学びたいとのこと、承知しました。次に、どの日程を優先的に参加したいかお聞かせください。11月30日、12月1日、12月2日、12月3日の中から選んでください。",
+     "mode": "ai",
+     "ready": false,
+     "changed": [
+      "formats"
+     ],
+     "tokens": {
+      "in": 2405,
+      "out": 195
+     }
+    },
+    {
+     "user": "12/2 と 12/3 に参加します。",
+     "reply": "12月2日と12月3日のハンズオンセッションですね。次に、避けたいセッションや特定の会場などありますか?",
+     "mode": "ai",
+     "ready": false,
+     "changed": [
+      "days"
+     ],
+     "tokens": {
+      "in": 2503,
+      "out": 193
+     }
+    },
+    {
+     "user": "もっと最新の話題を多めにしてください。",
+     "reply": "最新の話題を含むハンズオンセッションですね。現在、データベース分野のワークショップとビルダーズセッションで、12月2日と3日に予定が組まれています。何か特定の会場を希望ですか?",
+     "mode": "ai",
+     "ready": false,
+     "changed": [
+      "goal"
+     ],
+     "tokens": {
+      "in": 2556,
+      "out": 185
+     }
+    }
+   ],
+   "first": {
+    "metrics": {
+     "n": 8,
+     "levels": {
+      "300": 6,
+      "400": 2
+     },
+     "l200_300": 6,
+     "overlaps": 0,
+     "badHops": 0,
+     "tightHops": 0,
+     "dups": 0,
+     "inInput": 3,
+     "inExpect": 5,
+     "outsideDays": 0,
+     "outsideTime": 0,
+     "ai": 5,
+     "noReason": 0
+    },
+    "tokens": {
+     "embed": 12,
+     "in": 5084,
+     "out": 273
+    },
+    "summary": "データベースとAthena/Redshiftに焦点を当てたハンズオンセッションとワークショップを厳選しました。"
+   },
+   "second": {
+    "metrics": {
+     "n": 9,
+     "levels": {
+      "300": 8,
+      "400": 1
+     },
+     "l200_300": 8,
+     "overlaps": 0,
+     "badHops": 0,
+     "tightHops": 0,
+     "dups": 0,
+     "inInput": 2,
+     "inExpect": 5,
+     "outsideDays": 0,
+     "outsideTime": 0,
+     "ai": 6,
+     "noReason": 0
+    },
+    "tokens": {
+     "embed": 8,
+     "in": 5109,
+     "out": 281
+    },
+    "summary": "データベースとAthena/Redshiftに焦点を当てたワークショップとビルダーズセッションの選択"
+   }
+  }
+ ]
+}

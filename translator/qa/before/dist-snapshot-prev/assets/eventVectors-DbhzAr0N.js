@@ -1,0 +1,1 @@
+var e=`/assets/eventVectors-BnhA7MIH.bin`;export{e as default};

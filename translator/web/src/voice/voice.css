@@ -1,0 +1,29 @@
+/* re:Voice hand-made parts (see ASTRYX_USAGE.md): the large round mic button with a pulse,
+   and media (floor map image, camera video / photo). Theme tokens only. */
+.voice-mic {
+  position: relative; display: grid; place-items: center; inline-size: 11rem; block-size: 11rem; margin-inline: auto;
+  border: var(--border-width, 1px) solid var(--color-border-emphasized); border-radius: var(--radius-full);
+  background: var(--color-accent); color: var(--color-on-accent); cursor: pointer; touch-action: manipulation;
+}
+.voice-mic:focus-visible { outline: var(--spacing-0-5) solid var(--focus-outline-color, var(--color-accent)); outline-offset: var(--spacing-1); }
+.voice-mic svg { position: relative; z-index: 1; inline-size: 3.5rem; block-size: 3.5rem; }
+.voice-mic::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0;
+}
+.voice-mic[data-state='listening'], .voice-mic[data-state='confirm'] { background: var(--color-error); color: var(--color-background-body); border-color: var(--color-error); }
+.voice-mic[data-state='thinking'], .voice-mic[data-state='speaking'] { background: var(--color-background-surface); color: var(--color-text-primary); }
+.voice-mic[data-state='listening']::before, .voice-mic[data-state='confirm']::before {
+  background: var(--color-error); opacity: 0.25; transform: scale(1.08);
+  /* Pulse only for users who have not asked for reduced motion (static ring otherwise). */
+  @media (prefers-reduced-motion: no-preference) { animation: voice-pulse 1.4s ease-out infinite; }
+}
+@keyframes voice-pulse {
+  from { opacity: 0.45; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.35); }
+}
+
+.voice-media { display: block; inline-size: 100%; max-block-size: 60dvh; object-fit: contain; border-radius: var(--radius-element); background: var(--color-background-body); }
+.voice-thumb { display: block; inline-size: 100%; max-block-size: 30dvh; object-fit: contain; border-radius: var(--radius-element); }
+
+/* Speed switch: keep each segment a full-size tap target (Astryx draws them 24-28px high). */
+[data-testid='voice-speed'] button { min-block-size: 44px; }

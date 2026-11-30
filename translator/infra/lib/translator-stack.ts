@@ -1,0 +1,488 @@
+import * as path from 'node:path';
+import {
+  CfnOutput,
+  Duration,
+  RemovalPolicy,
+  Stack,
+  type StackProps,
+  aws_cloudfront as cloudfront,
+  aws_cloudfront_origins as origins,
+  aws_cognito as cognito,
+  aws_cognito_identitypool as identitypool,
+  aws_dynamodb as dynamodb,
+  aws_iam as iam,
+  aws_lambda as lambda,
+  aws_lambda_nodejs as nodejs,
+  aws_location as location,
+  aws_logs as logs,
+  custom_resources as cr,
+  aws_s3 as s3,
+  aws_s3_deployment as s3deploy,
+} from 'aws-cdk-lib';
+import type { Construct } from 'constructs';
+
+export interface TranslatorStackProps extends StackProps {
+  /** Bedrock inference profile ID used for the camera "AI explain" feature. */
+  readonly modelId: string;
+  /** Managed Bedrock knowledge base (aws.amazon.com/jp crawl) used by the 質問 tab. */
+  readonly knowledgeBaseId: string;
+  /** Date (YYYY-MM-DD) of the last crawl, shown in the app. */
+  readonly knowledgeBaseCrawledAt: string;
+  /** Model that writes the cited 質問 answers in the ask Lambda (see ASK_ARCHITECTURE.md). */
+  readonly askAnswerModelId: string;
+  /** Model that turns a re:Voice utterance into an action (browser, Converse tool use; VOICE_DESIGN.md). */
+  readonly voiceModelId: string;
+  /** Nova Micro inference profile used by the simultaneous-interpretation engine. */
+  readonly simModelId?: string;
+  /** Model for finished conversation utterances (Claude Haiku 4.5; chosen in TRANSLATION_QUALITY.md). */
+  readonly convModelId?: string;
+}
+
+/**
+ * Serverless backend for the re:Invent translator PWA.
+ *
+ * The browser calls AWS AI services directly with short-lived credentials
+ * from a Cognito identity pool. Only signed-in users get credentials, and
+ * the authenticated role is limited to the handful of actions the app uses.
+ */
+export class TranslatorStack extends Stack {
+  constructor(scope: Construct, id: string, props: TranslatorStackProps) {
+    super(scope, id, props);
+
+    // ---------- Auth: user pool (admin-created users only) ----------
+    const userPool = new cognito.UserPool(this, 'UserPool', {
+      selfSignUpEnabled: false,
+      signInAliases: { email: true },
+      accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      passwordPolicy: { minLength: 12 },
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const userPoolClient = userPool.addClient('WebClient', {
+      authFlows: { userSrp: true },
+      generateSecret: false,
+      preventUserExistenceErrors: true,
+      // Keep the user signed in for the whole conference week.
+      refreshTokenValidity: Duration.days(14),
+    });
+
+    const identityPool = new identitypool.IdentityPool(this, 'IdentityPool', {
+      allowUnauthenticatedIdentities: false,
+      authenticationProviders: {
+        userPools: [
+          new identitypool.UserPoolAuthenticationProvider({ userPool, userPoolClient }),
+        ],
+      },
+    });
+
+    // ---------- Least-privilege permissions for signed-in users ----------
+    const role = identityPool.authenticatedRole;
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'RealtimeSpeechAndText',
+        // These actions do not support resource-level permissions.
+        actions: [
+          'transcribe:StartStreamTranscriptionWebSocket',
+          'translate:TranslateText',
+          'polly:SynthesizeSpeech',
+          'rekognition:DetectText',
+        ],
+        resources: ['*'],
+      }),
+    );
+
+    // Cross-Region inference profile: allow the profile itself and the
+    // underlying foundation model in every Region the profile routes to.
+    const foundationModelId = props.modelId.replace(/^(us|global|eu|jp|apac|au|ca)\./, '');
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'BedrockExplainImage',
+        actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+        resources: [
+          `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${props.modelId}`,
+          `arn:aws:bedrock:*::foundation-model/${foundationModelId}`,
+        ],
+      }),
+    );
+
+    // Recommendations: embed the user's interest text (256-dim Titan v2). Authenticated role only.
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'BedrockEmbedInterests',
+        actions: ['bedrock:InvokeModel'],
+        resources: [`arn:aws:bedrock:${this.region}::foundation-model/amazon.titan-embed-text-v2:0`],
+      }),
+    );
+
+    // re:Voice intent: one non-streaming Converse call per utterance (Claude Haiku 4.5 inference profile).
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'BedrockVoiceIntent',
+        actions: ['bedrock:InvokeModel'],
+        resources: [
+          `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${props.voiceModelId}`,
+          `arn:aws:bedrock:*::foundation-model/${props.voiceModelId.replace(/^(us|global|eu|jp|apac|au|ca)\./, '')}`,
+        ],
+      }),
+    );
+
+    // Trip timeline AI draft: streaming Converse (needs the streaming action too) on the same Haiku 4.5 profile as re:Voice.
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'BedrockTimelineDraft',
+        actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+        resources: [
+          `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${props.voiceModelId}`,
+          `arn:aws:bedrock:*::foundation-model/${props.voiceModelId.replace(/^(us|global|eu|jp|apac|au|ca)\./, '')}`,
+        ],
+      }),
+    );
+
+    // Simultaneous interpretation: streaming Nova Micro translation per phrase.
+    const simModelId = props.simModelId ?? 'us.amazon.nova-micro-v1:0';
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'BedrockSimTranslate',
+        actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+        resources: [
+          `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${simModelId}`,
+          `arn:aws:bedrock:*::foundation-model/${simModelId.replace(/^(us|global|eu|jp|apac|au|ca)\./, '')}`,
+        ],
+      }),
+    );
+
+    // Conversation tab: one non-streaming Converse call per finished utterance (Amazon Translate is the fallback).
+    const convModelId = props.convModelId ?? 'us.anthropic.claude-haiku-4-5-20251001-v1:0';
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'BedrockConvTranslate',
+        actions: ['bedrock:InvokeModel'],
+        resources: [
+          `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${convModelId}`,
+          `arn:aws:bedrock:*::foundation-model/${convModelId.replace(/^(us|global|eu|jp|apac|au|ca)\./, '')}`,
+        ],
+      }),
+    );
+
+    // 質問 (RAG) no longer runs in the browser: the ask Lambda below calls the knowledge base
+    // and the AWS Knowledge MCP Server, so the browser role has no bedrock:Retrieve permission.
+
+    // ---------- Team location sharing ----------
+    // pk = Cognito identity ID (owner), sk = "pos#<ts>" | "PROFILE".
+    // GSI "byTime" (g, ts) lets every member read the whole team in one Query.
+    // Position items expire after 24 h via TTL (the client also hides anything older).
+    const locationTable = new dynamodb.TableV2(this, 'LocationTable', {
+      partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+      timeToLiveAttribute: 'expiresAt',
+      globalSecondaryIndexes: [
+        {
+          indexName: 'byTime',
+          partitionKey: { name: 'g', type: dynamodb.AttributeType.STRING },
+          sortKey: { name: 'ts', type: dynamodb.AttributeType.NUMBER },
+        },
+      ],
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+
+    // Each user may only write/delete items in their own partition.
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'LocationWriteOwnItems',
+        actions: ['dynamodb:PutItem', 'dynamodb:DeleteItem', 'dynamodb:BatchWriteItem', 'dynamodb:Query'],
+        resources: [locationTable.tableArn],
+        conditions: {
+          'ForAllValues:StringEquals': {
+            'dynamodb:LeadingKeys': ['${cognito-identity.amazonaws.com:sub}'],
+            'dynamodb:Attributes': ['pk', 'sk', 'g', 'ts', 'expiresAt', 'kind', 'name', 'color', 'lat', 'lng', 'acc', 'venue', 'mapId', 'x', 'y', 'note'],
+          },
+        },
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'LocationReadTeam',
+        actions: ['dynamodb:Query'],
+        resources: [`${locationTable.tableArn}/index/byTime`],
+      }),
+    );
+
+    // Floor-map screenshots shared within the team (private bucket).
+    const floorBucket = new s3.Bucket(this, 'FloorMapBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+      lifecycleRules: [{ expiration: Duration.days(30) }],
+    });
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'FloorMapsReadWrite',
+        actions: ['s3:GetObject', 's3:PutObject'],
+        resources: [floorBucket.arnForObjects('floormaps/*')],
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'FloorMapsList',
+        actions: ['s3:ListBucket'],
+        resources: [floorBucket.bucketArn],
+        conditions: { StringLike: { 's3:prefix': ['floormaps/*'] } },
+      }),
+    );
+
+    // Opt-in cloud backup of the on-device data (see web/src/lib/backup.ts). Kept after a stack delete; no expiry.
+    const backupBucket = new s3.Bucket(this, 'BackupBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      versioned: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+      lifecycleRules: [{ noncurrentVersionExpiration: Duration.days(30) }],
+    });
+    // Each signed-in user can reach only backup/<their own identity id>/.
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'BackupOwnPrefix',
+        actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
+        resources: [backupBucket.arnForObjects('backup/${cognito-identity.amazonaws.com:sub}/*')],
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'BackupOwnPrefixList',
+        actions: ['s3:ListBucket'],
+        resources: [backupBucket.bucketArn],
+        conditions: { StringLike: { 's3:prefix': ['backup/${cognito-identity.amazonaws.com:sub}/*'] } },
+      }),
+    );
+
+    // ---------- Hosting: private S3 + CloudFront (HTTPS is required for mic/camera) ----------
+    const siteBucket = new s3.Bucket(this, 'SiteBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+    });
+
+    const headers = new cloudfront.ResponseHeadersPolicy(this, 'Headers', {
+      securityHeadersBehavior: {
+        strictTransportSecurity: {
+          accessControlMaxAge: Duration.days(365),
+          includeSubdomains: true,
+          override: true,
+        },
+        contentTypeOptions: { override: true },
+        frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
+        referrerPolicy: {
+          referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
+          override: true,
+        },
+      },
+      customHeadersBehavior: {
+        customHeaders: [
+          {
+            header: 'Permissions-Policy',
+            value: 'camera=(self), microphone=(self), screen-wake-lock=(self)',
+            override: true,
+          },
+        ],
+      },
+    });
+
+    // re:Voice lives at /voice/ (dist/voice/index.html). Page paths under /voice/ get the voice index;
+    // files (a '.' in the last segment) and every other path pass through unchanged, so the
+    // 403/404 -> /index.html fallback below still serves re:Translate everywhere else.
+    const voiceRewrite = new cloudfront.Function(this, 'VoiceRewrite', {
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      comment: 're:Voice: /voice -> /voice/, /voice/<page> -> /voice/index.html',
+      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
+  var request = event.request;
+  var uri = request.uri;
+  if (uri === '/voice') {
+    // Keep the query string (re-encoded, so the Location header only holds URL-safe characters).
+    var enc = function (s) {
+      try { s = decodeURIComponent(s); } catch (e) {}
+      return encodeURIComponent(s);
+    };
+    var parts = [];
+    var qs = request.querystring;
+    Object.keys(qs).forEach(function (k) {
+      var vals = qs[k].multiValue ? qs[k].multiValue.map(function (m) { return m.value; }) : [qs[k].value];
+      vals.forEach(function (v) { parts.push(enc(k) + (v === '' ? '' : '=' + enc(v))); });
+    });
+    var location = '/voice/' + (parts.length ? '?' + parts.join('&') : '');
+    return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: location } } };
+  }
+  if (uri.indexOf('/voice/') === 0) {
+    var last = uri.substring(uri.lastIndexOf('/') + 1);
+    if (last.indexOf('.') === -1) request.uri = '/voice/index.html';
+  }
+  return request;
+}`),
+    });
+
+    const distribution = new cloudfront.Distribution(this, 'Distribution', {
+      defaultBehavior: {
+        origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        responseHeadersPolicy: headers,
+        functionAssociations: [{ function: voiceRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
+      },
+      defaultRootObject: 'index.html',
+      errorResponses: [403, 404].map((httpStatus) => ({
+        httpStatus,
+        responseHttpStatus: 200,
+        responsePagePath: '/index.html',
+        ttl: Duration.seconds(0),
+      })),
+    });
+
+    const appOrigin = `https://${distribution.distributionDomainName}`;
+    backupBucket.addCorsRule({
+      allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.DELETE, s3.HttpMethods.HEAD],
+      allowedOrigins: [appOrigin],
+      allowedHeaders: ['*'],
+      exposedHeaders: ['ETag'],
+      maxAge: 3600,
+    });
+    floorBucket.addCorsRule({
+      allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.HEAD],
+      allowedOrigins: [appOrigin],
+      allowedHeaders: ['*'],
+      exposedHeaders: ['ETag'],
+      maxAge: 3600,
+    });
+
+    // ---------- 質問: grounded answers from AWS docs (Knowledge MCP) + the aws.amazon.com/jp KB ----------
+    // The MCP server sends no CORS headers, so a Lambda proxies the whole pipeline and streams
+    // NDJSON back through a Function URL that only signed (SigV4) requests can call.
+    const askLogs = new logs.LogGroup(this, 'AskFnLogs', {
+      retention: logs.RetentionDays.TWO_WEEKS,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const askFn = new nodejs.NodejsFunction(this, 'AskFn', {
+      entry: path.join(__dirname, '../lambda/ask/index.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      // I/O bound: 143 MB used in 17 measured invocations.
+      memorySize: 512,
+      timeout: Duration.seconds(60),
+      // Caps concurrent (and therefore billed) executions if a credential is abused.
+      reservedConcurrentExecutions: 10,
+      logGroup: askLogs,
+      environment: {
+        MODEL_ID: props.modelId,
+        ANSWER_MODEL_ID: props.askAnswerModelId,
+        KNOWLEDGE_BASE_ID: props.knowledgeBaseId,
+      },
+      // Bundle the AWS SDK (the KB managedSearchConfiguration needs a recent client).
+      bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
+    });
+    const modelArns = (id: string) => [
+      `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${id}`,
+      `arn:aws:bedrock:*::foundation-model/${id.replace(/^(us|global|eu|jp|apac|au|ca)\./, '')}`,
+    ];
+    askFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        sid: 'AskModels',
+        actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+        resources: [...modelArns(props.modelId), ...modelArns(props.askAnswerModelId)],
+      }),
+    );
+    askFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        sid: 'AskKnowledgeBase',
+        actions: ['bedrock:Retrieve'],
+        resources: [`arn:aws:bedrock:${this.region}:${this.account}:knowledge-base/${props.knowledgeBaseId}`],
+      }),
+    );
+    const askUrl = askFn.addFunctionUrl({
+      authType: lambda.FunctionUrlAuthType.AWS_IAM,
+      invokeMode: lambda.InvokeMode.RESPONSE_STREAM,
+      cors: {
+        allowedOrigins: [appOrigin],
+        allowedMethods: [lambda.HttpMethod.POST],
+        allowedHeaders: ['authorization', 'content-type', 'x-amz-date', 'x-amz-security-token', 'x-amz-content-sha256'],
+        maxAge: Duration.hours(1),
+      },
+    });
+    // Function URLs with AWS_IAM need both actions; scope both to this function and to URL calls.
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'AskInvokeUrl',
+        actions: ['lambda:InvokeFunctionUrl'],
+        resources: [askFn.functionArn],
+        conditions: { StringEquals: { 'lambda:FunctionUrlAuthType': 'AWS_IAM' } },
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'AskInvokeViaUrl',
+        actions: ['lambda:InvokeFunction'],
+        resources: [askFn.functionArn],
+        conditions: { Bool: { 'lambda:InvokedViaFunctionUrl': 'true' } },
+      }),
+    );
+
+    // Amazon Location map tiles via an API key that only works from this site.
+    const mapKey = new location.CfnAPIKey(this, 'MapKey', {
+      keyName: `${this.stackName}-map`,
+      noExpiry: true,
+      restrictions: {
+        allowActions: ['geo-maps:GetTile', 'geo-maps:GetStaticMap'],
+        allowResources: [`arn:aws:geo-maps:${this.region}::provider/default`],
+        allowReferers: [`${appOrigin}/*`],
+      },
+    });
+    // The key value is not a CloudFormation attribute; read it once at deploy time.
+    const mapKeyValue = new cr.AwsCustomResource(this, 'MapKeyValue', {
+      onUpdate: {
+        service: 'Location',
+        action: 'describeKey',
+        parameters: { KeyName: mapKey.keyName },
+        physicalResourceId: cr.PhysicalResourceId.of(mapKey.keyName),
+        outputPaths: ['Key'],
+      },
+      policy: cr.AwsCustomResourcePolicy.fromSdkCalls({ resources: [mapKey.attrArn] }),
+      installLatestAwsSdk: false,
+    });
+    mapKeyValue.node.addDependency(mapKey);
+
+    new s3deploy.BucketDeployment(this, 'DeploySite', {
+      destinationBucket: siteBucket,
+      distribution,
+      distributionPaths: ['/*'],
+      sources: [
+        s3deploy.Source.asset(path.join(__dirname, '../../web/dist')),
+        // Runtime config read by the SPA at startup (no secrets here).
+        s3deploy.Source.jsonData('config.json', {
+          region: this.region,
+          userPoolId: userPool.userPoolId,
+          userPoolClientId: userPoolClient.userPoolClientId,
+          identityPoolId: identityPool.identityPoolId,
+          modelId: props.modelId,
+          embedModelId: 'amazon.titan-embed-text-v2:0',
+          locationTable: locationTable.tableName,
+          floorMapBucket: floorBucket.bucketName,
+          backupBucket: backupBucket.bucketName,
+          knowledgeBaseId: props.knowledgeBaseId,
+          knowledgeBaseCrawledAt: props.knowledgeBaseCrawledAt,
+          askUrl: askUrl.url,
+          voiceModelId: props.voiceModelId,
+          simModelId,
+          convModelId,
+          mapStyleUrl: `https://maps.geo.${this.region}.amazonaws.com/v2/styles/Standard/descriptor?color-scheme=Dark&key=${mapKeyValue.getResponseField('Key')}`,
+        }),
+      ],
+    });
+
+    new CfnOutput(this, 'AppUrl', { value: `https://${distribution.distributionDomainName}` });
+    new CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });
+    new CfnOutput(this, 'Region', { value: this.region });
+    new CfnOutput(this, 'AskUrl', { value: askUrl.url });
+  }
+}

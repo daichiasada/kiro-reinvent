@@ -1,0 +1,82 @@
+import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { checkLayout, goTab, liveTracks, shot, trackMedia } from './helpers';
+
+const photo = path.join(import.meta.dirname, '../media/menu.png');
+
+// US11: dictate Japanese memos, attach photos, generate and export a report.
+test('US11 voice memo + photo → AI report → export', async ({ page }) => {
+  await trackMedia(page);
+  await page.goto('/');
+  await goTab(page, 'memo');
+  await expect(page.getByText(/スマホの中だけに保存/)).toBeVisible();
+  await checkLayout(page, 'memo-list-empty');
+
+  await page.getByTestId('memo-new').click();
+  await expect(page.getByLabel('レポート名')).toHaveValue(/re:Invent メモ/);
+  await page.getByLabel('レポート名').fill('基調講演メモ');
+  await page.getByLabel('レポート名').blur();
+
+  // Dictation: live partial → draft → saved memo.
+  await page.getByTestId('memo-mic').click();
+  await expect(page.getByText(/録音中/)).toBeVisible();
+  await expect(page.getByLabel('下書き')).toHaveValue(/基調講演|会場/, { timeout: 30_000 });
+  await shot(page, '13-memo-recording');
+  await page.getByTestId('memo-mic').click();
+  await expect(page.getByRole('textbox', { name: 'メモ', exact: true }).first()).toHaveValue(/基調講演|会場/);
+  await expect.poll(() => liveTracks(page)).toEqual([]);
+
+  // Typed memo via the draft box is not available while idle; edit the saved memo instead.
+  const memo = page.getByRole('textbox', { name: 'メモ', exact: true }).first();
+  await memo.fill('基調講演は Venetian の Hall D。AgentCore の新機能が発表された。');
+  await memo.blur();
+
+  // Photo from gallery.
+  await page.locator('input[type=file]:not([capture])').setInputFiles(photo);
+  await expect(page.getByText('写真を 1 枚追加しました').first()).toBeVisible();
+  await expect(page.locator('.entry-photo')).toBeVisible();
+  await page.getByLabel('写真の説明').fill('会場近くのカフェのメニュー');
+  await page.getByLabel('写真の説明').blur();
+  await checkLayout(page, 'memo-detail');
+  await shot(page, '14-memo-detail');
+
+  // Generate report.
+  await page.getByTestId('memo-report').click();
+  const sheet = page.getByTestId('memo-sheet');
+  await expect(sheet.locator('.md h1')).toBeVisible({ timeout: 60_000 });
+  await expect(sheet.getByTestId('memo-save-html')).toBeVisible({ timeout: 90_000 });
+  const md = await sheet.locator('.md').innerText();
+  expect(md).toMatch(/概要/);
+  expect(md).toMatch(/AgentCore/);
+  // Regression: the model must not invent a year (it once wrote "re:Invent 2023").
+  const thisYear = String(new Date().getFullYear());
+  for (const y of md.match(/20\d\d/g) ?? []) expect.soft(y, 'year in report').toBe(thisYear);
+  expect.soft(md, 'raw markdown symbols rendered').not.toMatch(/^#|\*\*/m);
+  await shot(page, '15-memo-report');
+
+  // Export: self-contained HTML with the photo embedded.
+  const dl = page.waitForEvent('download');
+  await sheet.getByTestId('memo-save-html').click();
+  const file = await (await dl).path();
+  const html = readFileSync(file, 'utf8');
+  expect(html).toContain('<h1>');
+  expect(html).toContain('data:image/jpeg;base64');
+  expect(html).toContain('会場近くのカフェのメニュー');
+  expect((await dl).suggestedFilename()).toBe('基調講演メモ.html');
+
+  // Share (falls back to clipboard where the share sheet is unavailable).
+  await sheet.getByTestId('memo-share').click();
+  await expect(page.getByText(/共有しました|コピーしました/).first()).toBeVisible();
+
+  // Data survives a reload and the list shows a summary.
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await goTab(page, 'memo');
+  await expect(page.getByLabel('レポート名')).toHaveValue('基調講演メモ');
+  await page.getByTestId('memo-back').click();
+  await expect(page.getByTestId('memo-row').first()).toContainText(/メモ 1 ・ 写真 1/);
+  await expect(page.getByTestId('memo-row').first()).toContainText(/レポート済/);
+  await checkLayout(page, 'memo-list');
+  await shot(page, '16-memo-list');
+});

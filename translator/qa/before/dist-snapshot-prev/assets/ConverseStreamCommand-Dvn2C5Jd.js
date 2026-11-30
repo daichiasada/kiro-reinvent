@@ -1,0 +1,1 @@
+import{n as e,r as t,t as n}from"./commandBuilder-CUMMqMII.js";import{Pt as r}from"./events-Dz40QyZ5.js";var i=class extends t(n,e,`ConverseStream`,r){};export{i as t};

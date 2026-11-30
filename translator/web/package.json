@@ -1,0 +1,45 @@
+{
+  "name": "reinvent-translator-web",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite",
+    "check:reco": "node scripts/reco-check.mjs",
+    "check:rag": "node scripts/rag-check.mjs",
+    "check:hotels": "node scripts/hotels-check.mjs",
+    "check:voice": "node scripts/voice-check.mjs",
+    "build": "tsc -p . && node scripts/reco-check.mjs && node scripts/rag-check.mjs && node scripts/voice-check.mjs && node scripts/hotels-check.mjs && node scripts/sim-check.mjs && node scripts/timeline-check.mjs && node scripts/oplog-check.mjs && node scripts/conv-check.mjs && vite build",
+    "preview": "vite preview"
+  },
+  "type": "module",
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.17",
+    "@astryxdesign/theme-neutral": "^0.7.17",
+    "@aws-amplify/ui-react": "^6.15.7",
+    "@aws-crypto/sha256-js": "^5.2.0",
+    "@aws-sdk/client-bedrock-agent-runtime": "^3.1175.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1175.0",
+    "@aws-sdk/client-dynamodb": "^3.1175.0",
+    "@aws-sdk/client-polly": "^3.1175.0",
+    "@aws-sdk/client-rekognition": "^3.1175.0",
+    "@aws-sdk/client-s3": "^3.1175.0",
+    "@aws-sdk/client-transcribe-streaming": "^3.1175.0",
+    "@aws-sdk/client-translate": "^3.1175.0",
+    "@aws-sdk/lib-dynamodb": "^3.1175.0",
+    "@smithy/signature-v4": "^5.7.5",
+    "@stylexjs/stylex": "^0.19.2",
+    "aws-amplify": "^6.22.2",
+    "lucide-react": "^1.77.0",
+    "maplibre-gl": "^6.19.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.17",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  },
+  "private": true
+}

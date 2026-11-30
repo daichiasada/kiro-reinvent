@@ -1,0 +1,82 @@
+# re:Invent 2026 セッションピッカー
+
+認証なしの PC 向けサイト。関心、経験、希望の形式や時間帯を入力すると、Bedrock が re:Invent 2026 のセッション (2,816 件、英語) から日本語でおすすめを選びます。対象は AWS SAA 取得者です。
+
+| ディレクトリ | 内容 |
+|---|---|
+| `web/` | Vite + React 19 + TypeScript + Astryx + Lucide。`web/src/core` は Lambda と共有する純 TS (入力検証、候補選定、validatePlan) |
+| `infra/` | CDK v2 (スタック `ReInventPicker`, us-west-2) と Lambda (FEAT-002) |
+| `qa/` | Playwright (FEAT-004) |
+
+## 開発
+
+```
+cd web
+export npm_config_cache=/projects/sandbox/.scratch/.npm   # home が読み取り専用の環境のみ
+npm install
+npm run build        # tsc + scripts/core-check.mjs + vite build
+npm run translate    # 題名の日本語訳を再生成 (Bedrock, us-west-2)
+```
+
+設計とデータの出どころは `PICKER_DESIGN.md`。データは re:Translate (`reinvent-translator`) から読み取り専用でコピーした `web/src/data/events.json`, `eventVectors.bin`, `eventVectors.json` (取得日 2026-11-22, 時刻はラスベガス現地時間 PST)。
+
+## デプロイ (フェーズ 1, 公開済み)
+
+- サイト: https://du49klbfqbxx7.cloudfront.net (API は `/api/recommend`。契約は `PICKER_DESIGN.md` の「API」)
+- 出力は `infra/outputs.json`。リージョンは us-west-2、スタック名は `ReInventPicker`。
+
+```
+cd web && npm run build
+cd ../infra
+export npm_config_cache=/projects/sandbox/.scratch/.npm AWS_REGION=us-west-2
+npm install
+npx tsc -p . && npx cdk synth -q
+npx cdk deploy --require-approval never --outputs-file outputs.json
+```
+
+CDK コンテキスト (`-c key=value`): `modelId` (既定 `us.amazon.nova-2-lite-v1:0`), `dailyCap` (1500), `ipLimit10m` (10), `ipLimitDay` (60), `reservedConcurrency` (5), `budgetUsd` (100), `budgetEmail` (未設定)。
+
+**予算アラートのメール**: 宛先が不明なので `budgetEmail` は未設定です。未設定でも 80% と 100% の通知は SNS トピック (`BudgetTopicArn`) に届きます。メールを受け取るには `npx cdk deploy -c budgetEmail=you@example.com` を実行し、届く確認メールで購読を承認してください。
+
+### 動作確認 (curl)
+
+```
+B='{"tracks":["SEC"],"keywords":"IAM","days":["2026-12-01"],"perDay":3}'
+curl -s -X POST https://du49klbfqbxx7.cloudfront.net/api/recommend \
+  -H 'content-type: application/json' \
+  -H "x-amz-content-sha256: $(printf '%s' "$B" | sha256sum | cut -d' ' -f1)" -d "$B"
+```
+
+`x-amz-content-sha256` が必須です (CloudFront OAC が POST を署名するため)。モデル比較は `cd infra && node scripts/run.mjs scripts/bench-models.ts`。
+
+## UI (FEAT-003)
+
+- 画面: `web/src/App.tsx` (条件フォーム + 結果)。サイトは <https://du49klbfqbxx7.cloudfront.net>。
+- 書き出し: CSV / ICS (re:Translate のイベント取り込み形式。`npm run build` で `scripts/export-check.mjs` が検証)、印刷、共有リンク (`#r=<ハッシュ>`、入力は含まない)。
+- ローカル開発 (AWS 呼び出しなし): `cd infra && node scripts/run.mjs scripts/mock-api.ts` と `cd web && npx vite`。
+- 詳細は PICKER_DESIGN.md の「UI (FEAT-003)」。
+
+## 元リンクと HTML 書き出し (フェーズ 1)
+
+- 元リンク: 公式カタログに個別 URL はなく、コード検索のディープリンク `?search=<コード>` を各候補に付けます (ICS の URL / DESCRIPTION にも反映、CSV の列は不変)。調査結果と制約は [docs/SOURCE_LINKS.md](docs/SOURCE_LINKS.md)。
+- JSON 保存/取り込み: ヘッダーの「JSON で保存」は結果が出る前でも使え、条件、チャット、結果 (あれば) を `reinvent2026-picker.json` に保存します。「取り込んで再開 (JSON / HTML)」は JSON と従来の HTML の両方を受け付けます (JSON は 512 KB まで)。
+- HTML 書き出し: 結果を 1 ファイルの HTML (外部参照なし、印刷向け、埋め込み JSON 状態 `picker-state` v1) で保存し、「HTML を取り込んで再開」で条件と結果を復元できます。スキーマ、検証上限、互換性方針は [docs/HTML_EXPORT_SPEC.md](docs/HTML_EXPORT_SPEC.md)。
+- 画面崩れ対策: サイドパネルを通常フローにし、`web/scripts/layout-check.mjs` (ビルド) と `qa/tests/layoutAssert.ts` (E2E) で再発を検出します。
+
+## チャットとセッションメモリ
+
+- 画面は左に結果、右にチャット欄 (一般的なチャット型エージェントアプリの配置。AWS の Cloudscape の Generative AI chat パターンを参考に Astryx で実装)。幅 1000px 未満では右からのドロワーになる。チャット欄は幅の変更 (ドラッグか左右キー) と折りたたみができる。返信ごとにコピーと再生成、送信中は停止、エラー時は再試行。設計メモは [docs/CHAT_UI_DESIGN.md](docs/CHAT_UI_DESIGN.md)。
+- 質問は 1 回 1 問で、順番は 分野・サービス、目的、形式 (ハンズオンか講義か)、参加日、避けたいもの。Chalk Talk は「チョークトーク」と表記する (誤記はサーバーで直す)。
+- 知りたいことを 1 回 1 問のやり取りで詰めると、条件フォーム (折りたたみ式、同じ state) に反映され、「おすすめを出して」で推薦します。結果が出たあとの発言で条件が変わると再推薦します。
+- API は `POST /api/chat` (同じ Lambda、同じ IP 上限と日次上限)。サーバーは状態を持たず、リクエストに要約と直近 6 ターンを載せます。AI が使えないときは簡易モードの固定質問になります。契約と設計判断は `PICKER_DESIGN.md` の「チャットとセッションメモリ」。
+- メモリは `sessionStorage` (タブ内のみ。タブを閉じると消える。共有 PC に残さないため)。リロードで復元し、「新しい相談を始める」で消します。会話ごと続きを残したいときは「HTML で保存」を使います (チャットも入ります。保存前に表示あり)。
+- 発言は 1 セッション 20 回までが画面上の目安です (`turnCount` はクライアントが送る値なのでサーバーの制御ではありません)。費用と濫用を実際に抑えるのは IP 上限 (10 分 10 回、1 日 60 回)、本文サイズ上限、全体の日次上限 `dailyCap` です。チャットと推薦は同じ IP 上限と `dailyCap` を共有します。会議会場の共有回線などで 429 が出る場合は `-c ipLimit10m=` と `-c ipLimitDay=` で調整してください。
+
+## 品質確認と最終版 (FEAT-010)
+
+- 結果は [qa/QA_REPORT.md](qa/QA_REPORT.md)、設計判断は `PICKER_DESIGN.md` の「最終検証と判断した既定値」。
+- 403 の原因: `x-amz-content-sha256` の欠落と誤値は CloudFront の署名検査が返す (アプリの 413/400 ではない)。ハッシュを付けたリクエストはアプリに届き、巨大入力は 413、壊れた JSON は 400 になる。
+- 濫用テスト (`qa/tests/abuse.spec.ts`, `abuse-chat.spec.ts`, `zz.rate.spec.ts`) と、CloudWatch Logs に自由文が出ないことの確認 (`qa/scripts/log-check.mjs`)、ペルソナ評価 (`infra/scripts/persona.ts`, `chat-persona.ts`)。
+- 費用の目安 (単価は概算で請求額では未確認): 1 セッション約 US$0.011。日次上限 1,500 回の天井は約 US$112/月。
+- ユーザーが決めること: Budgets の通知先メール (`-c budgetEmail`、未設定で購読者ゼロ)、公開範囲 (現在は認証なし)、日次上限と予算額。
+- 全 Playwright は約 20 分かかります (IP 制限のため待ちが入る)。1 日の IP 上限 60 件のうち約 31 件を使うので、1 日に何度も回さないでください。

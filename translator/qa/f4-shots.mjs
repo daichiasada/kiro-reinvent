@@ -1,0 +1,27 @@
+// Floor selector, check-in sheet, upload form and history screenshots (nothing is saved). Usage: node f4-shots.mjs <outDir>
+import { chromium, devices } from '@playwright/test';
+const out = process.argv[2];
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const c = await b.newContext({ ...devices['Pixel 7'], locale: 'ja-JP', storageState: '.auth/state.json', geolocation: { latitude: 36.12117, longitude: -115.16965 }, permissions: ['geolocation'] });
+const p = await c.newPage();
+await p.goto(process.env.APP_URL ?? 'https://d2bf5zclm989ck.cloudfront.net');
+await p.getByTestId('nav-map').click();
+await p.getByTestId('map-mode-floor').click();
+await p.waitForTimeout(800);
+await p.screenshot({ path: `${out}/01-venues.png` });
+await p.getByTestId('venue-card').filter({ hasText: 'The Venetian' }).click();
+await p.waitForTimeout(1500);
+await p.screenshot({ path: `${out}/02-selector.png` });
+await p.getByRole('button', { name: /^3F / }).click();
+await p.waitForTimeout(1500);
+await p.screenshot({ path: `${out}/03-selector-3f.png` });
+const img = p.locator('.floor-img img'); const bb = await img.boundingBox();
+await p.mouse.click(bb.x + bb.width * 0.5, bb.y + bb.height * 0.5);
+await p.waitForTimeout(900);
+await p.screenshot({ path: `${out}/04-checkin-sheet.png` });
+await p.keyboard.press('Escape'); await p.waitForTimeout(600);
+await p.getByTestId('floor-add').click(); await p.waitForTimeout(600);
+await p.screenshot({ path: `${out}/05-upload-form.png` });
+await p.getByRole('combobox', { name: '階' }).click(); await p.waitForTimeout(600);
+await p.screenshot({ path: `${out}/06-upload-level-picker.png` });
+await b.close();

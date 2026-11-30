@@ -1,0 +1,964 @@
+{
+  "measuredAt": "2026-11-23T14:24:40.015Z",
+  "target": "https://d2bf5zclm989ck.cloudfront.net",
+  "note": "Headless Chrome (Pixel 7 emulation) on a cloud host with a Web Audio fake mic. Real Android device and Bluetooth earphone latency are NOT measured.",
+  "runs": 3,
+  "firstAudioFromSpeechStartMs": {
+    "median": 2437,
+    "worst": 2518,
+    "best": 2394
+  },
+  "firstAudioAfterFirstSentenceEndMs": {
+    "median": 1262,
+    "worst": 1343,
+    "best": 1219
+  },
+  "lagAfterSentenceEndMs": {
+    "median": 2217,
+    "worst": 8794
+  },
+  "lagGrowthMs": {
+    "median": 2900,
+    "worst": 3026,
+    "best": 1585
+  },
+  "lastAudioEndAfterSpeechEndMs": {
+    "median": 4387,
+    "worst": 4389,
+    "best": 321
+  },
+  "japaneseUtterances": {
+    "median": 45,
+    "worst": 46,
+    "best": 42
+  },
+  "properNounsKept": {
+    "median": 2,
+    "worst": 3,
+    "best": 2
+  },
+  "properNounsTotal": 6,
+  "detail": [
+    {
+      "run": 1,
+      "speechMs": 36013,
+      "japaneseUtterances": 46,
+      "pollyCalls": 13,
+      "firstAudioFromSpeechStartMs": 2394,
+      "firstAudioAfterFirstSentenceEndMs": 1219,
+      "lagAfterSentenceEndMs": [
+        1219,
+        1439,
+        1951,
+        2671,
+        2901,
+        56,
+        288,
+        792,
+        174,
+        405,
+        910,
+        1461,
+        1905,
+        2996,
+        3448,
+        3671,
+        4188,
+        4727,
+        5179,
+        129,
+        361,
+        867,
+        1415,
+        596,
+        1418,
+        1640,
+        2149,
+        30,
+        3958,
+        4178,
+        4698,
+        5241,
+        5599,
+        5820,
+        6328,
+        6871,
+        374,
+        594,
+        98,
+        1226,
+        1458,
+        1963,
+        2518,
+        2738,
+        3249,
+        4245
+      ],
+      "lagFirstHalfMedianMs": 1439,
+      "lagSecondHalfMedianMs": 2518,
+      "lagGrowthMs": 3026,
+      "lastAudioEndAfterSpeechEndMs": 4389,
+      "properNouns": {
+        "AgentCore": true,
+        "Bedrock": false,
+        "Kiro": false,
+        "re:Invent": true,
+        "Lambda": false,
+        "S3": true
+      },
+      "properNounsKept": 3,
+      "properNounsTotal": 6,
+      "spokenJapanese": [
+        "翻訳を始めます。英語を日本語にしてイヤホンで読み上げます。返事をするときは、ボタンを 1 回押して日本語で話してください。",
+        "re:Inventへようこそ。",
+        "今日は",
+        "AgentCoreで、",
+        "エージェントが会話の文脈を覚えられるようにします。",
+        "セッションを追加のコードなしで可能にします。",
+        "アプリケーションで何が変わったか説明してください。",
+        "チームで一緒に確認できるように。",
+        "バケットに接続しました。",
+        "S3のバケットに接続し、",
+        "全体のセットアップは",
+        "re:Inventに来て、",
+        "週の残りを楽しみましょう。"
+      ],
+      "shown": "re:Inventへようこそ。\nWelcome to Reinvent.\n今日は\nToday we are\nAgentCoreで、エージェントが会話の文脈を覚えられるようにします。セッションを追加のコードなしで可能にします。\nAgent Core, and it lets your agents remember context across sessions without any extra code on your side.\nアプリケーションで何が変わったか説明してください。チームで一緒に確認できるように。\nExplain what changed in the application so that your team can review it together.\nバケットに接続しました。S3のバケットに接続し、全体のセットアップは\nWe connected to the bucket in S3, and the whole setup takes\nre:Inventに来て、週の残りを楽しみましょう。\nComing to reinvent and enjoy the rest of the week.",
+      "perPlay": [
+        {
+          "start": 2394,
+          "lagAfterSentenceEnd": 1219,
+          "sentence": 0
+        },
+        {
+          "start": 2614.047607421875,
+          "lagAfterSentenceEnd": 1439.047607421875,
+          "sentence": 0
+        },
+        {
+          "start": 3125.730224609375,
+          "lagAfterSentenceEnd": 1950.730224609375,
+          "sentence": 0
+        },
+        {
+          "start": 3845.51513671875,
+          "lagAfterSentenceEnd": 2670.51513671875,
+          "sentence": 0
+        },
+        {
+          "start": 4076.172607421875,
+          "lagAfterSentenceEnd": 2901.172607421875,
+          "sentence": 0
+        },
+        {
+          "start": 9681,
+          "lagAfterSentenceEnd": 56,
+          "sentence": 1
+        },
+        {
+          "start": 9912.65771484375,
+          "lagAfterSentenceEnd": 287.65771484375,
+          "sentence": 1
+        },
+        {
+          "start": 10417.340087890625,
+          "lagAfterSentenceEnd": 792.340087890625,
+          "sentence": 1
+        },
+        {
+          "start": 10849.04541015625,
+          "lagAfterSentenceEnd": 174.04541015625,
+          "sentence": 2
+        },
+        {
+          "start": 11080.337890625,
+          "lagAfterSentenceEnd": 405.337890625,
+          "sentence": 2
+        },
+        {
+          "start": 11585.410400390625,
+          "lagAfterSentenceEnd": 910.410400390625,
+          "sentence": 2
+        },
+        {
+          "start": 12136.140380859375,
+          "lagAfterSentenceEnd": 1461.140380859375,
+          "sentence": 2
+        },
+        {
+          "start": 12580.385498046875,
+          "lagAfterSentenceEnd": 1905.385498046875,
+          "sentence": 2
+        },
+        {
+          "start": 13671.193115234375,
+          "lagAfterSentenceEnd": 2996.193115234375,
+          "sentence": 2
+        },
+        {
+          "start": 14123.034912109375,
+          "lagAfterSentenceEnd": 3448.034912109375,
+          "sentence": 2
+        },
+        {
+          "start": 14345.98486328125,
+          "lagAfterSentenceEnd": 3670.98486328125,
+          "sentence": 2
+        },
+        {
+          "start": 14863.375,
+          "lagAfterSentenceEnd": 4188.375,
+          "sentence": 2
+        },
+        {
+          "start": 15402.177490234375,
+          "lagAfterSentenceEnd": 4727.177490234375,
+          "sentence": 2
+        },
+        {
+          "start": 15853.739990234375,
+          "lagAfterSentenceEnd": 5178.739990234375,
+          "sentence": 2
+        },
+        {
+          "start": 19979,
+          "lagAfterSentenceEnd": 129,
+          "sentence": 3
+        },
+        {
+          "start": 20210.65771484375,
+          "lagAfterSentenceEnd": 360.65771484375,
+          "sentence": 3
+        },
+        {
+          "start": 20717.340087890625,
+          "lagAfterSentenceEnd": 867.340087890625,
+          "sentence": 3
+        },
+        {
+          "start": 21265.045166015625,
+          "lagAfterSentenceEnd": 1415.045166015625,
+          "sentence": 3
+        },
+        {
+          "start": 22259.435302734375,
+          "lagAfterSentenceEnd": 596.435302734375,
+          "sentence": 4
+        },
+        {
+          "start": 23080.510009765625,
+          "lagAfterSentenceEnd": 1417.510009765625,
+          "sentence": 4
+        },
+        {
+          "start": 23303.4599609375,
+          "lagAfterSentenceEnd": 1640.4599609375,
+          "sentence": 4
+        },
+        {
+          "start": 23812.142578125,
+          "lagAfterSentenceEnd": 2149.142578125,
+          "sentence": 4
+        },
+        {
+          "start": 24354.945068359375,
+          "lagAfterSentenceEnd": 29.945068359375,
+          "sentence": 5
+        },
+        {
+          "start": 28283,
+          "lagAfterSentenceEnd": 3958,
+          "sentence": 5
+        },
+        {
+          "start": 28503.047607421875,
+          "lagAfterSentenceEnd": 4178.047607421875,
+          "sentence": 5
+        },
+        {
+          "start": 29023.340087890625,
+          "lagAfterSentenceEnd": 4698.340087890625,
+          "sentence": 5
+        },
+        {
+          "start": 29566.142822265625,
+          "lagAfterSentenceEnd": 5241.142822265625,
+          "sentence": 5
+        },
+        {
+          "start": 29924.3173828125,
+          "lagAfterSentenceEnd": 5599.3173828125,
+          "sentence": 5
+        },
+        {
+          "start": 30145.364990234375,
+          "lagAfterSentenceEnd": 5820.364990234375,
+          "sentence": 5
+        },
+        {
+          "start": 30653.047607421875,
+          "lagAfterSentenceEnd": 6328.047607421875,
+          "sentence": 5
+        },
+        {
+          "start": 31195.85009765625,
+          "lagAfterSentenceEnd": 6870.85009765625,
+          "sentence": 5
+        },
+        {
+          "start": 31987.227783203125,
+          "lagAfterSentenceEnd": 374.227783203125,
+          "sentence": 6
+        },
+        {
+          "start": 32206.910400390625,
+          "lagAfterSentenceEnd": 593.910400390625,
+          "sentence": 6
+        },
+        {
+          "start": 32723.202880859375,
+          "lagAfterSentenceEnd": 98.202880859375,
+          "sentence": 7
+        },
+        {
+          "start": 37239,
+          "lagAfterSentenceEnd": 1226,
+          "sentence": 8
+        },
+        {
+          "start": 37470.65771484375,
+          "lagAfterSentenceEnd": 1457.65771484375,
+          "sentence": 8
+        },
+        {
+          "start": 37976.340087890625,
+          "lagAfterSentenceEnd": 1963.340087890625,
+          "sentence": 8
+        },
+        {
+          "start": 38531.2529296875,
+          "lagAfterSentenceEnd": 2518.2529296875,
+          "sentence": 8
+        },
+        {
+          "start": 38750.935302734375,
+          "lagAfterSentenceEnd": 2737.935302734375,
+          "sentence": 8
+        },
+        {
+          "start": 39261.910400390625,
+          "lagAfterSentenceEnd": 3248.910400390625,
+          "sentence": 8
+        },
+        {
+          "start": 40258.202880859375,
+          "lagAfterSentenceEnd": 4245.202880859375,
+          "sentence": 8
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "speechMs": 36013,
+      "japaneseUtterances": 42,
+      "pollyCalls": 11,
+      "firstAudioFromSpeechStartMs": 2518,
+      "firstAudioAfterFirstSentenceEndMs": 1343,
+      "lagAfterSentenceEndMs": [
+        1343,
+        1563,
+        2082,
+        2805,
+        3025,
+        3534,
+        4078,
+        7496,
+        7717,
+        8229,
+        321,
+        994,
+        166,
+        683,
+        1227,
+        2217,
+        7511,
+        7743,
+        8250,
+        8794,
+        262,
+        483,
+        989,
+        1534,
+        720,
+        1253,
+        4202,
+        4423,
+        4940,
+        5485,
+        6453,
+        6674,
+        7184,
+        442,
+        423,
+        1228,
+        1446,
+        1963,
+        2508,
+        2739,
+        3247,
+        4243
+      ],
+      "lagFirstHalfMedianMs": 2805,
+      "lagSecondHalfMedianMs": 2508,
+      "lagGrowthMs": 2900,
+      "lastAudioEndAfterSpeechEndMs": 4387,
+      "properNouns": {
+        "AgentCore": false,
+        "Bedrock": false,
+        "Kiro": false,
+        "re:Invent": true,
+        "Lambda": false,
+        "S3": true
+      },
+      "properNounsKept": 2,
+      "properNounsTotal": 6,
+      "spokenJapanese": [
+        "翻訳を始めます。英語を日本語にしてイヤホンで読み上げます。返事をするときは、ボタンを 1 回押して日本語で話してください。",
+        "re:Inventへようこそ。",
+        "今日は発表します。",
+        "今日、エージェントに使わせます。",
+        "セッション間でコンテキストを追加なしで記憶させます。",
+        "S3から結果を読みます。",
+        "そして、アプリケーションで何が変更されたかを説明します。",
+        "S3のバケットに接続しました。",
+        "全体のセットアップには約5分かかります。",
+        "re:Inventに来て、",
+        "週の残りを楽しみましょう。"
+      ],
+      "shown": "re:Inventへようこそ。\nWelcome to Reinvent.\n今日は発表します。\nToday we are launching.\n今日、エージェントに使わせます。セッション間でコンテキストを追加なしで記憶させます。\nAnd it lets your agents remember context across sessions without any extra.\nS3から結果を読みます。そして、アプリケーションで何が変更されたかを説明します。\nRead the results from Amazon S3 and then explain what changed in the application.\nS3のバケットに接続しました。全体のセットアップには約5分かかります。\nThen we connected to the bucket in S3, and the whole setup takes about 5.\nre:Inventに来て、週の残りを楽しみましょう。\nComing to reinvent and enjoy the rest of the week.",
+      "perPlay": [
+        {
+          "start": 2518,
+          "lagAfterSentenceEnd": 1343,
+          "sentence": 0
+        },
+        {
+          "start": 2738.047607421875,
+          "lagAfterSentenceEnd": 1563.047607421875,
+          "sentence": 0
+        },
+        {
+          "start": 3257.340087890625,
+          "lagAfterSentenceEnd": 2082.340087890625,
+          "sentence": 0
+        },
+        {
+          "start": 3980.41748046875,
+          "lagAfterSentenceEnd": 2805.41748046875,
+          "sentence": 0
+        },
+        {
+          "start": 4200.465087890625,
+          "lagAfterSentenceEnd": 3025.465087890625,
+          "sentence": 0
+        },
+        {
+          "start": 4709.147705078125,
+          "lagAfterSentenceEnd": 3534.147705078125,
+          "sentence": 0
+        },
+        {
+          "start": 5252.585205078125,
+          "lagAfterSentenceEnd": 4077.585205078125,
+          "sentence": 0
+        },
+        {
+          "start": 8671,
+          "lagAfterSentenceEnd": 7496,
+          "sentence": 0
+        },
+        {
+          "start": 8892.047607421875,
+          "lagAfterSentenceEnd": 7717.047607421875,
+          "sentence": 0
+        },
+        {
+          "start": 9403.632568359375,
+          "lagAfterSentenceEnd": 8228.632568359375,
+          "sentence": 0
+        },
+        {
+          "start": 9946.435302734375,
+          "lagAfterSentenceEnd": 321.435302734375,
+          "sentence": 1
+        },
+        {
+          "start": 10619.239990234375,
+          "lagAfterSentenceEnd": 994.239990234375,
+          "sentence": 1
+        },
+        {
+          "start": 10841.190185546875,
+          "lagAfterSentenceEnd": 166.190185546875,
+          "sentence": 2
+        },
+        {
+          "start": 11357.580322265625,
+          "lagAfterSentenceEnd": 682.580322265625,
+          "sentence": 2
+        },
+        {
+          "start": 11902.3828125,
+          "lagAfterSentenceEnd": 1227.3828125,
+          "sentence": 2
+        },
+        {
+          "start": 12891.9677734375,
+          "lagAfterSentenceEnd": 2216.9677734375,
+          "sentence": 2
+        },
+        {
+          "start": 18186,
+          "lagAfterSentenceEnd": 7511,
+          "sentence": 2
+        },
+        {
+          "start": 18417.65771484375,
+          "lagAfterSentenceEnd": 7742.65771484375,
+          "sentence": 2
+        },
+        {
+          "start": 18925.340087890625,
+          "lagAfterSentenceEnd": 8250.340087890625,
+          "sentence": 2
+        },
+        {
+          "start": 19469.142822265625,
+          "lagAfterSentenceEnd": 8794.142822265625,
+          "sentence": 2
+        },
+        {
+          "start": 20111.507080078125,
+          "lagAfterSentenceEnd": 261.507080078125,
+          "sentence": 3
+        },
+        {
+          "start": 20332.5546875,
+          "lagAfterSentenceEnd": 482.5546875,
+          "sentence": 3
+        },
+        {
+          "start": 20839.2373046875,
+          "lagAfterSentenceEnd": 989.2373046875,
+          "sentence": 3
+        },
+        {
+          "start": 21384.039794921875,
+          "lagAfterSentenceEnd": 1534.039794921875,
+          "sentence": 3
+        },
+        {
+          "start": 22383.332275390625,
+          "lagAfterSentenceEnd": 720.332275390625,
+          "sentence": 4
+        },
+        {
+          "start": 22915.77490234375,
+          "lagAfterSentenceEnd": 1252.77490234375,
+          "sentence": 4
+        },
+        {
+          "start": 28527,
+          "lagAfterSentenceEnd": 4202,
+          "sentence": 5
+        },
+        {
+          "start": 28748.047607421875,
+          "lagAfterSentenceEnd": 4423.047607421875,
+          "sentence": 5
+        },
+        {
+          "start": 29265.022705078125,
+          "lagAfterSentenceEnd": 4940.022705078125,
+          "sentence": 5
+        },
+        {
+          "start": 29810.142822265625,
+          "lagAfterSentenceEnd": 5485.142822265625,
+          "sentence": 5
+        },
+        {
+          "start": 30778.20751953125,
+          "lagAfterSentenceEnd": 6453.20751953125,
+          "sentence": 5
+        },
+        {
+          "start": 30999.255126953125,
+          "lagAfterSentenceEnd": 6674.255126953125,
+          "sentence": 5
+        },
+        {
+          "start": 31508.840087890625,
+          "lagAfterSentenceEnd": 7183.840087890625,
+          "sentence": 5
+        },
+        {
+          "start": 32054.642822265625,
+          "lagAfterSentenceEnd": 441.642822265625,
+          "sentence": 6
+        },
+        {
+          "start": 33048.03271484375,
+          "lagAfterSentenceEnd": 423.03271484375,
+          "sentence": 7
+        },
+        {
+          "start": 37241,
+          "lagAfterSentenceEnd": 1228,
+          "sentence": 8
+        },
+        {
+          "start": 37459.047607421875,
+          "lagAfterSentenceEnd": 1446.047607421875,
+          "sentence": 8
+        },
+        {
+          "start": 37976.340087890625,
+          "lagAfterSentenceEnd": 1963.340087890625,
+          "sentence": 8
+        },
+        {
+          "start": 38521.2529296875,
+          "lagAfterSentenceEnd": 2508.2529296875,
+          "sentence": 8
+        },
+        {
+          "start": 38751.54541015625,
+          "lagAfterSentenceEnd": 2738.54541015625,
+          "sentence": 8
+        },
+        {
+          "start": 39259.617919921875,
+          "lagAfterSentenceEnd": 3246.617919921875,
+          "sentence": 8
+        },
+        {
+          "start": 40255.910400390625,
+          "lagAfterSentenceEnd": 4242.910400390625,
+          "sentence": 8
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "speechMs": 36013,
+      "japaneseUtterances": 45,
+      "pollyCalls": 12,
+      "firstAudioFromSpeechStartMs": 2437,
+      "firstAudioAfterFirstSentenceEndMs": 1262,
+      "lagAfterSentenceEndMs": [
+        1262,
+        1485,
+        1995,
+        2720,
+        2944,
+        3461,
+        3997,
+        7469,
+        7692,
+        8211,
+        299,
+        510,
+        733,
+        189,
+        738,
+        1727,
+        2275,
+        7488,
+        7704,
+        8223,
+        8761,
+        460,
+        683,
+        1191,
+        1738,
+        915,
+        2005,
+        1144,
+        1366,
+        2332,
+        2555,
+        3074,
+        3612,
+        4544,
+        4563,
+        4790,
+        5296,
+        5844,
+        135,
+        361,
+        869,
+        1415,
+        2402,
+        2625,
+        2847
+      ],
+      "lagFirstHalfMedianMs": 2275,
+      "lagSecondHalfMedianMs": 2332,
+      "lagGrowthMs": 1585,
+      "lastAudioEndAfterSpeechEndMs": 321,
+      "properNouns": {
+        "AgentCore": false,
+        "Bedrock": false,
+        "Kiro": false,
+        "re:Invent": true,
+        "Lambda": false,
+        "S3": true
+      },
+      "properNounsKept": 2,
+      "properNounsTotal": 6,
+      "spokenJapanese": [
+        "翻訳を始めます。英語を日本語にしてイヤホンで読み上げます。返事をするときは、ボタンを 1 回押して日本語で話してください。",
+        "re:Inventへようこそ。",
+        "今日はローンチします。",
+        "そして、エージェントに",
+        "セッション間でコンテキストを追加なしで記憶させます。",
+        "S3から結果を読み取ります。",
+        "そして、アプリケーションで何が変更されたかを説明します。",
+        "ロック",
+        "次に、私たちは接続します",
+        "S3に接続します。",
+        "S3の権限が設定されています。",
+        "それで終わりです。"
+      ],
+      "shown": "S3から結果を読み取ります。そして、アプリケーションで何が変更されたかを説明します。\nRead the results from Amazon S3 and then explain what changed in the application.\nロック\nRock\n次に、私たちは接続します\nThen we connect\nS3に接続します。\nIn S3.\nS3の権限が設定されています。\npermissions in place.\nそれで終わりです。\nThat is it.",
+      "perPlay": [
+        {
+          "start": 2437,
+          "lagAfterSentenceEnd": 1262,
+          "sentence": 0
+        },
+        {
+          "start": 2660.047607421875,
+          "lagAfterSentenceEnd": 1485.047607421875,
+          "sentence": 0
+        },
+        {
+          "start": 3169.730224609375,
+          "lagAfterSentenceEnd": 1994.730224609375,
+          "sentence": 0
+        },
+        {
+          "start": 3895.489990234375,
+          "lagAfterSentenceEnd": 2720.489990234375,
+          "sentence": 0
+        },
+        {
+          "start": 4118.53759765625,
+          "lagAfterSentenceEnd": 2943.53759765625,
+          "sentence": 0
+        },
+        {
+          "start": 4635.830322265625,
+          "lagAfterSentenceEnd": 3460.830322265625,
+          "sentence": 0
+        },
+        {
+          "start": 5172.022705078125,
+          "lagAfterSentenceEnd": 3997.022705078125,
+          "sentence": 0
+        },
+        {
+          "start": 8644,
+          "lagAfterSentenceEnd": 7469,
+          "sentence": 0
+        },
+        {
+          "start": 8867.047607421875,
+          "lagAfterSentenceEnd": 7692.047607421875,
+          "sentence": 0
+        },
+        {
+          "start": 9386.340087890625,
+          "lagAfterSentenceEnd": 8211.340087890625,
+          "sentence": 0
+        },
+        {
+          "start": 9924.435302734375,
+          "lagAfterSentenceEnd": 299.435302734375,
+          "sentence": 1
+        },
+        {
+          "start": 10135.40771484375,
+          "lagAfterSentenceEnd": 510.40771484375,
+          "sentence": 1
+        },
+        {
+          "start": 10358.455322265625,
+          "lagAfterSentenceEnd": 733.455322265625,
+          "sentence": 1
+        },
+        {
+          "start": 10864.1376953125,
+          "lagAfterSentenceEnd": 189.1376953125,
+          "sentence": 2
+        },
+        {
+          "start": 11412.9404296875,
+          "lagAfterSentenceEnd": 737.9404296875,
+          "sentence": 2
+        },
+        {
+          "start": 12401.525390625,
+          "lagAfterSentenceEnd": 1726.525390625,
+          "sentence": 2
+        },
+        {
+          "start": 12949.577880859375,
+          "lagAfterSentenceEnd": 2274.577880859375,
+          "sentence": 2
+        },
+        {
+          "start": 18163,
+          "lagAfterSentenceEnd": 7488,
+          "sentence": 2
+        },
+        {
+          "start": 18379.340087890625,
+          "lagAfterSentenceEnd": 7704.340087890625,
+          "sentence": 2
+        },
+        {
+          "start": 18897.632568359375,
+          "lagAfterSentenceEnd": 8222.632568359375,
+          "sentence": 2
+        },
+        {
+          "start": 19435.727783203125,
+          "lagAfterSentenceEnd": 8760.727783203125,
+          "sentence": 2
+        },
+        {
+          "start": 20310.132080078125,
+          "lagAfterSentenceEnd": 460.132080078125,
+          "sentence": 3
+        },
+        {
+          "start": 20533.1796875,
+          "lagAfterSentenceEnd": 683.1796875,
+          "sentence": 3
+        },
+        {
+          "start": 21040.8623046875,
+          "lagAfterSentenceEnd": 1190.8623046875,
+          "sentence": 3
+        },
+        {
+          "start": 21587.664794921875,
+          "lagAfterSentenceEnd": 1737.664794921875,
+          "sentence": 3
+        },
+        {
+          "start": 22578.249755859375,
+          "lagAfterSentenceEnd": 915.249755859375,
+          "sentence": 4
+        },
+        {
+          "start": 23668.052490234375,
+          "lagAfterSentenceEnd": 2005.052490234375,
+          "sentence": 4
+        },
+        {
+          "start": 25469,
+          "lagAfterSentenceEnd": 1144,
+          "sentence": 5
+        },
+        {
+          "start": 25691.047607421875,
+          "lagAfterSentenceEnd": 1366.047607421875,
+          "sentence": 5
+        },
+        {
+          "start": 26657,
+          "lagAfterSentenceEnd": 2332,
+          "sentence": 5
+        },
+        {
+          "start": 26880.047607421875,
+          "lagAfterSentenceEnd": 2555.047607421875,
+          "sentence": 5
+        },
+        {
+          "start": 27399.340087890625,
+          "lagAfterSentenceEnd": 3074.340087890625,
+          "sentence": 5
+        },
+        {
+          "start": 27937.435302734375,
+          "lagAfterSentenceEnd": 3612.435302734375,
+          "sentence": 5
+        },
+        {
+          "start": 28869.3876953125,
+          "lagAfterSentenceEnd": 4544.3876953125,
+          "sentence": 5
+        },
+        {
+          "start": 28888.230224609375,
+          "lagAfterSentenceEnd": 4563.230224609375,
+          "sentence": 5
+        },
+        {
+          "start": 29115.18017578125,
+          "lagAfterSentenceEnd": 4790.18017578125,
+          "sentence": 5
+        },
+        {
+          "start": 29620.86279296875,
+          "lagAfterSentenceEnd": 5295.86279296875,
+          "sentence": 5
+        },
+        {
+          "start": 30168.665283203125,
+          "lagAfterSentenceEnd": 5843.665283203125,
+          "sentence": 5
+        },
+        {
+          "start": 32760,
+          "lagAfterSentenceEnd": 135,
+          "sentence": 7
+        },
+        {
+          "start": 32985.9501953125,
+          "lagAfterSentenceEnd": 360.9501953125,
+          "sentence": 7
+        },
+        {
+          "start": 33493.632568359375,
+          "lagAfterSentenceEnd": 868.632568359375,
+          "sentence": 7
+        },
+        {
+          "start": 34040.435302734375,
+          "lagAfterSentenceEnd": 1415.435302734375,
+          "sentence": 7
+        },
+        {
+          "start": 35027.11767578125,
+          "lagAfterSentenceEnd": 2402.11767578125,
+          "sentence": 7
+        },
+        {
+          "start": 35250.361572265625,
+          "lagAfterSentenceEnd": 2625.361572265625,
+          "sentence": 7
+        },
+        {
+          "start": 35472.4091796875,
+          "lagAfterSentenceEnd": 2847.4091796875,
+          "sentence": 7
+        }
+      ]
+    }
+  ]
+}

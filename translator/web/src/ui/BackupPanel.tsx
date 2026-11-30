@@ -1,0 +1,100 @@
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { Button } from '@astryxdesign/core/Button';
+import { Switch } from '@astryxdesign/core/Switch';
+import { Text } from '@astryxdesign/core/Text';
+import { useToast } from '@astryxdesign/core/Toast';
+import { useEffect, useState } from 'react';
+import { errorMessage } from '../lib/aws';
+import { backupNow, isAutoBackup, isBackupConfigured, lastBackupAt, remoteInfo, restoreNow, setAutoBackup } from '../lib/backup';
+import { AppIcon } from './icons';
+import '../views/place.css'; // .switch-row padding
+
+const when = (t: number | null) => (t ? new Date(t).toLocaleString('ja-JP') : 'まだありません');
+
+/** クラウドバックアップ: opt-in copy of the on-device data, so clearing the browser's site data does not lose it. */
+export function BackupPanel({ onChanged }: { onChanged: () => void }) {
+  const [auto, setAuto] = useState(isAutoBackup);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [last, setLast] = useState(lastBackupAt);
+  const [remote, setRemote] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const showToast = useToast();
+  const ok = isBackupConfigured();
+
+  useEffect(() => {
+    if (!ok) return;
+    remoteInfo()
+      .then((r) => setRemote(r ? `${when(r.createdAt)} ・ ${r.rows} 件 ・ 写真 ${r.photos} 枚` : 'まだありません'))
+      .catch(() => setRemote('確認できませんでした'));
+  }, [ok, last]);
+
+  if (!ok) return <Text color="secondary" size="sm">この環境ではクラウドバックアップを使えません。</Text>;
+
+  const task = async (label: string, fn: () => Promise<string>) => {
+    setBusy(label);
+    try {
+      showToast({ body: await fn(), isAutoHide: true });
+    } catch (err) {
+      showToast({ body: errorMessage(err), type: 'error', isAutoHide: true });
+    } finally {
+      setBusy(null);
+      onChanged();
+    }
+  };
+  const doBackup = () =>
+    task('backup', async () => {
+      const r = await backupNow((d, t) => setBusy(`backup ${d}/${t}`));
+      setLast(r.at);
+      return `バックアップしました (${r.rows} 件、写真 ${r.photos} 枚)`;
+    });
+  const doRestore = () =>
+    task('restore', async () => {
+      const r = await restoreNow((d, t) => setBusy(`restore ${d}/${t}`));
+      return r.added ? `${r.added} 件を復元しました` : '復元するデータはありませんでした (この端末にすべてあります)';
+    });
+  const progress = busy?.split(' ')[1];
+
+  return (
+    <div className="rec-box" data-testid="backup-box">
+      <div className="switch-row">
+        <Switch
+          label="起動時に自動でバックアップ (12 時間に 1 回)"
+          value={auto}
+          onChange={(v) => { setAuto(v); setAutoBackup(v); }}
+          labelIcon="database"
+          data-testid="backup-auto"
+        />
+      </div>
+      <Text size="sm" color="secondary" data-testid="backup-last">この端末の最終バックアップ: {when(last)}</Text>
+      <Text size="sm" color="secondary" data-testid="backup-remote">クラウドの内容: {remote ?? '確認中'}</Text>
+      <Button
+        label={busy?.startsWith('backup') ? `バックアップ中 ${progress ?? ''}` : '今すぐバックアップ'}
+        isDisabled={!!busy}
+        onClick={doBackup}
+        data-testid="backup-now"
+      />
+      <Button
+        label={busy?.startsWith('restore') ? `復元中 ${progress ?? ''}` : 'クラウドから復元'}
+        variant="secondary"
+        isDisabled={!!busy}
+        onClick={() => setConfirm(true)}
+        data-testid="backup-restore"
+      />
+      <span className="with-icon">
+        <AppIcon name="lock" size={16} />
+        <Text size="sm" color="secondary" textWrap="pretty">
+          オンにしてバックアップしたときだけ、このアカウント専用の非公開の保存先 (米国西部) に、履歴・メモ・写真・位置記録・操作記録を送ります。他の人は読めません。復元は、この端末にないものだけを追加し、今あるデータは消しません。端末で消した写真は次のバックアップでクラウドからも消えます。
+        </Text>
+      </span>
+      <AlertDialog
+        isOpen={confirm}
+        onOpenChange={setConfirm}
+        title="クラウドから復元しますか?"
+        description="この端末にないデータだけを追加します。今あるデータは変わりません。"
+        actionLabel="復元する"
+        cancelLabel="キャンセル"
+        onAction={() => { setConfirm(false); void doRestore(); }}
+      />
+    </div>
+  );
+}

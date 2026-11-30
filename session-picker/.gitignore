@@ -1,0 +1,7 @@
+node_modules/
+dist/
+cdk.out/
+web/scripts/.titles-cache.json
+
+outputs.json
+**/outputs.json

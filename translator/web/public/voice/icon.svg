@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- re:Voice: Lucide "mic" glyph (ISC) on the re:Translate ground, so the two installed apps differ at a glance. -->
+  <rect width="512" height="512" rx="112" fill="#151c26"/>
+  <g transform="translate(124 124) scale(11)" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="9" y="2" width="6" height="13" rx="3" fill="#2dd4bf"/>
+    <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" fill="none" stroke="#ffffff" stroke-width="1.75"/>
+  </g>
+</svg>
