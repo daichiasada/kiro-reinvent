@@ -1,8 +1,10 @@
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Button } from '@astryxdesign/core/Button';
+import { HStack } from '@astryxdesign/core/HStack';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { useToast } from '@astryxdesign/core/Toast';
+import { VStack } from '@astryxdesign/core/VStack';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import { backupNow, isAutoBackup, isBackupConfigured, lastBackupAt, remoteInfo, restoreNow, setAutoBackup } from '../lib/backup';
@@ -65,21 +67,25 @@ export function BackupPanel({ onChanged }: { onChanged: () => void }) {
           data-testid="backup-auto"
         />
       </div>
-      <Text size="sm" color="secondary" data-testid="backup-last">この端末の最終バックアップ: {when(last)}</Text>
-      <Text size="sm" color="secondary" data-testid="backup-remote">クラウドの内容: {remote ?? '確認中'}</Text>
-      <Button
-        label={busy?.startsWith('backup') ? `バックアップ中 ${progress ?? ''}` : '今すぐバックアップ'}
-        isDisabled={!!busy}
-        onClick={doBackup}
-        data-testid="backup-now"
-      />
-      <Button
-        label={busy?.startsWith('restore') ? `復元中 ${progress ?? ''}` : 'クラウドから復元'}
-        variant="secondary"
-        isDisabled={!!busy}
-        onClick={() => setConfirm(true)}
-        data-testid="backup-restore"
-      />
+      <VStack gap={1} paddingInline={1}>
+        <Text size="sm" color="secondary" data-testid="backup-last">この端末の最終バックアップ: {when(last)}</Text>
+        <Text size="sm" color="secondary" data-testid="backup-remote">クラウドの内容: {remote ?? '確認中'}</Text>
+      </VStack>
+      <HStack gap={2} wrap="wrap" paddingBlock={2} paddingInline={1}>
+        <Button
+          label={busy?.startsWith('backup') ? `バックアップ中 ${progress ?? ''}` : '今すぐバックアップ'}
+          isDisabled={!!busy}
+          onClick={doBackup}
+          data-testid="backup-now"
+        />
+        <Button
+          label={busy?.startsWith('restore') ? `復元中 ${progress ?? ''}` : 'クラウドから復元'}
+          variant="secondary"
+          isDisabled={!!busy}
+          onClick={() => setConfirm(true)}
+          data-testid="backup-restore"
+        />
+      </HStack>
       <span className="with-icon">
         <AppIcon name="lock" size={16} />
         <Text size="sm" color="secondary" textWrap="pretty">
