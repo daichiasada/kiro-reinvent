@@ -12,7 +12,7 @@ import {
   History, Info, Languages, Layers, Lock, LogOut, MapPin, MessageCircle, Mic, MicOff, Navigation,
   NotebookPen, Pencil, Play, Plus, RefreshCw, Route, Save, ScanText, Search, Send, Share2, Sparkles,
   Square, Star, Ticket, Trash2, TriangleAlert, Users, Volume2, X,
-  ArrowRight, ChevronDown, ChevronUp, Clock, Database, Footprints, LogIn, Map as MapIcon, Medal, Pause, SlidersHorizontal, Headphones, Zap, Trophy, Upload, ZoomIn, ZoomOut, Lightbulb, Milestone, RotateCw, Megaphone, Vibrate,
+  ArrowRight, ChevronDown, ChevronUp, Clock, Database, Footprints, LogIn, Map as MapIcon, Medal, Pause, SlidersHorizontal, Headphones, Zap, Trophy, Upload, ZoomIn, ZoomOut, Lightbulb, Milestone, RotateCw, Megaphone, Vibrate, Aperture,
   type LucideProps,
 } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
@@ -20,7 +20,7 @@ import type { ComponentType, SVGProps } from 'react';
 export const STROKE = 1.75;
 
 const glyphs = {
-  mic: Mic, micOff: MicOff, camera: Camera, pin: MapPin, ticket: Ticket, calendar: CalendarDays,
+  mic: Mic, micOff: MicOff, camera: Camera, aperture: Aperture, pin: MapPin, ticket: Ticket, calendar: CalendarDays,
   search: Search, notebook: NotebookPen, chat: MessageCircle, more: Ellipsis, signOut: LogOut,
   share: Share2, save: Save, copy: Copy, trash: Trash2, history: History, users: Users,
   building: Building2, layers: Layers, sparkles: Sparkles, lock: Lock, check: Check, plus: Plus,

@@ -208,3 +208,12 @@
 .data > * { flex-shrink: 0; }
 .shot-stage { position: relative; width: 100%; max-height: 70dvh; overflow: hidden; border-radius: var(--radius-element); background: var(--color-background-body); flex-shrink: 0; }
 .shot-stage .ar-label { transition: none; }
+
+/* Photo button in the captions footer: a badge counts the photos of this run. */
+.cap-photo { position: relative; display: inline-flex; align-items: center; flex: none; }
+.cap-photo .astryx-badge { position: absolute; inset-block-start: calc(var(--spacing-1) * -1); inset-inline-end: calc(var(--spacing-1) * -1); }
+.shutter-flash { position: absolute; inset: 0; z-index: 7; pointer-events: none; background: var(--color-background-body); opacity: 0.75; animation: shutter 180ms ease-out forwards; }
+@keyframes shutter { from { opacity: 0.75; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .shutter-flash { animation: none; opacity: 0.4; } }
+.cap-thumb { inline-size: var(--spacing-10); block-size: var(--spacing-10); object-fit: cover; border-radius: var(--radius-container); border: 1px solid var(--color-border-emphasized); margin-inline-end: var(--spacing-2); }
+.cap-photo .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

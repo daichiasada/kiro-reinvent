@@ -26,10 +26,14 @@ export function opItems(ops: OpRecord[], entries: Entry[], placeAt: (ts: number)
     const end = Math.max(r.end ?? r.updatedAt, r.at);
     if (r.kind === 'captions') {
       const d = r.data as unknown as CaptionsData;
-      out.push(mk(r, {
+      // Only photos that still exist: a deleted memo photo must not leave a dead link.
+      const photos = (d.photoIds ?? []).filter((id) => entries.some((e) => e.id === id));
+      const it = mk(r, {
         kind: 'captions', start: r.at, end, title: `字幕で聞いた (${minutesOf(end - r.at)}分)`,
-        text: `${d.lines} 行${d.ar ? ' / AR カメラ' : ''}${r.recovered ? ' / 途中で中断' : ''}`,
-      }, 'captions'));
+        text: `${d.lines} 行${d.ar ? ' / AR カメラ' : ''}${photos.length ? ` / 写真 ${photos.length} 枚` : ''}${r.recovered ? ' / 途中で中断' : ''}`,
+      }, 'captions');
+      if (photos.length) it.links = photos.map((id) => `entry:${id}`);
+      out.push(it);
     } else if (r.kind === 'translate') {
       const d = r.data as unknown as TranslateData;
       out.push(mk(r, {

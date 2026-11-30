@@ -32,6 +32,8 @@ export interface CaptionsData {
   /** Caption text was saved (the switch was on). The text itself lives in the `texts` store. */
   textSaved: boolean;
   stability?: string;
+  /** Memo photo entry ids taken during this session (see lib/captionPhoto.ts). */
+  photoIds?: string[];
 }
 /** One announcement caught by the standby mode (字幕 tab). The text itself lives in the `texts` store, like captions. */
 export interface AnnounceData {

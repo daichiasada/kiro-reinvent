@@ -6,11 +6,14 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
+import { useToast } from '@astryxdesign/core/Toast';
 import { useEffect, useRef, useState } from 'react';
 import { AppIcon, iconEl } from '../ui/icons';
 import './talk.css';
 import { useCamera, useSimCaptions, useTranscriber, useWakeLock } from '../lib/hooks';
-import { logCaptions } from '../lib/oplog/captionsLog';
+import { errorMessage } from '../lib/aws';
+import { fileJpeg, frameJpeg, photoCaption, saveCaptionPhoto } from '../lib/captionPhoto';
+import { logCaptions, type CaptionsLogHandle } from '../lib/oplog/captionsLog';
 import type { CaptionLine } from '../lib/oplog/types';
 import { StandbyPanel } from './StandbyPanel';
 
@@ -26,6 +29,13 @@ export function CaptionsView() {
   const [copied, setCopied] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const showToast = useToast();
+  const [shots, setShots] = useState(0); // photos taken in this run
+  const [flash, setFlash] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [thumb, setThumb] = useState<string | null>(null); // preview of the last photo (success feedback; a toast would cover the button)
+  const [saved, setSaved] = useState('');
 
   const live = useSimCaptions({ max: 1000 });
   const t = useTranscriber(live.push, { autoRestart: true, stability: 'high' });
@@ -44,6 +54,7 @@ export function CaptionsView() {
     setTimeout(() => setCopied(false), 1500);
   };
 
+  useEffect(() => () => { if (thumb) URL.revokeObjectURL(thumb); }, [thumb]);
   const running = t.state === 'live' || t.state === 'connecting';
 
   // Operation log (timeline): one record per run, saved every 30 s and at the end. Counts finished lines even after クリア.
@@ -53,11 +64,67 @@ export function CaptionsView() {
   useEffect(() => {
     for (const u of live.items) if (!u.partial && u.original) seen.current.set(u.id, { at: seen.current.get(u.id)?.at ?? Date.now(), en: u.original, ja: u.translated });
   }, [live.items]);
+  const photoIds = useRef<string[]>([]);
+  const logRef = useRef<CaptionsLogHandle | null>(null);
   useEffect(() => {
     if (!running) return;
     seen.current = new Map();
-    return logCaptions(() => ({ lines: [...seen.current.values()], ar: cameraRef.current }));
+    photoIds.current = [];
+    setShots(0);
+    const h = logCaptions(() => ({ lines: [...seen.current.values()], ar: cameraRef.current, photoIds: photoIds.current }));
+    logRef.current = h;
+    return () => {
+      logRef.current = null;
+      h();
+    };
   }, [running]);
+
+  // Photo while the captions keep running. With the AR camera on, the picture is cut from the video already on screen,
+  // so the mic and the subtitles are not touched. Without it, the system camera app opens (the page goes to the background).
+  const keep = async (blob: Blob) => {
+    setSaving(true);
+    try {
+      const last = [...live.items].reverse().find((u) => !u.partial && u.original);
+      const at = Date.now();
+      const id = await saveCaptionPhoto(blob, photoCaption(last?.translated, last?.original), at);
+      const linked = !!logRef.current;
+      if (linked) {
+        photoIds.current = [...photoIds.current, id];
+        setShots(photoIds.current.length);
+        logRef.current?.flush();
+      }
+      setThumb((old) => {
+        if (old) URL.revokeObjectURL(old);
+        return URL.createObjectURL(blob);
+      });
+      setSaved(linked ? `写真を保存しました (${photoIds.current.length} 枚目)。この字幕の記録に付けました` : '写真をメモに保存しました');
+    } catch (err) {
+      showToast({ body: `写真を保存できませんでした: ${errorMessage(err)}`, type: 'error', isAutoHide: true });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const shoot = async () => {
+    if (saving) return;
+    const blob = await frameJpeg(camera ? videoRef.current : null);
+    if (!blob) {
+      fileRef.current?.click();
+      return;
+    }
+    navigator.vibrate?.(30);
+    setFlash(true);
+    setTimeout(() => setFlash(false), 180);
+    await keep(blob);
+  };
+  const onFile = async (files: FileList | null) => {
+    const f = files?.[0];
+    if (!f) return;
+    try {
+      await keep(await fileJpeg(f));
+    } catch (err) {
+      showToast({ body: `写真を読み込めませんでした: ${errorMessage(err)}`, type: 'error', isAutoHide: true });
+    }
+  };
 
   const switchMode = (m: 'subs' | 'standby') => {
     if (m === 'standby') t.stop();
@@ -110,6 +177,21 @@ export function CaptionsView() {
         ))}
       </div>
 
+      {flash && <div className="shutter-flash" aria-hidden="true" />}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        aria-label="写真を撮る"
+        data-testid="cap-photo-file"
+        onChange={(e) => {
+          const files = e.target.files;
+          void onFile(files);
+          e.target.value = '';
+        }}
+      />
       <div className="captions-footer">
         <span className="status" data-state={t.state}>
           {t.state === 'live' ? (
@@ -133,6 +215,12 @@ export function CaptionsView() {
           <span className="mic-ring" />
           <span className="mic-icon"><AppIcon name={running ? 'stop' : 'play'} size={24} /></span>
         </button>
+        <span className="cap-photo">
+          {thumb && <img className="cap-thumb" src={thumb} alt="" data-testid="cap-photo-thumb" />}
+          <span className="sr-only" role="status" data-testid="cap-photo-status">{saved}</span>
+          <IconButton label={saving ? '写真を保存中' : '写真を撮る'} icon={iconEl('aperture', 24)} variant="secondary" isDisabled={saving} onClick={() => void shoot()} data-testid="cap-photo" />
+          {shots > 0 && <Badge variant="teal" label={String(shots)} data-testid="cap-photo-count" />}
+        </span>
         <Button label="クリア" icon={iconEl('trash')} onClick={live.clear} isDisabled={!live.items.length} data-testid="cap-clear" />
       </div>
     </div>

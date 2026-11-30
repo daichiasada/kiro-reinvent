@@ -28,7 +28,7 @@ export function OpDetail({ item, onOpen }: { item: TimelineItem; onOpen?: (id: s
   const showToast = useToast();
   if (!r) return null;
   const dur = `${minutesOf(item.end - item.start)} 分`;
-  if (item.kind === 'captions') return <CaptionsBody item={item} d={r.data as unknown as CaptionsData} id={r.id} dur={dur} recovered={!!r.recovered} />;
+  if (item.kind === 'captions') return <CaptionsBody item={item} d={r.data as unknown as CaptionsData} id={r.id} dur={dur} recovered={!!r.recovered} onOpen={onOpen} />;
   if (item.kind === 'announce') return <AnnounceBody item={item} d={r.data as unknown as AnnounceData} id={r.id} recovered={!!r.recovered} />;
   if (item.kind === 'translate') {
     const d = r.data as unknown as TranslateData;
@@ -90,7 +90,7 @@ export function OpDetail({ item, onOpen }: { item: TimelineItem; onOpen?: (id: s
   );
 }
 
-function CaptionsBody({ item, d, id, dur, recovered }: { item: TimelineItem; d: CaptionsData; id: string; dur: string; recovered: boolean }) {
+function CaptionsBody({ item, d, id, dur, recovered, onOpen }: { item: TimelineItem; d: CaptionsData; id: string; dur: string; recovered: boolean; onOpen?: (id: string) => void }) {
   const [text, setText] = useState<CaptionText | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
@@ -99,7 +99,7 @@ function CaptionsBody({ item, d, id, dur, recovered }: { item: TimelineItem; d: 
   }, [id]);
   return (
     <section className="tl-section" data-testid="tl-op-captions">
-      <Facts rows={[['時間', dur], ['字幕の行数', `${d.lines} 行`], ['AR カメラ', d.ar ? '使った' : '使わなかった'], ['終わり方', recovered ? '途中で中断 (最後の保存時刻まで)' : undefined]]} />
+      <Facts rows={[['時間', dur], ['字幕の行数', `${d.lines} 行`], ['AR カメラ', d.ar ? '使った' : '使わなかった'], ['写真', item.links?.length ? `${item.links.length} 枚` : undefined], ['終わり方', recovered ? '途中で中断 (最後の保存時刻まで)' : undefined]]} />
       {text === undefined ? null : text && text.lines.length > 0 ? (
         <div className="tl-optext" data-testid="tl-op-text">
           <Heading level={4}>字幕の本文</Heading>
@@ -113,6 +113,7 @@ function CaptionsBody({ item, d, id, dur, recovered }: { item: TimelineItem; d: 
       ) : (
         <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-op-notext">字幕の本文は保存されていません (データ管理で本文の保存を切り替えられます)。</Text>
       )}
+      {item.links?.map((lid, i) => <Button key={lid} label={`字幕中の写真 ${i + 1} を開く`} icon={iconEl('camera')} onClick={() => onOpen?.(lid)} data-testid="tl-op-open-photo" />)}
       <Button label="字幕を開く" icon={iconEl('captions')} onClick={() => openTab('subs')} data-testid="tl-op-open-subs" />
       <Text size="sm" color="secondary" textWrap="pretty">{`${fmtTime(item.start)} 開始。音声は保存していません。`}</Text>
     </section>
