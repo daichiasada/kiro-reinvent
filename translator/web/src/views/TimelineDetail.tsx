@@ -146,6 +146,7 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
       {item.edited && <Text size="sm" color="secondary">時刻は手で直しています</Text>}
       {item.status === 'inferred' && <Text size="sm" color="secondary" textWrap="pretty">位置の記録がないため、写真などの撮影場所から推定した滞在です。</Text>}
       {item.hidden && <Text size="sm" color="secondary">この項目は非表示です。書き出しにも含まれません。</Text>}
+      {ov?.shareHidden && !item.hidden && <Text size="sm" color="secondary">次に発行する共有リンクには、この項目を入れません (このスマホの表示は変わりません)。</Text>}
 
       {big && <ZoomImage className="tl-big" src={big} alt={`${fmtTime(item.start)} の写真`} testId="tl-photo-big" />}
 
@@ -243,6 +244,9 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
           {item.hidden
             ? <Button label="表示に戻す" icon={iconEl('eye')} onClick={() => void run(() => patchOverride(item.id, { hidden: false }), '表示に戻しました')} data-testid="tl-unhide" />
             : <Button label="非表示" icon={iconEl('eyeOff')} onClick={() => void run(() => patchOverride(item.id, { hidden: true }), '非表示にしました', true)} data-testid="tl-hide" />}
+          {ov?.shareHidden
+            ? <Button label="共有に出す" icon={iconEl('link')} onClick={() => void run(() => patchOverride(item.id, { shareHidden: false }), '次の共有リンクから、この項目が出るようにしました')} data-testid="tl-share-unhide" />
+            : <Button label="共有に出さない" icon={iconEl('link')} onClick={() => void run(() => patchOverride(item.id, { shareHidden: true }), '次の共有リンクには、この項目を入れません')} data-testid="tl-share-hide" />}
           {(canDelete(item) || item.refs[0]?.type === 'manual') && <Button label="削除" icon={iconEl('trash')} variant="destructive" onClick={() => setConfirmDelete(true)} data-testid="tl-delete" />}
         </div>
       )}

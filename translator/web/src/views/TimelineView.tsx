@@ -19,6 +19,7 @@ import { iconEl } from '../ui/icons';
 import { TimelineDetail } from './TimelineDetail';
 import { TimelineExport } from './TimelineExport';
 import { TimelineReport } from './TimelineReport';
+import { TimelineShare } from './TimelineShare';
 import { KIND_ICON, Photo, StatusBadge, TimeCol, kindName, AppIcon, type PhotoSource } from './TimelineParts';
 import './place.css';
 import './timeline.css';
@@ -52,6 +53,7 @@ export function TimelineView() {
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const showToast = useToast();
@@ -158,6 +160,7 @@ export function TimelineView() {
       <div className="chips">
         {!imported && <Button label="報告書を作る" icon={iconEl('sparkles')} variant="primary" onClick={() => setReportOpen(true)} data-testid="tl-report-open" />}
         <Button label="書き出し・共有" icon={iconEl('share')} onClick={() => setExportOpen(true)} data-testid="tl-export-open" />
+        {!imported && <Button label="共有リンク" icon={iconEl('link')} onClick={() => setShareOpen(true)} data-testid="tl-share-open" />}
         {!imported && <Button label="ここにいた" icon={iconEl('plus')} onClick={() => setAdding(true)} data-testid="tl-add" />}
         {imported && <Button label="閉じる" icon={iconEl('close')} onClick={() => { setImported(null); setDay(''); }} data-testid="tl-imported-close" />}
         {!imported && <ToggleButton label="操作の記録を表示" icon={iconEl('history')} isPressed={showOps} onPressedChange={(v) => { setShowOps(v); setShowOpsPref(v); if (!v && FILTERS.find((f) => f.id === filter)!.kinds.some(isOpKind)) setFilter('all'); }} data-testid="tl-show-ops" />}
@@ -236,6 +239,7 @@ export function TimelineView() {
       {!imported && (
         <TimelineReport isOpen={reportOpen} onOpenChange={setReportOpen} items={all} data={data} days={[...new Set(all.filter((i) => !i.hidden).map((i) => dayKey(i.start)))].sort()} />
       )}
+      {!imported && data && <TimelineShare isOpen={shareOpen} onOpenChange={setShareOpen} items={all} overrides={data.overrides} data={data} />}
       <TimelineExport
         isOpen={exportOpen}
         onOpenChange={setExportOpen}

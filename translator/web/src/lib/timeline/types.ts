@@ -81,6 +81,10 @@ export interface Fix {
 export interface Override {
   id: string;
   hidden?: boolean;
+  /** Excluded from a 共有リンク snapshot (lib/share.ts), independent of `hidden`: the item can still show on this
+   * device while being left out of what a shared viewer sees. Has no effect once a snapshot is published; it only
+   * decides what the NEXT publish includes. */
+  shareHidden?: boolean;
   start?: number;
   end?: number;
   /** string: force-attach to that session item id. null: detach from any session. */

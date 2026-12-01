@@ -10,6 +10,10 @@ export interface AppConfig {
   floorMapBucket: string;
   /** Private bucket for the opt-in cloud backup (one prefix per Cognito identity). */
   backupBucket?: string;
+  /** 共有リンク (Issue #4): private bucket for published read-only timeline snapshots. */
+  shareBucket?: string;
+  /** 共有リンク: table of published shares (pk identity id, sk shareId), with a byShareId GSI for the public read Lambda. */
+  shareTable?: string;
   mapStyleUrl: string;
   knowledgeBaseId: string;
   /** YYYY-MM-DD the aws.amazon.com/jp pages were last crawled (shown in the 質問 tab). */

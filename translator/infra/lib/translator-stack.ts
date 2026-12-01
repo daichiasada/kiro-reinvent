@@ -257,6 +257,58 @@ export class TranslatorStack extends Stack {
       }),
     );
 
+    // ---------- 共有リンク (Issue #4): read-only snapshot link for a few named people ----------
+    // pk = owner's Cognito identity id, sk = shareId (random uuid). byShareId GSI lets the public read Lambda
+    // resolve a shareId without knowing the owner. Kept after a stack delete, like the backup bucket: a share link
+    // someone still has open should not silently break because of an unrelated deploy.
+    const shareTable = new dynamodb.TableV2(this, 'ShareTable', {
+      partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+      globalSecondaryIndexes: [{ indexName: 'byShareId', partitionKey: { name: 'byShareId', type: dynamodb.AttributeType.STRING } }],
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    const shareBucket = new s3.Bucket(this, 'ShareBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // The signed-in browser may only touch its own identity's rows/objects (publish, list, revoke).
+    // The public read Lambda below gets its OWN separate role; it never uses this one.
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'ShareOwnRows',
+        actions: ['dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:Query'],
+        resources: [shareTable.tableArn],
+        conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['${cognito-identity.amazonaws.com:sub}'] } },
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'ShareOwnObjects',
+        actions: ['s3:PutObject', 's3:DeleteObject'],
+        resources: [shareBucket.arnForObjects('share/*')],
+      }),
+    );
+
+    const shareFn = new nodejs.NodejsFunction(this, 'ShareFn', {
+      entry: path.join(__dirname, '../lambda/share/index.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 256,
+      timeout: Duration.seconds(10),
+      reservedConcurrentExecutions: 10,
+      logGroup: new logs.LogGroup(this, 'ShareFnLogs', { retention: logs.RetentionDays.TWO_WEEKS, removalPolicy: RemovalPolicy.DESTROY }),
+      environment: { SHARE_TABLE: shareTable.tableName, SHARE_BUCKET: shareBucket.bucketName },
+      bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
+    });
+    shareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareReadByShareId', actions: ['dynamodb:Query'], resources: [`${shareTable.tableArn}/index/byShareId`] }));
+    shareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareReadObjects', actions: ['s3:GetObject'], resources: [shareBucket.arnForObjects('share/*')] }));
+    // AWS_IAM + CloudFront Origin Access Control: only CloudFront (not a bare caller) can invoke this URL, but
+    // CloudFront itself needs no viewer credentials, so the public internet reaches it with a plain GET.
+    const shareFnUrl = shareFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
+
     // ---------- Hosting: private S3 + CloudFront (HTTPS is required for mic/camera) ----------
     const siteBucket = new s3.Bucket(this, 'SiteBucket', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
@@ -322,6 +374,22 @@ export class TranslatorStack extends Stack {
   return request;
 }`),
     });
+    // 共有リンク viewer at /share/ (dist/share/index.html, no Cognito; the shareId lives in the URL hash so it
+    // never reaches this function or any server log). Same rewrite shape as /voice/.
+    const shareRewrite = new cloudfront.Function(this, 'ShareRewrite', {
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      comment: '共有リンク: /share -> /share/, /share/<page> -> /share/index.html',
+      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
+  var request = event.request;
+  var uri = request.uri;
+  if (uri === '/share') return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: '/share/' } } };
+  if (uri.indexOf('/share/') === 0) {
+    var last = uri.substring(uri.lastIndexOf('/') + 1);
+    if (last.indexOf('.') === -1) request.uri = '/share/index.html';
+  }
+  return request;
+}`),
+    });
 
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
       defaultBehavior: {
@@ -329,9 +397,24 @@ export class TranslatorStack extends Stack {
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         responseHeadersPolicy: headers,
-        functionAssociations: [{ function: voiceRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
+        functionAssociations: [
+          { function: voiceRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
+          { function: shareRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
+        ],
       },
       defaultRootObject: 'index.html',
+      additionalBehaviors: {
+        // Unauthenticated read for a published 共有リンク. No cookies/query strings reach the Lambda; the shareId
+        // is a path segment the client fills in from the URL hash fragment at request time.
+        '/share-api/*': {
+          origin: origins.FunctionUrlOrigin.withOriginAccessControl(shareFnUrl),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          responseHeadersPolicy: headers,
+        },
+      },
       errorResponses: [403, 404].map((httpStatus) => ({
         httpStatus,
         responseHttpStatus: 200,
@@ -351,6 +434,15 @@ export class TranslatorStack extends Stack {
     floorBucket.addCorsRule({
       allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.HEAD],
       allowedOrigins: [appOrigin],
+      allowedHeaders: ['*'],
+      exposedHeaders: ['ETag'],
+      maxAge: 3600,
+    });
+    shareBucket.addCorsRule({
+      allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.DELETE, s3.HttpMethods.HEAD],
+      // appOrigin can't be referenced here: ShareBucket -> Distribution -> ShareFn URL -> ShareFn -> ShareBucket would be a
+      // dependency cycle. Uploads use presigned URLs, so the signature is the real access control.
+      allowedOrigins: ['https://*.cloudfront.net'],
       allowedHeaders: ['*'],
       exposedHeaders: ['ETag'],
       maxAge: 3600,
@@ -469,6 +561,8 @@ export class TranslatorStack extends Stack {
           locationTable: locationTable.tableName,
           floorMapBucket: floorBucket.bucketName,
           backupBucket: backupBucket.bucketName,
+          shareBucket: shareBucket.bucketName,
+          shareTable: shareTable.tableName,
           knowledgeBaseId: props.knowledgeBaseId,
           knowledgeBaseCrawledAt: props.knowledgeBaseCrawledAt,
           askUrl: askUrl.url,

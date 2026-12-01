@@ -52,3 +52,15 @@ export async function exportPhotos(items: TimelineItem[], blobs: TimelineData['b
   }
   return out;
 }
+
+/** Same as exportPhotos, but for a 共有リンク snapshot: skips `shareHidden` items too (lib/share.ts), independent
+ * of the ordinary export's `hidden` check. A item hidden from the device view is also always excluded from a share. */
+export async function sharePhotos(items: TimelineItem[], blobs: TimelineData['blobs'], shareHiddenIds: Set<string>): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const it of items) {
+    if (it.hidden || shareHiddenIds.has(it.id)) continue;
+    const b = blobs.get(it.id);
+    if (b) out[it.id] = await blobToDataUrl(await toJpeg(b.full, EXPORT_PHOTO_SIDE, 0.8));
+  }
+  return out;
+}

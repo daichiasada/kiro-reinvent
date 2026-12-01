@@ -194,19 +194,30 @@ export interface ExportFile {
   oplog?: { version: number; items: ExportItem[] };
 }
 
+/** The per-item shape shared by every export/share format. Pulled out of toExportItems so 共有リンク (toShareItems)
+ * can reuse the exact same mapping with a different filter. */
+const toItem = (i: TimelineItem, photos: Record<string, string>): ExportItem => ({
+  id: i.id, kind: i.kind, start: i.start, end: i.end,
+  ...(i.placeId ? { placeId: i.placeId } : {}),
+  ...(i.placeName ? { placeName: i.placeName } : {}),
+  status: i.status, title: i.title,
+  ...(i.text ? { text: i.text } : {}),
+  evidence: [...i.evidence],
+  ...(i.needsConfirm ? { needsConfirm: true } : {}),
+  ...(i.sessionId ? { sessionId: i.sessionId } : {}),
+  ...(i.session ? { session: i.session } : {}),
+  ...(photos[i.id] ? { photo: photos[i.id] } : {}),
+});
+
 export function toExportItems(itemsIn: TimelineItem[], photos: Record<string, string>, only: (i: TimelineItem) => boolean = (i) => !isOpKind(i.kind)): ExportItem[] {
-  return exportable(itemsIn).filter(only).map((i) => ({
-    id: i.id, kind: i.kind, start: i.start, end: i.end,
-    ...(i.placeId ? { placeId: i.placeId } : {}),
-    ...(i.placeName ? { placeName: i.placeName } : {}),
-    status: i.status, title: i.title,
-    ...(i.text ? { text: i.text } : {}),
-    evidence: [...i.evidence],
-    ...(i.needsConfirm ? { needsConfirm: true } : {}),
-    ...(i.sessionId ? { sessionId: i.sessionId } : {}),
-    ...(i.session ? { session: i.session } : {}),
-    ...(photos[i.id] ? { photo: photos[i.id] } : {}),
-  }));
+  return exportable(itemsIn).filter(only).map((i) => toItem(i, photos));
+}
+
+/** Items for a 共有リンク snapshot (lib/share.ts): excludes `hidden` (same as any export) and `shareHidden` items
+ * (independent flag, see Override), and operation-log items (not meant for a reader outside the app). An
+ * attachment whose parent session is excluded is kept standalone (it still has its own time and place). */
+export function toShareItems(itemsIn: TimelineItem[], photos: Record<string, string>, shareHiddenIds: ReadonlySet<string>): ExportItem[] {
+  return itemsIn.filter((i) => !i.hidden && !shareHiddenIds.has(i.id) && !isOpKind(i.kind)).map((i) => toItem(i, photos));
 }
 
 export function toJson(items: TimelineItem[], o: ExportOptions): string {
