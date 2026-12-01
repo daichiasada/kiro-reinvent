@@ -225,3 +225,23 @@
 .shot-stage .shot-zoom { position: absolute; inset: 0; pointer-events: none; }
 .shot-stage .shot-zoom > .zoom-hit { pointer-events: auto; z-index: 5; }
 .shot-stage .shot-zoom > span:first-child { display: none; }
+
+/* Photo review after a capture in the 字幕 tab (Issue #1): crop the slide out of the AR frame, optionally OCR+translate it. */
+.cap-review { display: flex; flex-direction: column; gap: var(--spacing-3); padding: var(--spacing-3); height: 100%; overflow-y: auto; background: var(--color-background-body); }
+/* overflow is visible, not hidden: the crop handles sit partly outside the image box by design (easier to grab
+   at the very edge/corner of a full-frame crop) and must not be clipped. The photo itself still looks framed
+   because .cap-review-stage has the same border-radius and background as the image fills it with object-fit. */
+.cap-review-stage { position: relative; width: 100%; max-height: 60dvh; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-element); background: var(--color-background-surface); touch-action: none; }
+.cap-review-stage img { max-width: 100%; max-height: 60dvh; display: block; object-fit: contain; }
+.crop-mask { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-background-body) 65%, transparent); pointer-events: none; }
+.crop-box { position: absolute; border: 2px solid var(--color-accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-background-body) 40%, transparent); touch-action: none; }
+.crop-handle { position: absolute; inline-size: var(--spacing-8); block-size: var(--spacing-8); margin: calc(var(--spacing-4) * -1); border-radius: 50%; background: var(--color-accent); border: 2px solid var(--color-background-body); touch-action: none; cursor: grab; }
+.crop-handle:focus-visible { outline: 2px solid var(--focus-outline-color, var(--color-accent)); outline-offset: 2px; }
+.crop-nw { inset-inline-start: 0; inset-block-start: 0; }
+.crop-ne { inset-inline-end: 0; inset-block-start: 0; }
+.crop-sw { inset-inline-start: 0; inset-block-end: 0; }
+.crop-se { inset-inline-end: 0; inset-block-end: 0; }
+.cap-review-row { display: flex; align-items: center; gap: var(--spacing-2); flex-wrap: wrap; }
+.cap-review-actions { display: flex; gap: var(--spacing-2); flex-wrap: wrap; margin-block-start: auto; padding-block-start: var(--spacing-2); }
+.cap-review-actions > :last-child { flex: 1; }
+.cap-review-overlay { position: absolute; inset: 0; z-index: 10; background: var(--color-background-body); }

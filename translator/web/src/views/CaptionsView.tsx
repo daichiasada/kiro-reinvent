@@ -16,6 +16,7 @@ import { errorMessage } from '../lib/aws';
 import { fileJpeg, frameJpeg, photoCaption, saveCaptionPhoto } from '../lib/captionPhoto';
 import { logCaptions, type CaptionsLogHandle } from '../lib/oplog/captionsLog';
 import type { CaptionLine } from '../lib/oplog/types';
+import { CaptionPhotoReview } from './CaptionPhotoReview';
 import { StandbyPanel } from './StandbyPanel';
 
 /**
@@ -37,6 +38,7 @@ export function CaptionsView() {
   const [saving, setSaving] = useState(false);
   const [thumb, setThumb] = useState<string | null>(null); // preview of the last photo (success feedback; a toast would cover the button)
   const [saved, setSaved] = useState('');
+  const [review, setReview] = useState<Blob | null>(null); // a just-taken photo, shown for cropping/translation before it is kept
 
   const live = useSimCaptions({ max: 1000 });
   const t = useTranscriber(live.push, { autoRestart: true, stability: 'high' });
@@ -82,48 +84,52 @@ export function CaptionsView() {
 
   // Photo while the captions keep running. With the AR camera on, the picture is cut from the video already on screen,
   // so the mic and the subtitles are not touched. Without it, the system camera app opens (the page goes to the background).
-  const keep = async (blob: Blob) => {
+  // The raw capture always includes whatever else the camera saw, not just the slide, so it goes to a review screen
+  // first (crop + optional OCR translation, Issue #1) rather than straight to storage.
+  const keep = async (cropped: Blob) => {
+    const last = [...live.items].reverse().find((u) => !u.partial && u.original);
+    const at = Date.now();
+    const id = await saveCaptionPhoto(cropped, photoCaption(last?.translated, last?.original), at);
+    const linked = !!logRef.current;
+    if (linked) {
+      photoIds.current = [...photoIds.current, id];
+      setShots(photoIds.current.length);
+      logRef.current?.flush();
+    }
+    setThumb((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return URL.createObjectURL(cropped);
+    });
+    setSaved(linked ? `写真を保存しました (${photoIds.current.length} 枚目)。この字幕の記録に付けました` : '写真をメモに保存しました');
+    setReview(null);
+  };
+  const shoot = async () => {
+    if (saving || review) return;
     setSaving(true);
     try {
-      const last = [...live.items].reverse().find((u) => !u.partial && u.original);
-      const at = Date.now();
-      const id = await saveCaptionPhoto(blob, photoCaption(last?.translated, last?.original), at);
-      const linked = !!logRef.current;
-      if (linked) {
-        photoIds.current = [...photoIds.current, id];
-        setShots(photoIds.current.length);
-        logRef.current?.flush();
+      const blob = await frameJpeg(camera ? videoRef.current : null);
+      if (!blob) {
+        fileRef.current?.click();
+        return;
       }
-      setThumb((old) => {
-        if (old) URL.revokeObjectURL(old);
-        return URL.createObjectURL(blob);
-      });
-      setSaved(linked ? `写真を保存しました (${photoIds.current.length} 枚目)。この字幕の記録に付けました` : '写真をメモに保存しました');
-    } catch (err) {
-      showToast({ body: `写真を保存できませんでした: ${errorMessage(err)}`, type: 'error', isAutoHide: true });
+      navigator.vibrate?.(30);
+      setFlash(true);
+      setTimeout(() => setFlash(false), 180);
+      setReview(blob);
     } finally {
       setSaving(false);
     }
   };
-  const shoot = async () => {
-    if (saving) return;
-    const blob = await frameJpeg(camera ? videoRef.current : null);
-    if (!blob) {
-      fileRef.current?.click();
-      return;
-    }
-    navigator.vibrate?.(30);
-    setFlash(true);
-    setTimeout(() => setFlash(false), 180);
-    await keep(blob);
-  };
   const onFile = async (files: FileList | null) => {
     const f = files?.[0];
     if (!f) return;
+    setSaving(true);
     try {
-      await keep(await fileJpeg(f));
+      setReview(await fileJpeg(f));
     } catch (err) {
       showToast({ body: `写真を読み込めませんでした: ${errorMessage(err)}`, type: 'error', isAutoHide: true });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -193,6 +199,16 @@ export function CaptionsView() {
           e.target.value = '';
         }}
       />
+      {review && (
+        <div className="cap-review-overlay">
+          <CaptionPhotoReview
+            photo={review}
+            onSave={keep}
+            onRetake={() => { setReview(null); void shoot(); }}
+            onCancel={() => setReview(null)}
+          />
+        </div>
+      )}
       <div className="captions-footer">
         <span className="status" data-state={t.state}>
           {t.state === 'live' ? (
@@ -219,7 +235,7 @@ export function CaptionsView() {
         <span className="cap-photo">
           {thumb && <span className="cap-thumb-box" data-testid="cap-photo-thumb"><ZoomImage className="cap-thumb" src={thumb} alt="撮った写真" /></span>}
           <span className="sr-only" role="status" data-testid="cap-photo-status">{saved}</span>
-          <IconButton label={saving ? '写真を保存中' : '写真を撮る'} icon={iconEl('aperture', 24)} variant="secondary" isDisabled={saving} onClick={() => void shoot()} data-testid="cap-photo" />
+          <IconButton label={saving ? '写真を読み込み中' : '写真を撮る'} icon={iconEl('aperture', 24)} variant="secondary" isDisabled={saving || !!review} onClick={() => void shoot()} data-testid="cap-photo" />
           {shots > 0 && <Badge variant="teal" label={String(shots)} data-testid="cap-photo-count" />}
         </span>
         <Button label="クリア" icon={iconEl('trash')} onClick={live.clear} isDisabled={!live.items.length} data-testid="cap-clear" />

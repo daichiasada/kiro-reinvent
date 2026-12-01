@@ -1,5 +1,8 @@
 import { ensureCurrentReport, newId, saveEntry } from './db';
+import { clampCrop, isFullCrop, type CropRect } from './cropMath';
 import { toJpeg } from './image';
+
+export { FULL_CROP, clampCrop, dragBox, dragCorner, isFullCrop, type CropRect } from './cropMath';
 
 /** Long side of a photo taken during captions. Larger than the camera tab's 1280: slides must stay readable. */
 export const CAPTION_PHOTO_SIDE = 1920;
@@ -23,6 +26,25 @@ export async function frameJpeg(video: HTMLVideoElement | null): Promise<Blob | 
 
 /** A photo file from the system camera, with the phone's rotation applied. */
 export const fileJpeg = (f: File) => toJpeg(f, CAPTION_PHOTO_SIDE, 0.88);
+
+/** Crops a blob to the given ratio rectangle and re-encodes as JPEG, long side capped as usual. Returns the
+ * original blob unchanged when the crop is a no-op (saves an encode and keeps the same bytes). */
+export async function cropJpeg(src: Blob, rect: CropRect, maxSide = CAPTION_PHOTO_SIDE, quality = 0.88): Promise<Blob> {
+  if (isFullCrop(rect)) return toJpeg(src, maxSide, quality);
+  const c = clampCrop(rect);
+  const bmp = await createImageBitmap(src, { imageOrientation: 'from-image' });
+  const sx = Math.round(c.left * bmp.width);
+  const sy = Math.round(c.top * bmp.height);
+  const sw = Math.max(1, Math.round(c.width * bmp.width));
+  const sh = Math.max(1, Math.round(c.height * bmp.height));
+  const scale = Math.min(1, maxSide / Math.max(sw, sh));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(sw * scale);
+  canvas.height = Math.round(sh * scale);
+  canvas.getContext('2d')!.drawImage(bmp, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('画像を切り出せません'))), 'image/jpeg', quality));
+}
 
 /** Saves the photo as a memo entry in the current report (created when there is none). Returns the entry id. */
 export async function saveCaptionPhoto(photo: Blob, caption: string, at = Date.now()): Promise<string> {

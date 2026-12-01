@@ -34,11 +34,18 @@ test('US134 字幕中に写真を撮ると、字幕は続き、写真が字幕�
   await expect.poll(() => page.evaluate(() => (document.querySelector('video.bg-video') as HTMLVideoElement)?.videoWidth)).toBeGreaterThan(0);
 
   const before = await page.locator('.sub-line').count();
+  // Issue #1: a photo opens a review screen first (crop + OCR translate) instead of saving straight away.
   await page.getByTestId('cap-photo').click();
+  await expect(page.getByTestId('cap-review')).toBeVisible();
+  await expect(page.locator('.status')).toHaveText(/LIVE/); // captions keep running under the review screen
+  await shot(page, '134-cap-review');
+  await page.getByTestId('cap-review-save').click();
+  await expect(page.getByTestId('cap-review')).toHaveCount(0);
   await expect(page.getByTestId('cap-photo-status')).toContainText('この字幕の記録に付けました');
   await expect(page.getByTestId('cap-photo-thumb')).toBeVisible();
   await expect(page.getByTestId('cap-photo-count')).toHaveText('1');
   await page.getByTestId('cap-photo').click();
+  await page.getByTestId('cap-review-save').click();
   await expect(page.getByTestId('cap-photo-count')).toHaveText('2');
   await shot(page, '134-cap-photo');
   await checkLayout(page, 'cap-photo');
@@ -91,6 +98,8 @@ test('US135 AR がオフのときは標準カメラ (ファイル選択) で撮�
     return [...new Uint8Array(await b.arrayBuffer())];
   });
   await fc.setFiles({ name: 'slide.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(bytes) });
+  await expect(page.getByTestId('cap-review')).toBeVisible();
+  await page.getByTestId('cap-review-save').click();
   await expect(page.getByTestId('cap-photo-status')).toContainText('写真をメモに保存しました');
   await expect.poll(() => storeCount(page, 'entries')).toBe(1);
   const [p] = await photos(page);
@@ -98,4 +107,53 @@ test('US135 AR がオフのときは標準カメラ (ファイル選択) で撮�
   expect(Math.max(p.w, p.h)).toBe(1920);
   expect(p.caption).toBe('字幕タブで撮影');
   await expect(page.getByTestId('cap-photo-count')).toHaveCount(0);
+});
+
+test('US138 字幕中に撮った写真は、保存の前にスライド部分だけへ切り出せ、英語を読み取って日本語訳を自動で重ねて見られる', async ({ page }) => {
+  await page.goto('/');
+  await goTab(page, 'subs');
+  await page.getByTestId('cap-toggle').click();
+  await expect(page.locator('.status')).toHaveText(/LIVE/);
+  await page.getByTestId('cap-photo').click();
+  await expect(page.getByTestId('cap-review')).toBeVisible();
+
+  // The OCR + translate overlay starts on its own, without a tap (「日本語にもリアルタイムで翻訳してほしい」).
+  await expect(page.getByTestId('cap-review-translate')).toContainText(/読み取り中|切り出しに戻る/, { timeout: 15_000 });
+  await shot(page, '138-review-translated');
+
+  // Back to the crop view: drag one corner handle inward with the mouse (the real pointer-drag path), then save.
+  await page.getByTestId('cap-review-translate').click();
+  await expect(page.getByTestId('crop-box')).toBeVisible();
+  const handle = page.getByTestId('crop-handle-se');
+  const box = (await handle.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx - 80, cy - 80, { steps: 15 });
+  await page.mouse.up();
+  await expect(page.getByTestId('cap-review-save')).toContainText('切り出して保存');
+  await shot(page, '138-review-cropped');
+
+  // The corner handle also works from the keyboard (arrow keys), which a drag-only control would not offer.
+  const handleNw = page.getByTestId('crop-handle-nw');
+  await handleNw.focus();
+  const rectBefore = await page.evaluate(() => (document.querySelector('[data-testid=crop-box]') as HTMLElement).style.cssText);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  const rectAfter = await page.evaluate(() => (document.querySelector('[data-testid=crop-box]') as HTMLElement).style.cssText);
+  expect(rectAfter).not.toBe(rectBefore);
+
+  // Natural size of the captured frame, read from the review screen's own <img>, to compare against the saved crop.
+  const natural = await page.getByTestId('cap-review-img').evaluate((i: HTMLImageElement) => ({ w: i.naturalWidth, h: i.naturalHeight }));
+  await page.getByTestId('cap-review-save').click();
+  await expect(page.getByTestId('cap-review')).toHaveCount(0);
+  await expect(page.getByTestId('cap-photo-count')).toHaveText('1');
+
+  const [p] = await photos(page);
+  expect(p.type).toBe('image/jpeg');
+  // Dragging the se handle inward shrinks both sides: the saved crop is smaller than the uncropped frame.
+  expect(p.w).toBeLessThan(natural.w);
+  expect(p.h).toBeLessThan(natural.h);
+  expect(p.w).toBeGreaterThan(0);
+  expect(p.h).toBeGreaterThan(0);
 });
