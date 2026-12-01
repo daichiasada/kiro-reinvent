@@ -871,3 +871,16 @@ GitHub Issue #9: 「ui改善」。本文は「メモを最も利用する。画�
 確認: 新規 US150 を追加し、既存の `ja.ui` (US32 と US33 の期待値)、`goTab` の補助、`ja.events` と `voice.ops` の位置タブの選択表示の期待値を新しい配置に合わせて更新した。結果は下の追記を参照。
 
 未確認 (正直に): 実機の指での押しやすさ (iOS Safari を含む)。位置が 1 タップ多くなるため、地図を頻繁に使う人には手間が増える (意図した入れ替え)。
+
+### 追記: 結果 (Issue #9)
+
+対象: 本番 https://d2bf5zclm989ck.cloudfront.net。`npm run build` のあと `npx cdk deploy` を実行した。表示は「no changes」だったが、本番の `assets/main-BwBC5COs.js` はローカルのビルドと同じファイル名で、中身は `id:'memo' … group:'primary'` と `id:'map' … group:'more'` になっていることを確認した (新しい配置は本番に出ている)。`astryx doctor --built dist` は pass 25 / warn 0 / fail 0。インフラ変更なし (`cdk diff` は差分なし)。
+
+| 対象 | 結果 |
+|---|---|
+| `ja.ui` (US150 新規、US32 と US33 を更新)、`ja.timelinemap`、`ja.memo`、`ja.events` | 22/22 合格 |
+| `team.map` US13 / US14 / US15 (位置は「その他」から開く) | 3/3 合格 |
+| `team.events` US25 (会場の中での案内) | 合格 |
+| `team.events` US25 (フロア図のチェックイン)、`team.hotels` US84 (ホテルのラベルが重なる)、`team.map` US19 (会場をタップしてフロア図) | 不合格。変更前の配置 (位置が下のバーにあるビルドと、コミット 9537419 のテスト) をローカルで同じ本番バックエンドに向けて動かしても、3 件とも同じく不合格だった。今回の変更による退行ではない。 |
+
+team のテストは、ユーザー名が `qa-a` / `qa-b` で始まること、環境変数 `TABLE` (位置の DynamoDB テーブル) と `FLOOR_BUCKET` (フロア図の S3 バケット) が必要。テスト用 Cognito ユーザーは終了後に削除した。前回中断した実行が残した `qa-i9-1796161180@example.com` も削除した。別タスクの `qa-sim-main`、`qa-a-sim`、`qa-b-sim` は触っていない。
