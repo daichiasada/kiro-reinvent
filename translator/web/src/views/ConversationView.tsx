@@ -79,13 +79,15 @@ export function ConversationView() {
   );
   const bar = (
     <div className="conv-bar">
-      <ToggleButton
-        label={t.mode === 'auto' ? '自動検出中' : '自動 (日英)'}
-        icon={iconEl(t.mode === 'auto' ? 'mic' : 'translate')}
-        isPressed={t.mode === 'auto'}
-        onPressedChange={() => toggle('auto')}
-        data-testid="conv-auto"
-      />
+      {!solo && (
+        <ToggleButton
+          label={t.mode === 'auto' ? '自動検出中' : '自動 (日英)'}
+          icon={iconEl(t.mode === 'auto' ? 'mic' : 'translate')}
+          isPressed={t.mode === 'auto'}
+          onPressedChange={() => toggle('auto')}
+          data-testid="conv-auto"
+        />
+      )}
       <ToggleButton
         label={tts ? '英語を読み上げ ON' : '英語を読み上げ OFF'}
         icon={iconEl(tts ? 'volume' : 'volumeOff')}
@@ -124,6 +126,8 @@ export function ConversationView() {
         <footer className="solo-foot">
           {saved}
           <Composer onSend={(text) => live.addText(text, 'ja-JP')} />
+          <TalkButton who="auto" isLive={t.mode === 'auto'} state={t.state} level={t.level} onPress={() => toggle('auto')} />
+          <Text size="sm" color="secondary">言語を決めて話す (ノイズが多いとき)</Text>
           <div className="talk-btns">
             {(['partner', 'me'] as const).map((who) => {
               const lang = buttonLang(who);
@@ -186,7 +190,7 @@ function SoloTimeline(props: { items: Utterance[]; replyStyle: ReplyStyle; kana:
     <ol className="bubbles solo-list" ref={listRef} data-testid="conv-timeline" aria-label="会話">
       {items.length === 0 && (
         <li className="empty-note">
-          <Text color="secondary" textWrap="pretty">相手が話すときは「相手が話す」、自分が話すときは「自分が話す」を押してください。</Text>
+          <Text color="secondary" textWrap="pretty">「会話する」を押すと、あとは日本語でも英語でも話すだけです。言語は自動で判定します。判定がうまくいかないときは下の 2 つのボタンで言語を決められます。</Text>
         </li>
       )}
       {items.map((u) => {
@@ -221,10 +225,10 @@ function SoloTimeline(props: { items: Utterance[]; replyStyle: ReplyStyle; kana:
   );
 }
 
-function TalkButton(props: { who: 'partner' | 'me'; isLive: boolean; state: ListenState; level: number; onPress: () => void }) {
+function TalkButton(props: { who: 'auto' | 'partner' | 'me'; isLive: boolean; state: ListenState; level: number; onPress: () => void }) {
   const { who, isLive } = props;
-  const name = who === 'partner' ? '相手が話す' : '自分が話す';
-  const lang = who === 'partner' ? '(英語)' : '(日本語)';
+  const name = who === 'auto' ? '会話する' : who === 'partner' ? '相手が話す' : '自分が話す';
+  const lang = who === 'auto' ? '(日本語・英語を自動判定)' : who === 'partner' ? '(英語)' : '(日本語)';
   const busy = isLive && props.state === 'connecting';
   return (
     <button
@@ -239,7 +243,7 @@ function TalkButton(props: { who: 'partner' | 'me'; isLive: boolean; state: List
         <span className="talk-icon">{busy ? <Spinner size="md" shade="inherit" /> : <AppIcon name={isLive ? 'stop' : 'mic'} size={20} />}</span>
         <span className="talk-main">{name} {lang}</span>
       </span>
-      <span className="talk-sub">{isLive ? (busy ? '接続中…' : '聞き取り中 (タップで停止)') : 'タップで聞き取り'}</span>
+      <span className="talk-sub">{isLive ? (busy ? '接続中…' : '聞き取り中 (タップで停止)') : who === 'auto' ? 'タップして、あとは話すだけ。言語は自動で切り替わります' : 'タップで聞き取り'}</span>
     </button>
   );
 }
@@ -256,7 +260,7 @@ function SettingsSheet(props: { isOpen: boolean; onOpenChange: (o: boolean) => v
           <SegmentedControlItem value="facing" label="向かい合わせ" data-testid="conv-layout-facing" />
         </SegmentedControl>
         <Text size="sm" color="secondary" textWrap="pretty">
-          {s.layout === 'solo' ? 'あなたが 2 つのボタンで相手と自分の番を切り替えます。' : '上半分が相手向きに逆さになり、相手が自分のボタンを押します。'}
+          {s.layout === 'solo' ? '「会話する」を押すと日本語と英語を自動で判定します。下の 2 つのボタンで言語を決めることもできます。' : '上半分が相手向きに逆さになり、相手が自分のボタンを押します。'}
         </Text>
         <Text size="sm" weight="semibold">自分の英語</Text>
         <SegmentedControl label="自分の英語" size="lg" layout="fill" value={s.replyStyle} onChange={(v) => props.onChange({ replyStyle: v as ReplyStyle })} data-testid="conv-reply-style">

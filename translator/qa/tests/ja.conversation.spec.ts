@@ -104,8 +104,8 @@ test('US124 会話の確定文は文脈付きの Claude Haiku 4.5 で訳し、�
 
 // US2 (auto): multi-language identification picks up Japanese.
 test('US2 auto language mode detects Japanese', async ({ page }) => {
-  await page.getByRole('button', { name: /自動/ }).click();
-  await expect(page.getByRole('button', { name: /自動検出中/ })).toBeVisible();
+  await page.getByTestId('conv-btn-auto').click();
+  await expect(page.getByTestId('conv-btn-auto')).toHaveAttribute('aria-pressed', 'true');
   await expect(own(page).first().locator('.sub')).toContainText(/基調講演|会場/, { timeout: 30_000 });
   // US9: leaving the tab releases the mic.
   await goTab(page, 'subs');
@@ -215,4 +215,29 @@ test('US2 facing layout: speak Japanese, partner sees and hears English (412px a
   await page.setViewportSize({ width: 360, height: 780 });
   await shot(page, '03c-conversation-facing-360');
   await checkLayout(page, 'conversation-facing-360');
+});
+
+// US145: 「会話する」 is the primary button. One tap, no language choice; Japanese speech lands on 浅田's side with English.
+test('US145 solo: 会話する detects Japanese by itself and stays on until stopped', async ({ page }) => {
+  const auto = page.getByTestId('conv-btn-auto');
+  await expect(auto).toContainText('会話する');
+  await expect(auto).toContainText('自動判定');
+  await checkLayout(page, 'conversation-auto-empty');
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-pressed', 'true');
+  await expect(auto).toContainText(/聞き取り中/, { timeout: 15_000 });
+  await expect(page.getByTestId('conv-btn-me')).toHaveAttribute('aria-pressed', 'false');
+  await expect(own(page).first().locator('.sub')).toContainText(/基調講演|会場/, { timeout: 30_000 });
+  await expect(own(page).first().locator('.main')).toContainText(/keynote|venue|where/i);
+  await checkLayout(page, 'conversation-auto-live');
+  // Still listening after a final result (no tap needed for the next turn).
+  await expect(auto).toHaveAttribute('aria-pressed', 'true');
+  // Manual override: 自分が話す switches to a fixed language; tapping 会話する again returns to auto.
+  await page.getByTestId('conv-btn-me').click();
+  await expect(auto).toHaveAttribute('aria-pressed', 'false');
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-pressed', 'true');
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => liveTracks(page)).toEqual([]);
 });

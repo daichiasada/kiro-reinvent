@@ -71,3 +71,15 @@ test('US3 facing layout: partner speaks English, Takashi reads Japanese', async 
   await partner.getByRole('button', { name: /Listening/ }).click();
   await expect.poll(() => liveTracks(page)).toEqual([]);
 });
+
+// US145: the same 会話する button puts English speech on the partner's side, without choosing 相手が話す.
+test('US145 solo: 会話する detects English by itself', async ({ page }) => {
+  const auto = page.getByTestId('conv-btn-auto');
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-pressed', 'true');
+  const theirs = page.getByTestId('conv-timeline').locator('.bubble.theirs:not(.partial)');
+  await expect(theirs.first().locator('.sub')).toContainText(/welcome|invent/i, { timeout: 30_000 });
+  await expect(theirs.first().locator('.main')).toContainText(/re:Invent/, { timeout: 30_000 });
+  await auto.click();
+  await expect.poll(() => liveTracks(page)).toEqual([]);
+});
