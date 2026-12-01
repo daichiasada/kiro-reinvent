@@ -132,3 +132,40 @@ test('US139b 録音中に一覧へ戻っても下書きは消えない (停止�
   await expect(page.getByRole('region', { name: 'Notifications' }).getByText('前回の下書きを復元しました')).toBeVisible();
   await expect(page.getByLabel('下書き')).toHaveValue(spoken);
 });
+
+// Issue #11: a memo can be typed without touching the mic at all.
+test('US151 マイクを使わずに、文字を入力してメモを追加できる', async ({ page }) => {
+  await trackMedia(page);
+  const sockets: string[] = [];
+  page.on('websocket', (ws) => sockets.push(ws.url()));
+  await page.goto('/');
+  await goTab(page, 'memo');
+  await page.getByTestId('memo-new').click();
+  await expect(page.getByLabel('下書き')).toHaveCount(0);
+
+  await page.getByTestId('memo-text').click();
+  await expect(page.getByTestId('memo-draft')).toBeVisible();
+  // Focused right away, so typing needs no extra tap; nothing to add yet.
+  await expect(page.getByLabel('下書き')).toBeFocused();
+  await expect(page.getByTestId('memo-add-draft')).toHaveCount(0);
+  await checkLayout(page, 'memo-text-entry');
+  await shot(page, '18-memo-text-entry');
+
+  await page.keyboard.type('Hall D の入口は 2 階。AgentCore のセッションは 14 時から。');
+  await page.getByTestId('memo-add-draft').click();
+  await expect(page.getByRole('textbox', { name: 'メモ', exact: true }).first()).toHaveValue('Hall D の入口は 2 階。AgentCore のセッションは 14 時から。');
+  await expect(page.getByLabel('下書き')).toHaveCount(0);
+
+  // The saved entry is plain text and survives a reload; the empty box can be dismissed without saving.
+  await page.reload();
+  await goTab(page, 'memo');
+  await expect(page.getByRole('textbox', { name: 'メモ', exact: true }).first()).toHaveValue(/AgentCore/);
+  await page.getByTestId('memo-text').click();
+  await page.getByTestId('memo-text-close').click();
+  await expect(page.getByLabel('下書き')).toHaveCount(0);
+  await expect(page.getByTestId('memo-entry')).toHaveCount(1);
+
+  // No microphone was opened and no Transcribe connection was made.
+  expect(await liveTracks(page)).toEqual([]);
+  expect(sockets.filter((u) => /transcribe/i.test(u))).toEqual([]);
+});

@@ -100,6 +100,8 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
   const recovered = useRef(getMemoDraft(report.id));
   const [draft, setDraft] = useState(recovered.current?.text ?? '');
   const [partial, setPartial] = useState(recovered.current?.partial ?? '');
+  // Typed-entry mode (Issue #11): shows the draft box without dictating.
+  const [textOpen, setTextOpen] = useState(false);
   const [sheet, setSheet] = useState<{ text: string; loading: boolean; error?: string } | null>(null);
   const showToast = useToast();
   useEffect(() => {
@@ -134,6 +136,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
     if (!text.trim()) return;
     await saveEntry({ id: newId(), reportId: report.id, at: Date.now(), kind: 'text', text: text.trim() });
     setDraft('');
+    setTextOpen(false);
     setMemoDraft(report.id, null);
     await reload();
   };
@@ -218,9 +221,9 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
       </header>
 
       <div className="memo-scroll" ref={listRef}>
-        {entries.length === 0 && !draft && (
+        {entries.length === 0 && !draft && !textOpen && (
           <div className="empty-note">
-            <Text textWrap="pretty">下のマイクボタンを押して日本語で話すとメモになります。</Text>
+            <Text textWrap="pretty">下のマイクボタンを押して日本語で話すか、鉛筆ボタンで文字を入力するとメモになります。</Text>
             <Text color="secondary" textWrap="pretty">カメラボタンで写真を撮って添付できます。</Text>
           </div>
         )}
@@ -245,7 +248,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
             </div>
           </Card>
         ))}
-        {(draft || partial || recording) && (
+        {(draft || partial || recording || textOpen) && (
           <Card padding={3} variant="teal">
             <div className="entry draft" data-testid="memo-draft">
               <div className="entry-head">
@@ -255,9 +258,10 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
                   <Text size="sm" color="secondary">下書き</Text>
                 )}
               </div>
-              <Textarea label="下書き" isLabelHidden value={draft} onChange={setDraft} rows={3} placeholder="話した内容がここに入ります" width="100%" controlClassName="ta-auto" />
+              <Textarea label="下書き" isLabelHidden value={draft} onChange={setDraft} rows={3} placeholder={textOpen ? "メモを入力" : "話した内容がここに入ります"} width="100%" controlClassName="ta-auto" hasAutoFocus={textOpen} />
               {partial && <Text as="p" color="accent" className="partial-text">{partial}</Text>}
               {!recording && draft && <Button label="メモに追加" variant="primary" onClick={() => addText(draft)} data-testid="memo-add-draft" />}
+              {!recording && !draft && textOpen && <Button label="閉じる" variant="ghost" onClick={() => setTextOpen(false)} data-testid="memo-text-close" />}
             </div>
           </Card>
         )}
@@ -270,6 +274,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
       <div className="memo-actions">
         <IconButton label="写真を撮る" icon={iconEl('camera')} onClick={() => cameraInput.current?.click()} data-testid="memo-camera" />
         <IconButton label="ギャラリーから追加" icon={iconEl('image')} onClick={() => galleryInput.current?.click()} data-testid="memo-gallery" />
+        <IconButton label="テキストで入力" icon={iconEl('edit')} isDisabled={recording} onClick={() => setTextOpen(true)} data-testid="memo-text" />
         <button className={`mic ${recording ? 'live' : ''}`} style={{ ['--level' as string]: t.level }} onClick={toggleRecord} aria-pressed={recording} data-testid="memo-mic">
           <span className="mic-ring" />
           <span className="mic-icon">{t.state === 'connecting' ? <Spinner size="md" shade="inherit" /> : <AppIcon name={recording ? 'stop' : 'mic'} size={24} />}</span>
