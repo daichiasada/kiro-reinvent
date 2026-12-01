@@ -19,12 +19,14 @@ import { recentCheckin } from '../lib/events';
 import { useGeoShare } from '../lib/geoShare';
 import { attachExplain, saveCamShot } from '../lib/history';
 import { useCamera } from '../lib/hooks';
+import { useCameraZoom } from '../lib/zoom';
 import { toJpeg } from '../lib/image';
 import { speak } from '../lib/tts';
 import { venueAt, venueById } from '../lib/venues';
 import { captureFrame, detectAndTranslate, explainImage, type Frame, type TextBox } from '../lib/vision';
 import { ArLabels } from './ArLabels';
 import { CamHistory } from './CamHistory';
+import { ZoomControl } from './ZoomControl';
 
 interface Detected {
   boxes: TextBox[];
@@ -41,6 +43,9 @@ export function CameraView() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const camError = useCamera(videoRef, true);
+  const zoom = useCameraZoom(videoRef, stageRef, true);
+  const digitalRef = useRef(1);
+  digitalRef.current = zoom.digital;
   const [stage, setStage] = useState({ w: 0, h: 0 });
   const [live, setLive] = useState(true);
   const [frozen, setFrozen] = useState<Frame | null>(null);
@@ -111,7 +116,7 @@ export function CameraView() {
         const v = videoRef.current;
         if (v && v.videoWidth > 0 && document.visibilityState === 'visible') {
           try {
-            const frame = await captureFrame(v, 960);
+            const frame = await captureFrame(v, 960, digitalRef.current);
             URL.revokeObjectURL(frame.url);
             const boxes = await detectAndTranslate(frame);
             if (!cancelled) {
@@ -145,7 +150,7 @@ export function CameraView() {
     setBusy(true);
     setSelected(null);
     try {
-      const frame = await captureFrame(await readyVideo());
+      const frame = await captureFrame(await readyVideo(), undefined, digitalRef.current);
       setFrozen(frame);
       setDetected(null);
       const found = detectAndTranslate(frame);
@@ -180,7 +185,7 @@ export function CameraView() {
       let frame = frozen;
       let found: Promise<TextBox[]> | undefined;
       if (!frame) {
-        const f = (frame = await captureFrame(await readyVideo()));
+        const f = (frame = await captureFrame(await readyVideo(), undefined, digitalRef.current));
         setFrozen(f);
         shotRef.current = null;
         found = detectAndTranslate(f)
@@ -215,6 +220,7 @@ export function CameraView() {
           <div className="floating-note"><Banner status="error" title="カメラまたは解析でエラーが起きました" description={camError ?? error} collapsible={false} /></div>
         )}
         {busy && <div className="scanning" />}
+        {!frozen && <ZoomControl z={zoom} className="cam" />}
       </div>
 
       <div className="toolbar">

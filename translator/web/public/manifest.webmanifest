@@ -3,7 +3,7 @@
   "short_name": "re:Translate",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#151c26",
   "theme_color": "#151c26",
   "lang": "ja",

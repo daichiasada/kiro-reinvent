@@ -3,6 +3,7 @@ import { DetectTextCommand } from '@aws-sdk/client-rekognition';
 import { getConfig } from '../config';
 import { bedrock, rekognition } from './aws';
 import { translateText } from './translate';
+import { zoomCrop } from './zoomMath';
 
 export interface Frame {
   bytes: Uint8Array;
@@ -11,15 +12,16 @@ export interface Frame {
   url: string; // object URL for showing a frozen frame
 }
 
-/** Captures the current video frame as JPEG (long side ≤ 1280 px keeps Rekognition fast). */
-export async function captureFrame(video: HTMLVideoElement, maxSide = 1280): Promise<Frame> {
-  const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
-  const width = Math.round(video.videoWidth * scale);
-  const height = Math.round(video.videoHeight * scale);
+/** Captures the current video frame as JPEG, center-cropped by `digitalZoom` (long side ≤ 1280 px keeps Rekognition fast). */
+export async function captureFrame(video: HTMLVideoElement, maxSide = 1280, digitalZoom = 1): Promise<Frame> {
+  const src = zoomCrop(video.videoWidth, video.videoHeight, digitalZoom);
+  const scale = Math.min(1, maxSide / Math.max(src.sw, src.sh));
+  const width = Math.round(src.sw * scale);
+  const height = Math.round(src.sh * scale);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  canvas.getContext('2d')!.drawImage(video, 0, 0, width, height);
+  canvas.getContext('2d')!.drawImage(video, src.sx, src.sy, src.sw, src.sh, 0, 0, width, height);
   const blob = await new Promise<Blob>((res, rej) =>
     canvas.toBlob((b) => (b ? res(b) : rej(new Error('capture failed'))), 'image/jpeg', 0.85),
   );

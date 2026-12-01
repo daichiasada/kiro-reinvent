@@ -12,6 +12,8 @@ import { useToast } from '@astryxdesign/core/Toast';
 import { useEffect, useRef, useState } from 'react';
 import { AppIcon, iconEl } from '../ui/icons';
 import './talk.css';
+import { useCameraZoom } from '../lib/zoom';
+import { ZoomControl } from './ZoomControl';
 import { useCamera, useSimCaptions, useTranscriber, useWakeLock } from '../lib/hooks';
 import { errorMessage } from '../lib/aws';
 import { fileJpeg, frameJpeg, photoCaption, saveCaptionPhoto } from '../lib/captionPhoto';
@@ -45,6 +47,8 @@ export function CaptionsView() {
   const live = useSimCaptions({ max: 1000 });
   const t = useTranscriber(live.push, { autoRestart: true, stability: 'high' });
   const camError = useCamera(videoRef, camera);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const zoom = useCameraZoom(videoRef, rootRef, camera);
   useWakeLock(t.state !== 'idle' && mode === 'subs');
 
   const visible = history ? live.items : live.items.slice(-3);
@@ -109,7 +113,7 @@ export function CaptionsView() {
     if (saving || review) return;
     setSaving(true);
     try {
-      const blob = await frameJpeg(camera ? videoRef.current : null);
+      const blob = await frameJpeg(camera ? videoRef.current : null, zoom.digital);
       if (!blob) {
         fileRef.current?.click();
         return;
@@ -149,7 +153,7 @@ export function CaptionsView() {
   );
   if (mode === 'standby') {
     return (
-      <div className="captions has-mode">
+      <div className="captions has-mode" ref={rootRef}>
         {modeBar}
         <StandbyPanel />
       </div>
@@ -160,6 +164,7 @@ export function CaptionsView() {
     <div className="captions has-mode">
       {modeBar}
       {camera && <video ref={videoRef} className="bg-video" playsInline muted />}
+      {camera && <ZoomControl z={zoom} className="cap" />}
       <div className="toolbar">
         <ToggleButton label="AR" icon={iconEl('camera')} isPressed={camera} onPressedChange={setCamera} data-testid="cap-ar" />
         <IconButton label="文字を小さく" icon={iconEl('textSmaller')} onClick={() => setSize((s) => Math.max(16, s - 4))} data-testid="cap-smaller" />

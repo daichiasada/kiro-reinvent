@@ -245,3 +245,25 @@
 .cap-review-actions { display: flex; gap: var(--spacing-2); flex-wrap: wrap; margin-block-start: auto; padding-block-start: var(--spacing-2); }
 .cap-review-actions > :last-child { flex: 1; }
 .cap-review-overlay { position: absolute; inset: 0; z-index: 10; background: var(--color-background-body); }
+
+/* ---------- Camera zoom (Issue #5) ---------- */
+.bg-video { transform-origin: center; }
+.camera .stage, .captions { touch-action: pan-x pan-y; } /* the browser must not take the pinch; we zoom the camera with it */
+.zoom-ctl {
+  position: absolute; z-index: 4; display: flex; align-items: center; gap: var(--spacing-1);
+  padding: var(--spacing-1) var(--spacing-2); border-radius: var(--radius-full);
+  background: color-mix(in oklab, var(--color-background-surface) 85%, transparent);
+}
+.zoom-ctl.cam { inset-block-end: var(--spacing-3); inset-inline: var(--spacing-8); }
+.zoom-ctl.cap { inset-block-start: calc(var(--spacing-2) + 6.5rem); inset-inline: var(--spacing-8); }
+.zoom-slider { flex: 1; min-width: 0; }
+
+/* ---------- Landscape (phone held sideways): controls move beside the picture so it keeps its height ---------- */
+@media (orientation: landscape) and (max-height: 520px) {
+  .camera { flex-direction: row; }
+  .camera .stage { min-width: 0; }
+  .camera-footer { flex-direction: column; justify-content: center; width: 15rem; flex: none; border-block-start: 0; border-inline-start: var(--border-width, 1px) solid var(--color-border); overflow-y: auto; }
+  .camera-footer .footer-field { flex: none; width: 100%; }
+  .tabbar-item { min-height: var(--target); flex-direction: row; justify-content: center; }
+  .zoom-ctl.cap { inset-block-start: calc(var(--spacing-2) + 3.25rem); inset-inline: auto var(--spacing-2); width: 45%; }
+}

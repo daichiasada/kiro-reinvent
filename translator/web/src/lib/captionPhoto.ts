@@ -1,6 +1,7 @@
 import { ensureCurrentReport, newId, saveEntry } from './db';
 import { clampCrop, isFullCrop, type CropRect } from './cropMath';
 import { toJpeg } from './image';
+import { zoomCrop } from './zoomMath';
 
 export { FULL_CROP, clampCrop, dragBox, dragCorner, isFullCrop, type CropRect } from './cropMath';
 
@@ -14,13 +15,14 @@ export function photoCaption(ja?: string, en?: string): string {
 }
 
 /** Current video frame as JPEG, or null when the video has no picture yet (AR off or camera not ready). */
-export async function frameJpeg(video: HTMLVideoElement | null): Promise<Blob | null> {
+export async function frameJpeg(video: HTMLVideoElement | null, digitalZoom = 1): Promise<Blob | null> {
   if (!video || !video.videoWidth || !video.videoHeight) return null;
-  const scale = Math.min(1, CAPTION_PHOTO_SIDE / Math.max(video.videoWidth, video.videoHeight));
+  const src = zoomCrop(video.videoWidth, video.videoHeight, digitalZoom);
+  const scale = Math.min(1, CAPTION_PHOTO_SIDE / Math.max(src.sw, src.sh));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(video.videoWidth * scale);
-  canvas.height = Math.round(video.videoHeight * scale);
-  canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height);
+  canvas.width = Math.round(src.sw * scale);
+  canvas.height = Math.round(src.sh * scale);
+  canvas.getContext('2d')!.drawImage(video, src.sx, src.sy, src.sw, src.sh, 0, 0, canvas.width, canvas.height);
   return new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), 'image/jpeg', 0.88));
 }
 
