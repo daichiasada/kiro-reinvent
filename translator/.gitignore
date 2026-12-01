@@ -10,3 +10,5 @@ qa/media/
 
 outputs.json
 **/outputs.json
+web/scripts/catalog-raw.json
+web/scripts/.titles-cache.json

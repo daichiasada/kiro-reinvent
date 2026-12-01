@@ -26,11 +26,12 @@ test('US21 イベント: 公式データを日別に見て、参加する/見送
   await openEvents(page);
   await checkLayout(page, 'events-initial');
 
-  // Bundled public data: the CEO keynote on 12/1 (Venetian), 8:30-10:30 Las Vegas time.
+  // Bundled public data: the CEO keynote on 12/1 (Venetian), 8:30-10:45 Las Vegas time
+  // (the catalog extended it from 10:30 to 10:45 after the 2026-11-22 snapshot; see EVENT_SOURCES.md).
   await page.getByRole('tab', { name: /12\/1/ }).click();
   await page.getByLabel('イベントを検索').fill('CEO Keynote');
   const keynote = card(page, 'CEO Keynote').first();
-  await expect(keynote).toContainText('08:30–10:30');
+  await expect(keynote).toContainText('08:30–10:45');
   await expect(keynote).toContainText('Venetian');
   await expect(keynote).toContainText('状態: 未選択');
 

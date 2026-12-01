@@ -156,3 +156,14 @@
 {"label":"nextSession (after error)","listenMs":3322,"haikuCalls":1,"inputTokens":4087,"outputTokens":20,"pollyChars":44,"novaCalls":0}
 {"label":"nextSession (headset handler)","listenMs":3322,"haikuCalls":1,"inputTokens":4087,"outputTokens":20,"pollyChars":44,"novaCalls":0}
 {"label":"saveMemo","listenMs":5308,"haikuCalls":1,"inputTokens":4099,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"nextSession","listenMs":3328,"haikuCalls":1,"inputTokens":4087,"outputTokens":20,"pollyChars":158,"novaCalls":0}
+{"label":"openFloor","listenMs":4100,"haikuCalls":1,"inputTokens":4094,"outputTokens":58,"pollyChars":25,"novaCalls":0}
+{"label":"clarify+openFloor","listenMs":7063,"haikuCalls":2,"inputTokens":8199,"outputTokens":110,"pollyChars":43,"novaCalls":0}
+{"label":"none","listenMs":4303,"haikuCalls":1,"inputTokens":4099,"outputTokens":19,"pollyChars":16,"novaCalls":0}
+{"label":"saveMemo","listenMs":5311,"haikuCalls":1,"inputTokens":4103,"outputTokens":52,"pollyChars":29,"novaCalls":0}
+{"label":"deleteLastMemo (いいえ)","listenMs":15949,"haikuCalls":1,"inputTokens":4093,"outputTokens":22,"pollyChars":70,"novaCalls":0}
+{"label":"deleteLastMemo (はい)","listenMs":15631,"haikuCalls":1,"inputTokens":4093,"outputTokens":22,"pollyChars":94,"novaCalls":0}
+{"label":"explainCamera","listenMs":2893,"haikuCalls":1,"inputTokens":4088,"outputTokens":21,"pollyChars":92,"novaCalls":1}
+{"label":"nextSession (after error)","listenMs":3320,"haikuCalls":1,"inputTokens":4091,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"nextSession (headset handler)","listenMs":3318,"haikuCalls":1,"inputTokens":4091,"outputTokens":20,"pollyChars":44,"novaCalls":0}
+{"label":"saveMemo","listenMs":5312,"haikuCalls":1,"inputTokens":4103,"outputTokens":52,"pollyChars":29,"novaCalls":0}
