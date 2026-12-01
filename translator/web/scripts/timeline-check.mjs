@@ -340,17 +340,47 @@ ok(!covB.find((i) => i.id === 'entry:m-in').cover, 'cover on a memo is ignored')
   eq(hid[0].cover.id, 'b', 'cover falls back to first visible photo');
   eq(Object.fromEntries(T.groupIndex(sg).entries().map(([k, g]) => [k, g.key])), { a: 'session:s', b: 'session:s' }, 'groupIndex maps members');
   // bursts are bounded: max span 60 min, split at the LA day boundary
-  eq(keys(T.photoGroups([0, 9, 18, 27, 36, 45, 54, 63, 72].map((m, i) => ph('p' + i, m)))), ['burst:p0=p0,p1,p2,p3,p4,p5,p6', 'burst:p7=p7,p8'].map((x, i) => i ? x : 'burst:p0=p0,p1,p2,p3,p4,p5,p6'), 'a steady stream splits after 60 min');
+  eq(keys(T.photoGroups([0, 9, 18, 27, 36, 45, 54, 63, 72].map((m, i) => ph('p' + i, m)))), ['burst:p0=p0,p1,p2,p3,p4,p5,p6', 'burst:p7=p7,p8'], 'a steady stream splits after 60 min');
   {
     const mid = at('2026-11-30T23:55:00-08:00');
     const a = ph('n1', 0, { start: mid, end: mid }), b = ph('n2', 0, { start: mid + 8 * MIN, end: mid + 8 * MIN });
     eq(T.photoGroups([a, b]), [], 'a burst does not cross the LA day boundary');
   }
-  // export cap keeps covers
+  // 60-minute span boundary: a photo exactly 60 min after the first joins, 61 min splits
+  eq(keys(T.photoGroups([0, 10, 20, 30, 40, 50, 60].map((m, i) => ph('q' + i, m)))), ['burst:q0=q0,q1,q2,q3,q4,q5,q6'], 'span of exactly 60 min stays in one burst');
+  eq(keys(T.photoGroups([0, 10, 20, 30, 40, 50, 61].map((m, i) => ph('q' + i, m)))), ['burst:q0=q0,q1,q2,q3,q4,q5'], 'a photo 61 min after the first starts a new run');
   {
-    const many = Array.from({ length: T.MAX_EXPORT_PHOTOS + 3 }, (_, i) => ph('x' + i, i, i === T.MAX_EXPORT_PHOTOS + 2 ? { cover: true } : {}));
-    const cap = T.capPhotos(many, Object.fromEntries(many.map((m) => [m.id, 'd'])));
-    ok(!!cap.photos['x' + (T.MAX_EXPORT_PHOTOS + 2)] && cap.dropped === 3, 'cap keeps the cover and drops others');
+    const M = T.MAX_EXPORT_PHOTOS;
+    const all = (xs) => Object.fromEntries(xs.map((m) => [m.id, 'd']));
+    // 1) late untouched group (implicit cover) under clutter: the cover must survive. Before the fix 'g0' was dropped.
+    const clutter = Array.from({ length: M + 5 }, (_, i) => ph('c' + i, i * 30, { placeId: 'p' + i }));
+    const late = [ph('g0', (M + 10) * 30), ph('g1', (M + 10) * 30 + 1)];
+    const items1 = [...clutter, ...late];
+    const cap1 = T.capPhotos(items1, all(items1));
+    ok(!!cap1.photos.g0 && !cap1.photos.g1, 'implicit cover of an untouched late group is kept, its other member is dropped');
+    eq([Object.keys(cap1.photos).length, cap1.dropped], [M, 7], 'cap count with an implicit cover');
+    eq(Object.keys(cap1.photos).filter((k) => k !== 'g0'), clutter.slice(0, M - 1).map((c) => c.id), 'non-cover photos keep time order, newest dropped');
+    // 2) several groups: every resolved cover kept (explicit or implicit), ordered by time among themselves
+    const g = (k, t, n, o = {}) => Array.from({ length: n }, (_, i) => ph(k + i, t + i, { placeId: k, ...(o[i] ?? {}) }));
+    const A = g('ga', (M + 20) * 30, 2), B = g('gb', (M + 40) * 30, 3, { 1: { cover: true } }), C = g('gc', (M + 60) * 30, 2);
+    const items2 = [...clutter, ...C, ...A, ...B];
+    const cap2 = T.capPhotos(items2, all(items2));
+    ok(cap2.photos.ga0 && cap2.photos.gb1 && cap2.photos.gc0, 'each group keeps its resolved cover (implicit ga0, gc0; explicit gb1)');
+    ok(!cap2.photos.ga1 && !cap2.photos.gb0 && !cap2.photos.gb2 && !cap2.photos.gc1, 'non-cover members of those groups are dropped');
+    eq(Object.keys(cap2.photos).slice(0, 3), ['ga0', 'gb1', 'gc0'], 'covers are ordered by time');
+    // 3) stale flags: a flagged photo outside any group, and a second flag in a group, do not displace real covers
+    const stray = ph('stray', 1, { placeId: 'zz', cover: true });
+    const dbl = g('gd', (M + 80) * 30, 3, { 0: { cover: false }, 1: { cover: true }, 2: { cover: true } });
+    const items3 = [...clutter, stray, ...dbl];
+    const cap3 = T.capPhotos(items3, all(items3));
+    ok(cap3.photos.gd1 && !cap3.photos.gd2 && !cap3.photos.gd0, 'only the group-resolved cover (first flagged) gets priority');
+    eq([Object.keys(cap3.photos).length, cap3.dropped], [M, items3.length - M], 'cap count with stale flags');
+    // 4) no groups: plain time-order cap as before
+    const flat = Array.from({ length: M + 3 }, (_, i) => ph('x' + i, i * 30, { placeId: 'f' + i }));
+    const cap4 = T.capPhotos(flat, all(flat));
+    eq([Object.keys(cap4.photos), cap4.dropped], [flat.slice(0, M).map((x) => x.id), 3], 'without groups the newest are dropped in time order');
+    // 5) photos without data are skipped and not counted as dropped
+    eq(T.capPhotos([ph('n0', 0), ph('n1', 1)], { n1: 'd' }), { photos: { n1: 'd' }, dropped: 0, bytes: 1 }, 'items without photo data are skipped');
   }
   // attached photos never also form a burst
   eq(keys(T.photoGroups([sess, ...att, ph('z', 6)])), ['session:s=a,b'], 'loose photo next to attached ones: no group of one');

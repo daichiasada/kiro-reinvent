@@ -1,4 +1,5 @@
 import { CATALOG_URL, sourceLink } from './sessions';
+import { photoGroups } from './photoGroups';
 import { dayKey, fmtDay, fmtRange, fmtTime, type Zone } from './time';
 import { OPLOG_SCHEMA_VERSION } from '../oplog/types';
 import { TIMELINE_SCHEMA_VERSION, isOpKind, type SessionSummary, type TimelineItem, type TimelineKind, type TimelineStatus } from './types';
@@ -103,13 +104,19 @@ export interface PhotoCap {
   dropped: number;
   bytes: number;
 }
-/** Applies the photo count and size caps in time order; the newest are dropped first, except that cover photos are kept ahead of the others. */
+/**
+ * Applies the photo count and size caps in time order; the newest are dropped first, except that each photo group's
+ * resolved cover (photoGroups().cover: the explicit pick, else the first by time) is counted ahead of the others.
+ * Raw `cover` flags are not read here: a stale flag on a photo that is no longer a group's cover has no priority.
+ * Pass the same items the export shows (hidden ones already removed).
+ */
 export function capPhotos(items: TimelineItem[], all: Record<string, string>): PhotoCap {
   const out: Record<string, string> = {};
   let bytes = 0;
   let n = 0;
   let dropped = 0;
-  for (const it of [...items].sort((a, b) => (a.cover ? 0 : 1) - (b.cover ? 0 : 1) || a.start - b.start)) {
+  const covers = new Set(photoGroups(items).map((g) => g.cover.id));
+  for (const it of [...items].sort((a, b) => (covers.has(a.id) ? 0 : 1) - (covers.has(b.id) ? 0 : 1) || a.start - b.start)) {
     const p = all[it.id];
     if (!p) continue;
     if (n >= MAX_EXPORT_PHOTOS || bytes + p.length > MAX_EXPORT_PHOTO_BYTES) { dropped++; continue; }
