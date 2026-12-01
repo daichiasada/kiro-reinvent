@@ -103,13 +103,13 @@ export interface PhotoCap {
   dropped: number;
   bytes: number;
 }
-/** Applies the photo count and size caps in time order; the newest are dropped first. */
+/** Applies the photo count and size caps in time order; the newest are dropped first, except that cover photos are kept ahead of the others. */
 export function capPhotos(items: TimelineItem[], all: Record<string, string>): PhotoCap {
   const out: Record<string, string> = {};
   let bytes = 0;
   let n = 0;
   let dropped = 0;
-  for (const it of [...items].sort((a, b) => a.start - b.start)) {
+  for (const it of [...items].sort((a, b) => (a.cover ? 0 : 1) - (b.cover ? 0 : 1) || a.start - b.start)) {
     const p = all[it.id];
     if (!p) continue;
     if (n >= MAX_EXPORT_PHOTOS || bytes + p.length > MAX_EXPORT_PHOTO_BYTES) { dropped++; continue; }

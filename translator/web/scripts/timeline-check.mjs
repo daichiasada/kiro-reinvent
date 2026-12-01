@@ -339,6 +339,19 @@ ok(!covB.find((i) => i.id === 'entry:m-in').cover, 'cover on a memo is ignored')
   eq(hid[0].members.map((m) => m.id), ['b', 'c'], 'hidden cover leaves the group');
   eq(hid[0].cover.id, 'b', 'cover falls back to first visible photo');
   eq(Object.fromEntries(T.groupIndex(sg).entries().map(([k, g]) => [k, g.key])), { a: 'session:s', b: 'session:s' }, 'groupIndex maps members');
+  // bursts are bounded: max span 60 min, split at the LA day boundary
+  eq(keys(T.photoGroups([0, 9, 18, 27, 36, 45, 54, 63, 72].map((m, i) => ph('p' + i, m)))), ['burst:p0=p0,p1,p2,p3,p4,p5,p6', 'burst:p7=p7,p8'].map((x, i) => i ? x : 'burst:p0=p0,p1,p2,p3,p4,p5,p6'), 'a steady stream splits after 60 min');
+  {
+    const mid = at('2026-11-30T23:55:00-08:00');
+    const a = ph('n1', 0, { start: mid, end: mid }), b = ph('n2', 0, { start: mid + 8 * MIN, end: mid + 8 * MIN });
+    eq(T.photoGroups([a, b]), [], 'a burst does not cross the LA day boundary');
+  }
+  // export cap keeps covers
+  {
+    const many = Array.from({ length: T.MAX_EXPORT_PHOTOS + 3 }, (_, i) => ph('x' + i, i, i === T.MAX_EXPORT_PHOTOS + 2 ? { cover: true } : {}));
+    const cap = T.capPhotos(many, Object.fromEntries(many.map((m) => [m.id, 'd'])));
+    ok(!!cap.photos['x' + (T.MAX_EXPORT_PHOTOS + 2)] && cap.dropped === 3, 'cap keeps the cover and drops others');
+  }
   // attached photos never also form a burst
   eq(keys(T.photoGroups([sess, ...att, ph('z', 6)])), ['session:s=a,b'], 'loose photo next to attached ones: no group of one');
   // override flows into the item (build.ts) and through export/import
