@@ -4,7 +4,7 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { useToast } from '@astryxdesign/core/Toast';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import { laDate } from '../lib/eventsParse';
 import { venueMatches } from '../lib/events';
@@ -50,6 +50,8 @@ export function TimelineView() {
   const [imported, setImported] = useState<{ items: TimelineItem[]; photos: Record<string, string> } | null>(null);
   const [requested] = useState(() => takeTimelineRequest());
   const [place, setPlace] = useState<string | null>(requested?.placeId ?? null);
+  // With a place filter the list spans all days (grouped by day); the chip next to it can limit it to the selected day.
+  const [allDays, setAllDays] = useState(true);
   const [day, setDay] = useState<string>(requested?.day ?? '');
   const [filter, setFilter] = useState<Filter>('all');
   const [jst, setJst] = useState(false);
@@ -89,14 +91,6 @@ export function TimelineView() {
     const first = days.find((d) => all.some((i) => dayKey(i.start) === d));
     setDay(TRIP_DAYS.includes(today) ? today : first ?? TRIP_DAYS[1]);
   }, [all, day, days, place]);
-  // A jump from the map may name an item to open; consumed once the data is there.
-  const wantedItem = useRef(requested?.itemId);
-  useEffect(() => {
-    if (!all || !wantedItem.current) return;
-    const it = all.find((i) => i.id === wantedItem.current);
-    wantedItem.current = undefined;
-    if (it) { setDay(dayKey(it.start)); setOpenId(it.id); }
-  }, [all]);
 
   const photoOf = useCallback((id: string): PhotoSource | undefined => {
     if (imported) return imported.photos[id] ? { url: imported.photos[id] } : undefined;
@@ -104,8 +98,9 @@ export function TimelineView() {
     return b ? { blob: b.thumb } : undefined;
   }, [data, imported]);
 
-  const dayItems = useMemo(() => (all ?? []).filter((i) => dayKey(i.start) === day && (showHidden || !i.hidden) && (showOps || !isOpKind(i.kind)) && (!place || venueMatches(i.placeId, place))), [all, day, showHidden, showOps, place]);
-  const hiddenCount = useMemo(() => (all ?? []).filter((i) => dayKey(i.start) === day && i.hidden && (!place || venueMatches(i.placeId, place))).length, [all, day, place]);
+  const spanDays = !!place && allDays;
+  const dayItems = useMemo(() => (all ?? []).filter((i) => (spanDays || dayKey(i.start) === day) && (showHidden || !i.hidden) && (showOps || !isOpKind(i.kind)) && (!place || venueMatches(i.placeId, place))), [all, day, showHidden, showOps, place, spanDays]);
+  const hiddenCount = useMemo(() => (all ?? []).filter((i) => (spanDays || dayKey(i.start) === day) && i.hidden && (!place || venueMatches(i.placeId, place))).length, [all, day, place, spanDays]);
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
     for (const f of FILTERS) c[f.id] = f.id === 'all' ? dayItems.length : dayItems.filter((i) => f.kinds.includes(i.kind)).length;
@@ -137,7 +132,7 @@ export function TimelineView() {
   };
 
   const open = all?.find((i) => i.id === openId) ?? null;
-  const gapsToday = imported ? [] : (data?.gaps ?? []).filter((g) => dayKey(g.start) === day && g.end - g.start >= 30 * 60_000);
+  const gapsToday = imported || spanDays ? [] : (data?.gaps ?? []).filter((g) => dayKey(g.start) === day && g.end - g.start >= 30 * 60_000);
 
   if (error) return <div className="timeline"><Banner status="error" title="タイムラインを読み込めませんでした" description={error} collapsible={false} /><Button label="再読み込み" onClick={() => void reload()} /></div>;
   if (!all) return <p className="empty"><Spinner label="読み込み中" /></p>;
@@ -154,7 +149,7 @@ export function TimelineView() {
           data-testid="tl-imported"
         />
       )}
-      <DayTabs days={days} day={day} dayLabel={(d) => fmtDay(d).replace(' ', '')} onDay={setDay} />
+      {!spanDays && <DayTabs days={days} day={day} dayLabel={(d) => fmtDay(d).replace(' ', '')} onDay={setDay} />}
       <div className="chips scroll-row" role="group" aria-label="種類で絞り込む">
         {FILTERS.filter((f) => showOps || !f.kinds.some(isOpKind)).map((f) => (
           <ToggleButton
@@ -167,7 +162,8 @@ export function TimelineView() {
         ))}
       </div>
       {place && (
-        <div className="chips">
+        <div className="chips" data-testid="tl-place-row">
+          <ToggleButton label="すべての日" isPressed={allDays} onPressedChange={setAllDays} data-testid="tl-place-alldays" />
           <Button label={`場所: ${placeById(place)?.name ?? place} ×`} icon={iconEl('pin')} aria-label={`場所の絞り込み (${placeById(place)?.name ?? place}) を外す`} onClick={() => setPlace(null)} data-testid="tl-place-filter" />
         </div>
       )}
@@ -190,13 +186,18 @@ export function TimelineView() {
 
       {shown.length === 0 && (
         <div className="empty-note" data-testid="tl-empty">
-          <Text textWrap="pretty">{place ? `${fmtDay(day)} の ${placeById(place)?.name ?? place} の記録はまだありません。` : `${fmtDay(day)} の記録はまだありません。`}</Text>
+          <Text textWrap="pretty">{place ? `${spanDays ? '' : `${fmtDay(day)} の `}${placeById(place)?.name ?? place} の記録はありません。` : `${fmtDay(day)} の記録はまだありません。`}</Text>
+          {place && <Button label="場所の絞り込みを外す" onClick={() => setPlace(null)} data-testid="tl-place-clear" />}
           <Text color="secondary" textWrap="pretty">メモや写真を残す、セッションにスタンプを押す、位置の記録をオンにすると、ここに並びます。</Text>
         </div>
       )}
-      <ol className="tl-list" aria-label={`${fmtDay(day)} のタイムライン`}>
-        {shown.map(({ item, children }) => (
-          <li key={item.id} className={`tl-row ${item.kind} ${item.status} ${item.hidden ? 'is-hidden' : ''}`} data-testid="tl-item" data-item-id={item.id} data-kind={item.kind} data-status={item.status}>
+      <ol className="tl-list" aria-label={spanDays ? `${placeById(place!)?.name ?? place} のタイムライン` : `${fmtDay(day)} のタイムライン`}>
+        {shown.map(({ item, children }, idx) => (
+          <Fragment key={item.id}>
+          {spanDays && (idx === 0 || dayKey(shown[idx - 1].item.start) !== dayKey(item.start)) && (
+            <li className="tl-day-head" data-testid="tl-day-head"><Text weight="semibold">{fmtDay(dayKey(item.start))}</Text></li>
+          )}
+          <li className={`tl-row ${item.kind} ${item.status} ${item.hidden ? 'is-hidden' : ''}`} data-testid="tl-item" data-item-id={item.id} data-kind={item.kind} data-status={item.status}>
             <TimeCol item={item} jst={jst} />
             <span className="tl-rail" aria-hidden="true"><span className="tl-dot" /></span>
             <div className="tl-body">
@@ -234,6 +235,7 @@ export function TimelineView() {
               )}
             </div>
           </li>
+          </Fragment>
         ))}
       </ol>
       {rows.length > shown.length && <Button label={`さらに表示 (残り ${rows.length - shown.length} 件)`} onClick={() => setLimit(limit + PAGE)} data-testid="tl-more" />}

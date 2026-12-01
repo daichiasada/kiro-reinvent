@@ -1,4 +1,4 @@
-import { openTab } from '../events';
+import { openTab, venueMatches } from '../events';
 import { placeById } from '../venues';
 import { dayKey } from './time';
 import type { TimelineItem } from './types';
@@ -10,9 +10,11 @@ import type { TimelineItem } from './types';
 
 /** How far back the map can replay (same value as DAY_MS in lib/team.ts, which is not imported here so this file stays testable in node). */
 export const MAP_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Margin so an item right at the edge is still inside the data the map loads a moment later. */
+export const MAP_WINDOW_MARGIN_MS = 5 * 60 * 1000;
 
 export interface MapRequest { place: string; at?: number }
-export interface TimelineRequest { day?: string; placeId?: string; itemId?: string }
+export interface TimelineRequest { day?: string; placeId?: string }
 
 const MAP_KEY = 'openMapAt';
 const TIMELINE_KEY = 'openTimelineAt';
@@ -35,14 +37,13 @@ export function parseTimelineRequest(raw: unknown): TimelineRequest | null {
   const out: TimelineRequest = {};
   if (typeof r.day === 'string' && DAY_RE.test(r.day)) out.day = r.day;
   if (typeof r.placeId === 'string' && placeById(r.placeId)) out.placeId = r.placeId;
-  if (typeof r.itemId === 'string' && r.itemId.length > 0 && r.itemId.length <= 200) out.itemId = r.itemId;
-  return out.day || out.placeId || out.itemId ? out : null;
+  return out.day || out.placeId ? out : null;
 }
 
 /** Where to open the map for an item. `at` is set only while the map can still replay that moment. */
 export function mapTargetOf(item: Pick<TimelineItem, 'placeId' | 'start'>, now: number): MapRequest | null {
   if (!item.placeId || !placeById(item.placeId)) return null;
-  const within = Number.isFinite(item.start) && item.start <= now && now - item.start <= MAP_WINDOW_MS;
+  const within = Number.isFinite(item.start) && item.start <= now && now - item.start <= MAP_WINDOW_MS - MAP_WINDOW_MARGIN_MS;
   return within ? { place: item.placeId, at: item.start } : { place: item.placeId };
 }
 
@@ -50,7 +51,7 @@ export function mapTargetOf(item: Pick<TimelineItem, 'placeId' | 'start'>, now: 
 export function newestDayAt(items: Pick<TimelineItem, 'placeId' | 'start' | 'hidden'>[], placeId: string): string | undefined {
   let best: string | undefined;
   for (const i of items) {
-    if (i.hidden || i.placeId !== placeId) continue;
+    if (i.hidden || !venueMatches(i.placeId, placeId)) continue;
     const d = dayKey(i.start);
     if (!best || d > best) best = d;
   }

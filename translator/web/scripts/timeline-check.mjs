@@ -283,8 +283,9 @@ if (process.env.TIMELINE_SAMPLE) {
   const hotel = (T.HOTELS ?? [])[0];
   const tgt = (placeId, start) => T.mapTargetOf({ placeId, start }, NOW);
   eq(tgt('venetian', NOW - 3 * 3600_000), { place: 'venetian', at: NOW - 3 * 3600_000 }, 'within 24h carries at');
-  eq(tgt('venetian', NOW - 24 * 3600_000), { place: 'venetian', at: NOW - 24 * 3600_000 }, 'exactly 24h still carries at');
+  eq(tgt('venetian', NOW - 24 * 3600_000), { place: 'venetian' }, '24h edge is place only (margin)');
   eq(tgt('venetian', NOW - 24 * 3600_000 - 1), { place: 'venetian' }, 'older than 24h: place only');
+  eq(tgt('venetian', NOW - 24 * 3600_000 + 6 * 60_000), { place: 'venetian', at: NOW - 24 * 3600_000 + 6 * 60_000 }, 'just inside margin carries at');
   eq(tgt('venetian', NOW + 1), { place: 'venetian' }, 'future: place only');
   eq(tgt('nowhere', NOW), null, 'unknown place has no target');
   eq(tgt(undefined, NOW), null, 'no placeId has no target');
@@ -305,6 +306,7 @@ if (process.env.TIMELINE_SAMPLE) {
     { placeId: 'mgm', start: at('2026-12-04T10:00:00-08:00') },
   ];
   eq(T.newestDayAt(its, 'venetian'), '2026-12-02', 'newest day ignores hidden and other places');
+  eq(T.newestDayAt([...its, { placeId: 'encore', start: at('2026-12-05T10:00:00-08:00') }], 'wynn'), '2026-12-05', 'wynn matches encore');
   eq(T.newestDayAt(its, 'wynn'), undefined, 'no items at place');
 }
 

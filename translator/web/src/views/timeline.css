@@ -44,3 +44,4 @@
 .tl-oplist { margin: 0; padding-inline-start: var(--spacing-5); display: flex; flex-direction: column; gap: var(--spacing-1); }
 .tl-opbody { white-space: pre-wrap; max-height: 40vh; overflow-y: auto; }
 .tl-maplink { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-1); }
+.tl-day-head { padding: var(--spacing-3) 0 var(--spacing-1); }

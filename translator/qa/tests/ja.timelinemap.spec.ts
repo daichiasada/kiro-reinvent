@@ -155,8 +155,8 @@ test('US147 地図からタイムラインへ: 見ている日に開く。会場
   await page.getByTestId('floor-open-timeline').click();
   await expect(page.getByTestId('timeline')).toBeVisible();
   await expect(page.getByTestId('tl-place-filter')).toContainText('Venetian');
-  // jumped to the newest day that has something at the Venetian (11/30), and only that place is listed
-  await expect(page.getByRole('tab', { selected: true })).toHaveText(/^11\/30/);
+  // the place's items are listed across days (grouped by day), and only that place is listed
+  await expect(page.getByTestId('tl-day-head').first()).toBeVisible();
   await expect(row(page, 'SNR302')).toBeVisible();
   await expect(row(page, 'DVT409-R')).toHaveCount(0);
   await checkLayout(page, 'timelinemap-filter-412');
@@ -164,6 +164,10 @@ test('US147 地図からタイムラインへ: 見ている日に開く。会場
   await page.setViewportSize({ width: 360, height: 780 });
   await checkLayout(page, 'timelinemap-filter-360');
   await shot(page, '150-timelinemap-place-filter-360');
+  // "すべての日" off: back to the newest day that has something at the Venetian (11/30)
+  await page.getByTestId('tl-place-alldays').click();
+  await expect(page.getByRole('tab', { selected: true })).toHaveText(/^11\/30/);
+  await expect(row(page, 'SNR302')).toBeVisible();
   await page.getByTestId('tl-place-filter').click();
   await expect(page.getByTestId('tl-place-filter')).toHaveCount(0);
   await expect(row(page, 'DVT409-R')).toBeVisible();

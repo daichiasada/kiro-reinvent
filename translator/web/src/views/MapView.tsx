@@ -178,11 +178,11 @@ export function MapView() {
         </div>
       )}
       <div className="map-timeline-link">
-        <Button label="タイムラインで見る" icon={iconEl('timeline')} onClick={() => openTimelineAt({ day: laDate(at) })} data-testid="map-open-timeline" />
+        <Button label="タイムラインで見る" icon={iconEl('timeline')} onClick={() => openTimelineAt({ day: laDate(at), ...(mode === 'floor' && floorVenue ? { placeId: floorVenue } : {}) })} data-testid="map-open-timeline" />
       </div>
       <TimeBar start={start} now={now} t={t} playing={playing}
-        onChange={(v) => { setPlaying(false); setT(v >= now - 60_000 ? null : v); }}
-        onPlay={() => { if (!playing && t === null) setT(start); setPlaying(!playing); }} />
+        onChange={(v) => { setPlaying(false); setFromTimeline(null); setT(v >= now - 60_000 ? null : v); }}
+        onPlay={() => { setFromTimeline(null); if (!playing && t === null) setT(start); setPlaying(!playing); }} />
 
       <TeamPanel me={me} profiles={profiles} events={visible} at={at} live={t === null} nameOf={nameOf} colorOf={colorOf} mapName={mapName}
         onFocus={(id) => { setMode('map'); setFocus(id); setTimeout(() => setFocus(null), 100); }}
