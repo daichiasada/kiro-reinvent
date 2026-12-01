@@ -10,17 +10,18 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import { newId } from '../lib/db';
 import { laIso, laTime } from '../lib/eventsParse';
 import { HOTELS, VENUES } from '../lib/venues';
-import { canDelete, deleteSource, editEntryText, patchOverride } from '../lib/timeline/actions';
+import { canDelete, deleteSource, editEntryText, patchOverride, setCover } from '../lib/timeline/actions';
 import { summarizeSession, type Draft } from '../lib/timeline/aiReport';
 import { timeLabel } from '../lib/timeline/export';
 import type { TimelineData } from '../lib/timeline/load';
 import { mapTargetOf, openMapAt } from '../lib/timeline/link';
 import { dayKey, fmtDay, fmtTime } from '../lib/timeline/time';
+import { groupIndex, photoGroups } from '../lib/timeline/photoGroups';
 import { isOpKind, type TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
 import { OpDetail } from './TimelineOps';
@@ -109,7 +110,12 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
   const bigUrl = useObjectUrl(full);
   const big = photos?.[item.id] ?? bigUrl;
   const sessions = all.filter((i) => i.kind === 'session' && !i.hidden && dayKey(i.start) === dayKey(item.start));
-  const kids = item.attachments.map((a) => all.find((i) => i.id === a)).filter((x): x is TimelineItem => !!x);
+  const group = useMemo(() => {
+    const gs = photoGroups(all);
+    return item.kind === 'session' ? gs.find((g) => g.key === `session:${item.id}`) : groupIndex(gs).get(item.id);
+  }, [all, item]);
+  const inGroup = new Set(group?.members.map((m) => m.id));
+  const kids = item.attachments.map((a) => all.find((i) => i.id === a)).filter((x): x is TimelineItem => !!x && !inGroup.has(x.id));
   const loose = !['session', 'stay', 'move'].includes(item.kind);
   const photoSrc = (id: string) => (photos?.[id] ? { url: photos[id] } : data?.blobs.get(id) ? { blob: data.blobs.get(id)!.thumb } : undefined);
   const s = item.session;
@@ -198,6 +204,23 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
             </div>
           )}
           {!ai.draft && !ai.busy && <Text size="sm" color="secondary" textWrap="pretty">題名とメモだけを AI に送ります。セッションの説明文は使いません。</Text>}
+        </section>
+      )}
+
+      {group && (
+        <section className="tl-section" aria-label="この写真グループ" data-testid="tl-group">
+          <Heading level={4}>{`写真 ${group.members.length}枚`}</Heading>
+          {!readOnly && <Text size="sm" color="secondary" textWrap="pretty">代表にした写真が、タイムラインに表示されます。</Text>}
+          {group.members.map((m) => (
+            <div className="tl-kidrow" key={m.id} data-testid="tl-group-photo" data-photo-id={m.id}>
+              {photoSrc(m.id) && <Photo src={photoSrc(m.id)} alt={`${fmtTime(m.start)} の写真`} className="tl-kid-photo" />}
+              <Text size="sm" textWrap="pretty" className="tl-kid-text">{`${fmtTime(m.start)}${m.id === group.cover.id ? ' (代表)' : ''}`}</Text>
+              {m.id !== item.id && onOpen && <Button label="開く" onClick={() => onOpen(m.id)} data-testid="tl-group-open" />}
+              {!readOnly && m.id !== group.cover.id && (
+                <Button label="この写真を代表にする" icon={iconEl('check')} onClick={() => void run(() => setCover(m.id, group.members.map((x) => x.id)), '代表の写真を変えました')} data-testid="tl-cover-set" />
+              )}
+            </div>
+          ))}
         </section>
       )}
 

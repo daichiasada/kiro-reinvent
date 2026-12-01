@@ -142,6 +142,7 @@ export function buildTimeline(inp: BuildInput): TimelineItem[] {
     if (!o) return it;
     const out = { ...it };
     if (o.hidden) out.hidden = true;
+    if (o.cover && (it.kind === 'photo' || it.kind === 'cam')) out.cover = true;
     if (o.start !== undefined || o.end !== undefined) {
       out.start = o.start ?? it.start;
       out.end = Math.max(o.end ?? it.end, out.start);

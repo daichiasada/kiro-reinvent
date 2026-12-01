@@ -181,6 +181,8 @@ export interface ExportItem {
   needsConfirm?: boolean;
   sessionId?: string;
   session?: SessionSummary;
+  /** Photo group cover flag (optional, older files lack it). */
+  cover?: boolean;
   photo?: string;
 }
 export interface ExportFile {
@@ -206,6 +208,7 @@ const toItem = (i: TimelineItem, photos: Record<string, string>): ExportItem => 
   ...(i.needsConfirm ? { needsConfirm: true } : {}),
   ...(i.sessionId ? { sessionId: i.sessionId } : {}),
   ...(i.session ? { session: i.session } : {}),
+  ...(i.cover ? { cover: true } : {}),
   ...(photos[i.id] ? { photo: photos[i.id] } : {}),
 });
 
@@ -303,6 +306,7 @@ export function parseImport(text: string): ImportResult {
       if (r.needsConfirm === true) item.needsConfirm = true;
       const sid = str(r.sessionId, 160);
       if (sid) item.sessionId = sid;
+      if (r.cover === true && (kind === 'photo' || kind === 'cam')) item.cover = true;
       const session = cleanSession(r.session);
       if (session) item.session = session;
       // Operation-log items never carry photos.
@@ -336,7 +340,7 @@ export function parseImport(text: string): ImportResult {
 export function importedToTimeline(items: ExportItem[]): TimelineItem[] {
   const out: TimelineItem[] = items.map((i) => ({
     id: i.id, kind: i.kind, start: i.start, end: i.end, placeId: i.placeId, placeName: i.placeName, status: i.status, title: i.title, text: i.text,
-    refs: [], attachments: [], evidence: i.evidence, needsConfirm: i.needsConfirm, sessionId: i.sessionId, session: i.session,
+    refs: [], attachments: [], evidence: i.evidence, needsConfirm: i.needsConfirm, sessionId: i.sessionId, session: i.session, ...(i.cover ? { cover: true } : {}),
   }));
   const byId = new Map(out.map((i) => [i.id, i]));
   for (const i of out) if (i.sessionId) byId.get(i.sessionId)?.attachments.push(i.id);

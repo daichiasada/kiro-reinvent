@@ -12,6 +12,7 @@ import { newestDayAt, takeTimelineRequest } from '../lib/timeline/link';
 import { placeById } from '../lib/venues';
 import { answerPlan } from '../lib/timeline/actions';
 import { importedToTimeline, nest, type ExportItem } from '../lib/timeline/export';
+import { groupIndex, photoGroups } from '../lib/timeline/photoGroups';
 import { loadTimeline, type TimelineData } from '../lib/timeline/load';
 import { TRIP_DAYS, TRAVEL_DAYS, dayKey, fmtDay, fmtTime } from '../lib/timeline/time';
 import { isOpKind, type TimelineItem, type TimelineKind } from '../lib/timeline/types';
@@ -107,15 +108,26 @@ export function TimelineView() {
     return c;
   }, [dayItems]);
 
+  const groups = useMemo(() => groupIndex(photoGroups(all ?? [])), [all]);
+
   const rows = useMemo(() => {
     const kinds = FILTERS.find((f) => f.id === filter)!.kinds;
     // Photos, memos and so on sit inside their session unless the filter asks for exactly those items.
     if (filter === 'all' || filter === 'session') {
       const nodes = nest(dayItems);
-      return filter === 'all' ? nodes : nodes.filter((n) => n.item.kind === 'session');
+      if (filter === 'session') return nodes.filter((n) => n.item.kind === 'session');
+      // A burst of unattached photos is one row (its first photo); the others stay reachable from its detail.
+      const seen = new Set<string>();
+      return nodes.filter(({ item }) => {
+        const g = groups.get(item.id);
+        if (!g || !g.key.startsWith('burst:')) return true;
+        if (seen.has(g.key)) return false;
+        seen.add(g.key);
+        return true;
+      });
     }
     return dayItems.filter((i) => kinds.includes(i.kind)).map((item) => ({ item, children: [] as TimelineItem[] }));
-  }, [dayItems, filter]);
+  }, [dayItems, filter, groups]);
 
   useEffect(() => setLimit(PAGE), [day, filter]);
 
@@ -131,6 +143,9 @@ export function TimelineView() {
     }
   };
 
+  // Row cover: a burst row shows its cover photo; every other row shows its own photo.
+  const burstOf = (it: TimelineItem) => { const g = groups.get(it.id); return g && g.key.startsWith('burst:') && filter !== 'photo' ? g : undefined; };
+  const coverOf = (it: TimelineItem) => burstOf(it)?.cover ?? it;
   const open = all?.find((i) => i.id === openId) ?? null;
   const gapsToday = imported || spanDays ? [] : (data?.gaps ?? []).filter((g) => dayKey(g.start) === day && g.end - g.start >= 30 * 60_000);
 
@@ -212,15 +227,23 @@ export function TimelineView() {
                 {item.session && <Text size="sm" color="secondary" textWrap="pretty">{[item.session.code, item.session.levelLabel, item.session.typeLabel].filter(Boolean).join(' / ')}</Text>}
                 {(item.placeName !== item.title || item.session?.room) && (item.placeName || item.session?.room) && <Text size="sm" color="secondary" textWrap="pretty">{[item.placeName === item.title ? '' : item.placeName, item.session?.room].filter(Boolean).join(' / ')}</Text>}
                 {item.text && item.kind !== 'session' && item.text !== item.title && <Text size="sm" textWrap="pretty" className="tl-text">{item.text}</Text>}
-                {photoOf(item.id) && <Photo src={photoOf(item.id)} alt={`${fmtTime(item.start)} の写真`} className="tl-photo" />}
+                {photoOf(coverOf(item).id) && <Photo src={photoOf(coverOf(item).id)} alt={`${fmtTime(item.start)} の写真`} className="tl-photo" />}
+                {burstOf(item) && <Text size="sm" color="secondary" data-testid="tl-photo-count">{`+${burstOf(item)!.members.length - 1}枚`}</Text>}
                 {children.length > 0 && (
                   <span className="tl-kids">
-                    {children.map((c) => (
-                      <span key={c.id} className="tl-kid" data-testid="tl-attached">
-                        <AppIcon name={KIND_ICON[c.kind]} size={16} />
-                        {photoOf(c.id) ? <Photo src={photoOf(c.id)} alt={`${fmtTime(c.start)} の写真`} className="tl-kid-photo" /> : <Text size="sm" textWrap="pretty" className="tl-kid-text">{isOpKind(c.kind) ? c.title : c.text || c.title}</Text>}
-                      </span>
-                    ))}
+                    {children.map((c) => {
+                      const g = groups.get(c.id);
+                      const inGroup = !!g && g.key === `session:${item.id}`;
+                      if (inGroup && g.cover.id !== c.id) return null;
+                      const shown = inGroup ? g.cover : c;
+                      return (
+                        <span key={c.id} className="tl-kid" data-testid="tl-attached">
+                          <AppIcon name={KIND_ICON[c.kind]} size={16} />
+                          {photoOf(shown.id) ? <Photo src={photoOf(shown.id)} alt={`${fmtTime(shown.start)} の写真`} className="tl-kid-photo" /> : <Text size="sm" textWrap="pretty" className="tl-kid-text">{isOpKind(c.kind) ? c.title : c.text || c.title}</Text>}
+                          {inGroup && <Text size="sm" color="secondary" data-testid="tl-photo-count">{`+${g.members.length - 1}枚`}</Text>}
+                        </span>
+                      );
+                    })}
                   </span>
                 )}
               </button>

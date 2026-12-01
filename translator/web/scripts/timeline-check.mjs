@@ -19,6 +19,7 @@ const entryFile = join(dir, 'entry.ts');
   `export * from '${lib}/timeline/export.ts';`,
   `export * from '${lib}/timeline/aiFacts.ts';`,
   `export * from '${lib}/timeline/link.ts';`,
+  `export * from '${lib}/timeline/photoGroups.ts';`,
   `export { toFix, shouldRecord, isRecording } from '${lib}/timeline/locLog.ts';`,
   `export { VENUES, HOTELS } from '${lib}/venues.ts';`,
 ].join('\n'));
@@ -308,6 +309,46 @@ if (process.env.TIMELINE_SAMPLE) {
   eq(T.newestDayAt(its, 'venetian'), '2026-12-02', 'newest day ignores hidden and other places');
   eq(T.newestDayAt([...its, { placeId: 'encore', start: at('2026-12-05T10:00:00-08:00') }], 'wynn'), '2026-12-05', 'wynn matches encore');
   eq(T.newestDayAt(its, 'wynn'), undefined, 'no items at place');
+}
+
+// ---- photo groups and cover ----
+const covB = T.buildTimeline({ ...base, overrides: [{ id: 'entry:p-in', cover: true }, { id: 'entry:m-in', cover: true }] });
+ok(covB.find((i) => i.id === 'entry:p-in').cover === true, 'Override.cover reaches the photo item');
+ok(!covB.find((i) => i.id === 'entry:m-in').cover, 'cover on a memo is ignored');
+{
+  const ph = (id, min, o = {}) => ({ id, kind: 'photo', start: at('2026-11-30T14:00:00-08:00') + min * MIN, end: at('2026-11-30T14:00:00-08:00') + min * MIN, status: 'confirmed', title: id, refs: [], attachments: [], evidence: [], placeId: 'venetian', ...o });
+  const keys = (gs) => gs.map((g) => `${g.key}=${g.members.map((m) => m.id).join(',')}`);
+  // burst boundary: 10 min joins, 11 min splits
+  eq(keys(T.photoGroups([ph('a', 0), ph('b', 10)])), ['burst:a=a,b'], 'photos 10 min apart form a burst');
+  eq(T.photoGroups([ph('a', 0), ph('b', 11)]), [], 'photos 11 min apart do not group');
+  eq(keys(T.photoGroups([ph('a', 0), ph('b', 9), ph('c', 18)])), ['burst:a=a,b,c'], 'gap is measured from the previous photo');
+  eq(T.photoGroups([ph('a', 0), ph('b', 1, { placeId: 'wynn' })]), [], 'different place splits a burst');
+  eq(keys(T.photoGroups([ph('a', 0, { placeId: undefined }), ph('b', 1, { placeId: undefined })])), ['burst:a=a,b'], 'no place on both still groups');
+  eq(T.photoGroups([ph('a', 0)]), [], 'a single photo is not a group');
+  eq(keys(T.photoGroups([ph('a', 0), ph('c', 2, { kind: 'cam' }), ph('m', 1, { kind: 'memo' })])), ['burst:a=a,c'], 'cam joins, memos ignored');
+  // session grouping
+  const sess = { id: 's', kind: 'session', start: at('2026-11-30T14:00:00-08:00'), end: at('2026-11-30T15:00:00-08:00'), status: 'confirmed', title: 's', refs: [], attachments: ['a', 'b', 'm'], evidence: [] };
+  const att = [ph('a', 5, { sessionId: 's' }), ph('b', 30, { sessionId: 's' }), ph('m', 6, { kind: 'memo', sessionId: 's' })];
+  const sg = T.photoGroups([sess, ...att]);
+  eq(keys(sg), ['session:s=a,b'], 'attached photos group under the session, memo is not a member');
+  eq(sg[0].cover.id, 'a', 'cover defaults to the first photo by time');
+  eq(T.photoGroups([sess, att[0], { ...att[1], cover: true }, att[2]])[0].cover.id, 'b', 'cover flag wins');
+  eq(T.photoGroups([sess, att[0], att[1], { ...att[2], cover: true }])[0].cover.id, 'a', 'cover on a non-member is ignored');
+  eq(T.photoGroups([sess, att[0], { ...att[1], hidden: true }, att[2]]), [], 'hidden photo is excluded (one left, no group)');
+  const hid = T.photoGroups([sess, { ...att[0], hidden: true, cover: true }, att[1], ph('c', 40, { sessionId: 's' })].map((x) => (x.id === 's' ? { ...x, attachments: ['a', 'b', 'c'] } : x)));
+  eq(hid[0].members.map((m) => m.id), ['b', 'c'], 'hidden cover leaves the group');
+  eq(hid[0].cover.id, 'b', 'cover falls back to first visible photo');
+  eq(Object.fromEntries(T.groupIndex(sg).entries().map(([k, g]) => [k, g.key])), { a: 'session:s', b: 'session:s' }, 'groupIndex maps members');
+  // attached photos never also form a burst
+  eq(keys(T.photoGroups([sess, ...att, ph('z', 6)])), ['session:s=a,b'], 'loose photo next to attached ones: no group of one');
+  // override flows into the item (build.ts) and through export/import
+  const ex = T.toExportItems([{ ...att[0], cover: true }, att[1]], {});
+  ok(ex[0].cover === true && !('cover' in ex[1]), 'export carries cover only when set');
+  const imp = T.parseImport(JSON.stringify({ app: 're:Translate', schema: 'retranslate-timeline-export', version: 1, exportedAt: 'x', timezone: 'America/Los_Angeles', items: ex }));
+  ok(imp.ok && imp.items[0].cover === true && !('cover' in imp.items[1]), 'import keeps cover');
+  ok(T.importedToTimeline(imp.items)[0].cover === true, 'imported display items keep cover');
+  const bad = T.parseImport(JSON.stringify({ app: 're:Translate', schema: 'retranslate-timeline-export', version: 1, exportedAt: 'x', timezone: 'America/Los_Angeles', items: [{ ...ex[0], cover: 'yes' }, { ...ex[1], kind: 'memo', cover: true }] }));
+  ok(bad.ok && !('cover' in bad.items[0]) && !('cover' in bad.items[1]), 'non-boolean cover and cover on a memo are dropped');
 }
 
 if (failures) process.exit(1);

@@ -63,6 +63,8 @@ export interface TimelineItem {
   needsConfirm?: boolean;
   /** True when the user edited the time. */
   edited?: boolean;
+  /** Photo/camera items only: the user chose this one as the cover of its photo group (Override.cover). */
+  cover?: boolean;
   /** Operation-log records behind this item (one, or the commands of a voice group). */
   ops?: OpRecord[];
   /** Other timeline items this one points to (e.g. the memo a voice command saved). */
@@ -85,6 +87,10 @@ export interface Override {
    * device while being left out of what a shared viewer sees. Has no effect once a snapshot is published; it only
    * decides what the NEXT publish includes. */
   shareHidden?: boolean;
+  /** Photo/camera items only: this photo is the cover shown for its group (photos of one session, or a burst taken
+   * at one place). Only one photo per group should carry it; setCover (actions.ts) clears the others. Absent = the
+   * first photo by time. Stored in the existing overrides store, so no DB version change. */
+  cover?: boolean;
   start?: number;
   end?: number;
   /** string: force-attach to that session item id. null: detach from any session. */

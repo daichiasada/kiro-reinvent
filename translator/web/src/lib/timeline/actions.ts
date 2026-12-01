@@ -14,6 +14,18 @@ export async function patchOverride(id: string, patch: Partial<Override>) {
   await saveOverride(next);
 }
 
+/** Makes `photoId` the cover of its photo group: sets the flag on it and clears it on the other members. */
+export async function setCover(photoId: string, memberIds: string[]) {
+  if (!memberIds.includes(photoId)) return;
+  const list = await listOverrides();
+  for (const id of memberIds) {
+    if (id === photoId) continue;
+    const o = list.find((x) => x.id === id);
+    if (o?.cover) await saveOverride({ ...o, cover: false });
+  }
+  await patchOverride(photoId, { cover: true });
+}
+
 /** Answers "did you attend?" for a planned session. */
 export async function answerPlan(eventId: string, status: Extract<PlanStatus, 'attended' | 'skipped'>) {
   const old = (await listPlans()).find((p) => p.eventId === eventId);
