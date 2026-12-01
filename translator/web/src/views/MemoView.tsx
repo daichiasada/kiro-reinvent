@@ -2,8 +2,8 @@ import { ZoomImage } from '../ui/ZoomFrame';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import {
-  createReport, defaultTitle, deleteEntry, deleteReport, getCurrentReportId, getReport, listEntries, listReports, newId,
-  saveEntry, saveReport, setCurrentReportId, type Entry, type Report,
+  createReport, defaultTitle, deleteEntry, deleteReport, getCurrentReportId, getMemoDraft, getReport, listEntries, listReports, newId,
+  saveEntry, saveReport, setCurrentReportId, setMemoDraft, type Entry, type Report,
 } from '../lib/db';
 import { openTab } from '../lib/events';
 import { useTranscriber, useWakeLock } from '../lib/hooks';
@@ -95,10 +95,18 @@ function ReportList({ reports, onOpen }: { reports: Report[]; onOpen: (r: Report
 
 function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: () => void; onChange: (r: Report) => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [draft, setDraft] = useState('');
-  const [partial, setPartial] = useState('');
+  // Restored once on mount (this component remounts per report, key={current.id} in MemoView): a back navigation or
+  // a reload while dictating, or right after stopping but before メモに追加, brings the draft back (Issue #2).
+  const recovered = useRef(getMemoDraft(report.id));
+  const [draft, setDraft] = useState(recovered.current?.text ?? '');
+  const [partial, setPartial] = useState(recovered.current?.partial ?? '');
   const [sheet, setSheet] = useState<{ text: string; loading: boolean; error?: string } | null>(null);
   const showToast = useToast();
+  useEffect(() => {
+    if (recovered.current) showToast({ body: '前回の下書きを復元しました', isAutoHide: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => setMemoDraft(report.id, { text: draft, partial, at: Date.now() }), [report.id, draft, partial]);
   const listRef = useRef<HTMLDivElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
@@ -126,6 +134,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
     if (!text.trim()) return;
     await saveEntry({ id: newId(), reportId: report.id, at: Date.now(), kind: 'text', text: text.trim() });
     setDraft('');
+    setMemoDraft(report.id, null);
     await reload();
   };
 
@@ -172,6 +181,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
   const removeReport = async () => {
     if (!confirm(`「${report.title}」とメモ・写真をすべて削除しますか? 元に戻せません。`)) return;
     await deleteReport(report.id);
+    setMemoDraft(report.id, null);
     onBack();
   };
 

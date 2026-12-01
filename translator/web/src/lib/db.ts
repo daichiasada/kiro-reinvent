@@ -114,6 +114,27 @@ export const getCurrentReportId = () => localStorage.getItem(CURRENT_KEY);
 export const setCurrentReportId = (id: string | null) =>
   id ? localStorage.setItem(CURRENT_KEY, id) : localStorage.removeItem(CURRENT_KEY);
 
+/**
+ * 話してメモ (voice dictation) draft, kept outside IndexedDB in localStorage so a back navigation or a reload while
+ * recording (or right after, before tapping メモに追加) never loses what was said (GitHub Issue #2). Written on every
+ * change rather than only on stop; cleared once the text is committed as an entry, or on an empty draft.
+ */
+const draftKey = (reportId: string) => `memoDraft:${reportId}`;
+export interface MemoDraft { text: string; partial: string; at: number }
+export function getMemoDraft(reportId: string): MemoDraft | null {
+  try {
+    return JSON.parse(localStorage.getItem(draftKey(reportId)) ?? 'null');
+  } catch {
+    return null; // a corrupt value is treated as "nothing to recover", not a crash
+  }
+}
+export function setMemoDraft(reportId: string, draft: MemoDraft | null) {
+  try {
+    if (draft && (draft.text || draft.partial)) localStorage.setItem(draftKey(reportId), JSON.stringify(draft));
+    else localStorage.removeItem(draftKey(reportId));
+  } catch { /* storage unavailable (e.g. private mode quota): the draft just is not recoverable, nothing else breaks */ }
+}
+
 export function defaultTitle(d = new Date()) {
   return `re:Invent メモ ${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 }

@@ -80,3 +80,55 @@ test('US11 voice memo + photo → AI report → export', async ({ page }) => {
   await checkLayout(page, 'memo-list');
   await shot(page, '16-memo-list');
 });
+
+// Issue #2: a reload or a back navigation while 話してメモ is recording (or right after, before メモに追加) must not
+// lose what was said. The draft is kept outside IndexedDB (localStorage) and restored on return.
+test('US139 録音中にリロードしても下書きが復元され、メモに追加できる', async ({ page }) => {
+  await trackMedia(page);
+  await page.goto('/');
+  await goTab(page, 'memo');
+  await page.getByTestId('memo-new').click();
+
+  await page.getByTestId('memo-mic').click();
+  await expect(page.getByText(/録音中/)).toBeVisible();
+  await expect(page.getByLabel('下書き')).toHaveValue(/基調講演|会場/, { timeout: 30_000 });
+  const spoken = await page.getByLabel('下書き').inputValue();
+  expect(spoken.length).toBeGreaterThan(0);
+
+  // Reload mid-recording: the mic session itself is gone (it is per-page), but the dictated text is not.
+  // getCurrentReportId (localStorage) reopens the same report automatically, the way it does for any report.
+  await page.reload();
+  await goTab(page, 'memo');
+  await expect(page.getByRole('region', { name: 'Notifications' }).getByText('前回の下書きを復元しました')).toBeVisible();
+  await expect(page.getByLabel('下書き')).toHaveValue(spoken);
+  await shot(page, '17-memo-draft-recovered');
+
+  // The recovered draft behaves like any draft: it can still be committed as a memo.
+  await page.getByTestId('memo-add-draft').click();
+  await expect(page.getByRole('textbox', { name: 'メモ', exact: true }).first()).toHaveValue(spoken);
+  await expect(page.getByLabel('下書き')).toHaveCount(0);
+
+  // Once committed, nothing is left to recover.
+  await page.reload();
+  await goTab(page, 'memo');
+  await expect(page.getByRole('region', { name: 'Notifications' }).getByText('前回の下書きを復元しました')).toHaveCount(0);
+});
+
+test('US139b 録音中に一覧へ戻っても下書きは消えない (停止ボタンを押さずに画面を離れた場合)', async ({ page }) => {
+  await trackMedia(page);
+  await page.goto('/');
+  await goTab(page, 'memo');
+  await page.getByTestId('memo-new').click();
+
+  await page.getByTestId('memo-mic').click();
+  await expect(page.getByText(/録音中/)).toBeVisible();
+  await expect(page.getByLabel('下書き')).toHaveValue(/基調講演|会場/, { timeout: 30_000 });
+  const spoken = await page.getByLabel('下書き').inputValue();
+
+  // 一覧に戻る without stopping the mic first: the view unmounts mid-recording, same risk as a reload.
+  await page.getByTestId('memo-back').click();
+  await goTab(page, 'memo'); // currentReportId was cleared by 一覧に戻る; reopen the report from the list
+  await page.getByTestId('memo-row').first().click();
+  await expect(page.getByRole('region', { name: 'Notifications' }).getByText('前回の下書きを復元しました')).toBeVisible();
+  await expect(page.getByLabel('下書き')).toHaveValue(spoken);
+});
