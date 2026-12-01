@@ -169,3 +169,43 @@ test('US151 マイクを使わずに、文字を入力してメモを追加で�
   expect(await liveTracks(page)).toEqual([]);
   expect(sockets.filter((u) => /transcribe/i.test(u))).toEqual([]);
 });
+
+// Issue #12: a photo's caption can be dictated, not only typed.
+test('US152 写真の説明を音声で入力できる (打ち込みも従来どおり)', async ({ page }) => {
+  await trackMedia(page);
+  await page.goto('/');
+  await goTab(page, 'memo');
+  await page.getByTestId('memo-new').click();
+  await page.locator('input[type=file]:not([capture])').setInputFiles(photo);
+  await expect(page.locator('.entry-photo')).toBeVisible();
+  const caption = page.getByRole('textbox', { name: '写真の説明', exact: true });
+  const mic = page.getByTestId('caption-mic');
+
+  // Typed caption is unchanged.
+  await caption.fill('手で打った説明');
+  await caption.blur();
+  await expect(caption).toHaveValue('手で打った説明');
+
+  // Dictate: the main memo mic is locked while the caption mic runs.
+  await mic.click();
+  await expect(page.getByTestId('memo-mic')).toBeDisabled();
+  await expect(caption).toHaveValue(/手で打った説明。.*(基調講演|会場)/, { timeout: 30_000 });
+  await checkLayout(page, 'memo-caption-mic');
+  await shot(page, '19-memo-caption-mic');
+  await mic.click();
+  await expect(page.getByTestId('memo-mic')).toBeEnabled();
+  await expect.poll(() => liveTracks(page)).toEqual([]);
+  const saved = await caption.inputValue();
+  expect(saved).toMatch(/基調講演|会場/);
+
+  // Saved: survives a reload. No memo entry was created by the dictation.
+  await page.reload();
+  await goTab(page, 'memo');
+  await expect(page.getByRole('textbox', { name: '写真の説明', exact: true })).toHaveValue(saved);
+  await expect(page.getByTestId('memo-entry')).toHaveCount(1);
+
+  // The main mic locks the caption mic.
+  await page.getByTestId('memo-mic').click();
+  await expect(page.getByTestId('caption-mic')).toBeDisabled();
+  await page.getByTestId('memo-mic').click();
+});

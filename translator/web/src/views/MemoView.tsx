@@ -129,6 +129,8 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
     setDraft((d) => (d ? `${d}${/[。！？!?]$/.test(d) ? '' : '。'}${e.text}` : e.text));
   }, []);
   const t = useTranscriber(onEvent);
+  // Photo caption dictation (Issue #12): only one caption mic may be active, and never alongside the main memo mic.
+  const [capActive, setCapActive] = useState<string | null>(null);
   const recording = t.state === 'live' || t.state === 'connecting';
   useWakeLock(recording);
 
@@ -242,7 +244,14 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
               ) : (
                 <>
                   <Thumb blob={e.photo!} />
-                  <EntryField label="写真の説明" initial={e.caption ?? ''} placeholder="説明を追加 (任意)" onCommit={(v) => update(e, { caption: v })} />
+                  <CaptionField
+                    id={e.id}
+                    initial={e.caption ?? ''}
+                    activeId={capActive}
+                    setActiveId={setCapActive}
+                    mainRecording={recording}
+                    onCommit={(v) => update(e, { caption: v })}
+                  />
                 </>
               )}
             </div>
@@ -275,7 +284,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
         <IconButton label="写真を撮る" icon={iconEl('camera')} onClick={() => cameraInput.current?.click()} data-testid="memo-camera" />
         <IconButton label="ギャラリーから追加" icon={iconEl('image')} onClick={() => galleryInput.current?.click()} data-testid="memo-gallery" />
         <IconButton label="テキストで入力" icon={iconEl('edit')} isDisabled={recording} onClick={() => setTextOpen(true)} data-testid="memo-text" />
-        <button className={`mic ${recording ? 'live' : ''}`} style={{ ['--level' as string]: t.level }} onClick={toggleRecord} aria-pressed={recording} data-testid="memo-mic">
+        <button className={`mic ${recording ? 'live' : ''}`} disabled={!!capActive} style={{ ['--level' as string]: t.level }} onClick={toggleRecord} aria-pressed={recording} data-testid="memo-mic">
           <span className="mic-ring" />
           <span className="mic-icon">{t.state === 'connecting' ? <Spinner size="md" shade="inherit" /> : <AppIcon name={recording ? 'stop' : 'mic'} size={24} />}</span>
           <span className="mic-label">{recording ? '保存' : '話してメモ'}</span>
@@ -328,6 +337,73 @@ function EntryField({ label, initial, placeholder, multiline, onCommit }: { labe
     <Textarea label={label} isLabelHidden value={v} onChange={setV} onBlur={commit} rows={Math.min(8, Math.ceil(initial.length / 22) + 1)} width="100%" controlClassName="ta-auto" />
   ) : (
     <TextInput label={label} isLabelHidden value={v} onChange={setV} onBlur={commit} placeholder={placeholder} width="100%" />
+  );
+}
+
+/** Photo caption with a mic button: dictated sentences are appended to the caption and saved. */
+function CaptionField({ id, initial, activeId, setActiveId, mainRecording, onCommit }: { id: string; initial: string; activeId: string | null; setActiveId: (v: string | null) => void; mainRecording: boolean; onCommit: (v: string) => void }) {
+  const [v, setV] = useState(initial);
+  const [partial, setPartial] = useState('');
+  const vRef = useRef(v);
+  vRef.current = v;
+  const commitRef = useRef(onCommit);
+  commitRef.current = onCommit;
+  const savedRef = useRef(initial);
+  const save = (text: string) => {
+    if (text !== savedRef.current) {
+      savedRef.current = text;
+      commitRef.current(text);
+    }
+  };
+  const onEvent = useCallback((e: TranscriptEvent) => {
+    if (e.partial) return setPartial(e.text);
+    setPartial('');
+    const cur = vRef.current;
+    const next = cur ? `${cur}${/[。！？!?]$/.test(cur) ? '' : '。'}${e.text}` : e.text;
+    vRef.current = next;
+    setV(next);
+  }, []);
+  const t = useTranscriber(onEvent);
+  const mine = t.state === 'live' || t.state === 'connecting';
+  useWakeLock(mine);
+  useEffect(() => {
+    if (t.state === 'error') setActiveId(null);
+  }, [t.state, setActiveId]);
+  useEffect(() => () => t.stop(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = () => {
+    if (!mine) {
+      setActiveId(id);
+      return void t.start('ja-JP');
+    }
+    t.stop();
+    setActiveId(null);
+    const text = vRef.current + (partial ? (vRef.current ? '。' : '') + partial : '');
+    setPartial('');
+    setV(text);
+    save(text);
+  };
+  return (
+    <div className="caption-row">
+      <TextInput
+        label="写真の説明"
+        isLabelHidden
+        value={mine && partial ? `${v}${v ? ' ' : ''}${partial}` : v}
+        onChange={setV}
+        onBlur={() => !mine && save(v)}
+        placeholder={mine ? '話してください…' : '説明を追加 (任意)'}
+        width="100%"
+        isReadOnly={mine}
+      />
+      <IconButton
+        label={mine ? '音声入力を終了' : '音声で説明を入力'}
+        icon={iconEl(mine ? 'stop' : 'mic')}
+        size="sm"
+        variant={mine ? 'primary' : 'ghost'}
+        isDisabled={mainRecording || (!!activeId && activeId !== id)}
+        onClick={toggle}
+        data-testid="caption-mic"
+      />
+    </div>
   );
 }
 

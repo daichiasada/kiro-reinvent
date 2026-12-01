@@ -268,3 +268,6 @@
   .tabbar-item { min-height: var(--target); flex-direction: row; justify-content: center; }
   .zoom-ctl.cap { inset-block-start: calc(var(--spacing-2) + 3.25rem); inset-inline: auto var(--spacing-2); width: 45%; }
 }
+
+.caption-row { display: flex; align-items: center; gap: var(--spacing-2); }
+.caption-row > :first-child { flex: 1; min-width: 0; }
