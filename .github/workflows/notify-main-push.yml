@@ -33,7 +33,7 @@ jobs:
             const issues = await github.paginate(github.rest.issues.listForRepo, {
               owner, repo, state: 'open', per_page: 100,
             });
-            let issue = issues.find((i) => !i.pull_request && i.title === title);
+            let issue = issues.find((i) => !i.pull_request && i.title === title && i.user.login === 'github-actions[bot]');
             if (!issue) {
               const res = await github.rest.issues.create({
                 owner, repo, title,
@@ -46,6 +46,12 @@ jobs:
               issue = res.data;
             }
             const sha = context.sha.slice(0, 7);
+            // 信頼できないテキストは code span に入れ、@mention や #123 を無効化する。
+            // 埋め込みバッククォートで code span を抜けられないよう、別の文字に置換する。
+            const asCode = (text) => {
+              const clean = String(text).replace(/[\r\n]+/g, ' ').replace(/`/g, "'").slice(0, 200);
+              return '`' + clean + '`';
+            };
             const firstLine = (process.env.HEAD_MESSAGE || '').split('\n')[0];
             const who = process.env.HEAD_AUTHOR || process.env.PUSHER || context.actor;
             const url = process.env.COMMIT_URL || process.env.COMPARE_URL;
@@ -56,8 +62,8 @@ jobs:
                 '@daichiasada main が更新されました',
                 '',
                 `- コミット: \`${sha}\``,
-                `- メッセージ: ${firstLine}`,
-                `- 作成者: ${who}`,
+                `- メッセージ: ${asCode(firstLine)}`,
+                `- 作成者: ${asCode(who)}`,
                 `- リンク: ${url}`,
               ].join('\n'),
             });
