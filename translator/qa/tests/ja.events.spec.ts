@@ -87,7 +87,7 @@ test('US22 イベント: 会場別の一覧と会場ごとの件数が分かり�
 
   // Floor map link opens the 位置 tab on that venue's floor maps.
   await page.locator('.ev-group').getByRole('button', { name: /フロア図/ }).click();
-  await expect(page.getByTestId('nav-map')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText(/フロア図|Venetian/).first()).toBeVisible();
 });
 

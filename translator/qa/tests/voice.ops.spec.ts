@@ -89,7 +89,7 @@ test('US55 フロアマップ: Venetian 2階を画面に出し、位置タブの
 
   // Deep link into the main app: 位置 tab, Venetian, 2F selected; the query is dropped from the URL.
   await page.getByTestId('voice-floor-open').click();
-  await expect(page.getByTestId('nav-map')).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
+  await expect(page.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
   await expect(page.locator('.venue-floors .floor-head')).toContainText('The Venetian');
   await expect(page.locator('.lv-badge')).toHaveText('2F', { timeout: 20_000 });
   await expect(page.getByRole('button', { name: /^2F / })).toHaveAttribute('aria-pressed', 'true');

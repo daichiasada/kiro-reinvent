@@ -92,9 +92,9 @@ export async function checkLayout(page: Page, label: string, opts: { tabbar?: bo
 }
 
 export type TabId = 'timeline' | 'conv' | 'subs' | 'cam' | 'map' | 'events' | 'ask' | 'memo' | 'data';
-const MORE_TABS: TabId[] = ['timeline', 'subs', 'ask', 'memo', 'data'];
+const MORE_TABS: TabId[] = ['timeline', 'map', 'subs', 'ask', 'data'];
 
-/** Opens a tab through the bottom bar; 字幕 / 質問 / メモ / データ管理 live in the その他 sheet. */
+/** Opens a tab through the bottom bar; 位置 / タイムライン / 字幕 / 質問 / データ管理 live in the その他 sheet. */
 export async function goTab(page: Page, id: TabId) {
   if (MORE_TABS.includes(id)) {
     await page.getByTestId('nav-more').click();

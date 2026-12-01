@@ -29,14 +29,14 @@ const DataView = lazy(() => import('./views/DataView').then((m) => ({ default: m
 
 // Primary tabs sit in the bottom bar; "more" tabs open from the その他 sheet.
 const TABS = [
-  { id: 'map', icon: 'pin', label: '位置', group: 'primary', View: MapView },
   { id: 'events', icon: 'ticket', label: 'イベント', group: 'primary', View: EventsView },
   { id: 'conv', icon: 'chat', label: '会話', group: 'primary', View: ConversationView },
   { id: 'cam', icon: 'camera', label: 'カメラ', group: 'primary', View: CameraView },
+  { id: 'memo', icon: 'notebook', label: 'メモ', group: 'primary', View: MemoView },
+  { id: 'map', icon: 'pin', label: '位置', group: 'more', View: MapView },
   { id: 'timeline', icon: 'timeline', label: 'タイムライン', group: 'more', View: TimelineView },
   { id: 'subs', icon: 'captions', label: '字幕', group: 'more', View: CaptionsView },
   { id: 'ask', icon: 'search', label: '質問', group: 'more', View: AskView },
-  { id: 'memo', icon: 'notebook', label: 'メモ', group: 'more', View: MemoView },
   { id: 'data', icon: 'database', label: 'データ管理', group: 'more', View: DataView },
 ] as const satisfies ReadonlyArray<{ id: string; icon: IconKey; label: string; group: 'primary' | 'more'; View: unknown }>;
 

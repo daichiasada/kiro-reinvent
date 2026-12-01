@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { goTab, shot, type TabId } from './helpers';
+import { checkLayout, goTab, shot, type TabId } from './helpers';
 
 // US31-US36: the UI overhaul (icons instead of emoji, bottom bar, sheets, contrast, motion, modern CSS).
 
@@ -107,7 +107,7 @@ test('US32 bottom bar: five items, each at least 44px, none overlapping, none cl
       }),
     };
   });
-  expect(g.items.map((i) => i.id)).toEqual(['nav-map', 'nav-events', 'nav-conv', 'nav-cam', 'nav-more']);
+  expect(g.items.map((i) => i.id)).toEqual(['nav-events', 'nav-conv', 'nav-cam', 'nav-memo', 'nav-more']);
   expect(g.scrollW).toBeLessThanOrEqual(g.navW);
   expect(g.bottom).toBeLessThanOrEqual(g.vh + 1);
   for (const [i, it] of g.items.entries()) {
@@ -124,10 +124,10 @@ test('US32 bottom bar: five items, each at least 44px, none overlapping, none cl
 
 test('US33 sign-out is reachable from その他 and asks for confirmation', async ({ page }) => {
   await page.getByTestId('nav-more').click();
-  for (const id of ['nav-subs', 'nav-ask', 'nav-memo', 'nav-data', 'nav-signout']) await expect(page.getByTestId(id)).toBeVisible();
+  for (const id of ['nav-map', 'nav-timeline', 'nav-subs', 'nav-ask', 'nav-data', 'nav-signout']) await expect(page.getByTestId(id)).toBeVisible();
   // Let the sheet finish sliding in, then every item must be fully on screen (not just rendered).
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
-  for (const id of ['nav-subs', 'nav-ask', 'nav-memo', 'nav-data', 'nav-signout']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+  for (const id of ['nav-map', 'nav-timeline', 'nav-subs', 'nav-ask', 'nav-data', 'nav-signout']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
   await shot(page, '31-more-sheet');
   await page.getByTestId('nav-signout').click();
   const dialog = page.getByRole('alertdialog');
@@ -182,7 +182,7 @@ test('US35 key text meets WCAG AA contrast (computed styles)', async ({ page }) 
   await goTab(page, 'conv');
   checks.push(['conv talk label', '[data-testid=conv-btn-me] .talk-main']);
   checks.push(['conv talk hint (secondary)', '[data-testid=conv-btn-partner] .talk-sub']);
-  checks.push(['tab label (inactive)', '[data-testid=nav-map] span:not([aria-hidden])']);
+  checks.push(['tab label (inactive)', '[data-testid=nav-events] span:not([aria-hidden])']);
   checks.push(['tab label (active)', '[data-testid=nav-conv] span:not([aria-hidden])']);
   for (const [name, sel] of checks) expect.soft(await ratio(page, sel), name).toBeGreaterThanOrEqual(4.5);
   await goTab(page, 'events');
@@ -269,4 +269,22 @@ test('US38 a switch can be toggled by tapping beside its painted track', async (
   // 14px below the centre of a 24px-tall switch is a 52px-tall target.
   await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2 + 14);
   await expect.poll(() => sw.isChecked()).toBe(!before);
+});
+
+// US150: メモ is in the bottom bar; 位置 moved to the その他 sheet and still works.
+test('US150 メモ is one tap from the bottom bar, 位置 is in その他 and fully reachable', async ({ page }) => {
+  await expect(page.locator('nav.tabbar').getByTestId('nav-memo')).toBeVisible();
+  await expect(page.locator('nav.tabbar').getByTestId('nav-map')).toHaveCount(0);
+  await page.getByTestId('nav-memo').click();
+  await expect(page.getByTestId('nav-memo')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('memo-new')).toBeVisible();
+  await expect(page.getByTestId('nav-more')).not.toHaveAttribute('aria-current', 'page');
+  await page.getByTestId('nav-more').click();
+  await expect(page.getByTestId('nav-map')).toBeVisible();
+  await page.getByTestId('nav-map').click();
+  await expect(page.getByTestId('map-mode-map')).toBeVisible();
+  await expect(page.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page');
+  await page.getByTestId('map-mode-floor').click();
+  await expect(page.getByTestId('venue-card').first()).toBeVisible();
+  await checkLayout(page, 'map-from-more');
 });
