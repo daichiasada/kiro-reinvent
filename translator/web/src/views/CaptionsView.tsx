@@ -1,4 +1,5 @@
 import { ZoomImage } from '../ui/ZoomFrame';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -39,6 +40,7 @@ export function CaptionsView() {
   const [thumb, setThumb] = useState<string | null>(null); // preview of the last photo (success feedback; a toast would cover the button)
   const [saved, setSaved] = useState('');
   const [review, setReview] = useState<Blob | null>(null); // a just-taken photo, shown for cropping/translation before it is kept
+  const [clearConfirm, setClearConfirm] = useState(false);
 
   const live = useSimCaptions({ max: 1000 });
   const t = useTranscriber(live.push, { autoRestart: true, stability: 'high' });
@@ -221,6 +223,16 @@ export function CaptionsView() {
             <Badge variant="neutral" label="停止中" />
           )}
         </span>
+        {/* Issue #3: kept away from 写真を撮る (it sat right next to it) and asks before clearing, since it wipes
+            this screen's subtitle feed (撮った写真や字幕の記録は消えない, only what is currently shown here). */}
+        <IconButton
+          label="画面の字幕を消す"
+          icon={iconEl('trash')}
+          variant="ghost"
+          isDisabled={!live.items.length}
+          onClick={() => setClearConfirm(true)}
+          data-testid="cap-clear"
+        />
         <button
           className={`mic big ${running ? 'live' : ''}`}
           style={{ ['--level' as string]: t.level }}
@@ -238,8 +250,17 @@ export function CaptionsView() {
           <IconButton label={saving ? '写真を読み込み中' : '写真を撮る'} icon={iconEl('aperture', 24)} variant="secondary" isDisabled={saving || !!review} onClick={() => void shoot()} data-testid="cap-photo" />
           {shots > 0 && <Badge variant="teal" label={String(shots)} data-testid="cap-photo-count" />}
         </span>
-        <Button label="クリア" icon={iconEl('trash')} onClick={live.clear} isDisabled={!live.items.length} data-testid="cap-clear" />
       </div>
+      <AlertDialog
+        isOpen={clearConfirm}
+        onOpenChange={setClearConfirm}
+        title="画面の字幕を消しますか?"
+        description="今この画面に出ている字幕だけを消します。撮った写真や、タイムラインに残る字幕の記録 (行数・本文) は消えません。"
+        actionLabel="消す"
+        cancelLabel="キャンセル"
+        actionVariant="destructive"
+        onAction={() => { live.clear(); setClearConfirm(false); }}
+      />
     </div>
   );
 }
