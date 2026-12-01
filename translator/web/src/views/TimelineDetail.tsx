@@ -19,6 +19,7 @@ import { canDelete, deleteSource, editEntryText, patchOverride } from '../lib/ti
 import { summarizeSession, type Draft } from '../lib/timeline/aiReport';
 import { timeLabel } from '../lib/timeline/export';
 import type { TimelineData } from '../lib/timeline/load';
+import { mapTargetOf, openMapAt } from '../lib/timeline/link';
 import { dayKey, fmtDay, fmtTime } from '../lib/timeline/time';
 import { isOpKind, type TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
@@ -112,6 +113,7 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
   const loose = !['session', 'stay', 'move'].includes(item.kind);
   const photoSrc = (id: string) => (photos?.[id] ? { url: photos[id] } : data?.blobs.get(id) ? { blob: data.blobs.get(id)!.thumb } : undefined);
   const s = item.session;
+  const mapTarget = readOnly ? null : mapTargetOf(item, Date.now());
 
   useEffect(() => setText(item.text ?? ''), [item.text]);
 
@@ -143,6 +145,12 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
       </div>
       <Text weight="semibold" textWrap="pretty" data-testid="tl-detail-title">{item.title}</Text>
       <Text size="sm" color="secondary" textWrap="pretty">{`${fmtDay(dayKey(item.start))} ${timeLabel(item, jst ? 'both' : 'la')}${item.placeName ? ` / ${item.placeName}` : ''}`}</Text>
+      {mapTarget && (
+        <div className="tl-maplink" data-testid="tl-map-link">
+          <Button label={mapTarget.at !== undefined ? '地図で見る (この時刻)' : '地図で見る'} icon={iconEl('map')} onClick={() => { openMapAt(mapTarget); onClose(); }} data-testid="tl-open-map" />
+          {mapTarget.at === undefined && <Text size="sm" color="secondary" textWrap="pretty">地図は24時間分の位置しか残らないため、場所だけを表示します。</Text>}
+        </div>
+      )}
       {item.edited && <Text size="sm" color="secondary">時刻は手で直しています</Text>}
       {item.status === 'inferred' && <Text size="sm" color="secondary" textWrap="pretty">位置の記録がないため、写真などの撮影場所から推定した滞在です。</Text>}
       {item.hidden && <Text size="sm" color="secondary">この項目は非表示です。書き出しにも含まれません。</Text>}

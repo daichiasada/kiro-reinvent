@@ -4,9 +4,12 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { useToast } from '@astryxdesign/core/Toast';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import { laDate } from '../lib/eventsParse';
+import { venueMatches } from '../lib/events';
+import { newestDayAt, takeTimelineRequest } from '../lib/timeline/link';
+import { placeById } from '../lib/venues';
 import { answerPlan } from '../lib/timeline/actions';
 import { importedToTimeline, nest, type ExportItem } from '../lib/timeline/export';
 import { loadTimeline, type TimelineData } from '../lib/timeline/load';
@@ -45,7 +48,9 @@ export function TimelineView() {
   const [data, setData] = useState<TimelineData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [imported, setImported] = useState<{ items: TimelineItem[]; photos: Record<string, string> } | null>(null);
-  const [day, setDay] = useState<string>('');
+  const [requested] = useState(() => takeTimelineRequest());
+  const [place, setPlace] = useState<string | null>(requested?.placeId ?? null);
+  const [day, setDay] = useState<string>(requested?.day ?? '');
   const [filter, setFilter] = useState<Filter>('all');
   const [jst, setJst] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -78,10 +83,20 @@ export function TimelineView() {
   // First open: today if it is a trip day, else the first day that has anything.
   useEffect(() => {
     if (day || !all) return;
+    const there = place ? newestDayAt(all, place) : undefined;
+    if (there) return setDay(there);
     const today = laDate(Date.now());
     const first = days.find((d) => all.some((i) => dayKey(i.start) === d));
     setDay(TRIP_DAYS.includes(today) ? today : first ?? TRIP_DAYS[1]);
-  }, [all, day, days]);
+  }, [all, day, days, place]);
+  // A jump from the map may name an item to open; consumed once the data is there.
+  const wantedItem = useRef(requested?.itemId);
+  useEffect(() => {
+    if (!all || !wantedItem.current) return;
+    const it = all.find((i) => i.id === wantedItem.current);
+    wantedItem.current = undefined;
+    if (it) { setDay(dayKey(it.start)); setOpenId(it.id); }
+  }, [all]);
 
   const photoOf = useCallback((id: string): PhotoSource | undefined => {
     if (imported) return imported.photos[id] ? { url: imported.photos[id] } : undefined;
@@ -89,8 +104,8 @@ export function TimelineView() {
     return b ? { blob: b.thumb } : undefined;
   }, [data, imported]);
 
-  const dayItems = useMemo(() => (all ?? []).filter((i) => dayKey(i.start) === day && (showHidden || !i.hidden) && (showOps || !isOpKind(i.kind))), [all, day, showHidden, showOps]);
-  const hiddenCount = useMemo(() => (all ?? []).filter((i) => dayKey(i.start) === day && i.hidden).length, [all, day]);
+  const dayItems = useMemo(() => (all ?? []).filter((i) => dayKey(i.start) === day && (showHidden || !i.hidden) && (showOps || !isOpKind(i.kind)) && (!place || venueMatches(i.placeId, place))), [all, day, showHidden, showOps, place]);
+  const hiddenCount = useMemo(() => (all ?? []).filter((i) => dayKey(i.start) === day && i.hidden && (!place || venueMatches(i.placeId, place))).length, [all, day, place]);
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
     for (const f of FILTERS) c[f.id] = f.id === 'all' ? dayItems.length : dayItems.filter((i) => f.kinds.includes(i.kind)).length;
@@ -151,6 +166,11 @@ export function TimelineView() {
           />
         ))}
       </div>
+      {place && (
+        <div className="chips">
+          <Button label={`場所: ${placeById(place)?.name ?? place} ×`} icon={iconEl('pin')} aria-label={`場所の絞り込み (${placeById(place)?.name ?? place}) を外す`} onClick={() => setPlace(null)} data-testid="tl-place-filter" />
+        </div>
+      )}
       <div className="tl-tools">
         <div className="chips" role="group" aria-label="時刻の表示">
           <ToggleButton label="ラスベガス時間" isPressed={!jst} onPressedChange={() => setJst(false)} data-testid="tl-tz-la" />
@@ -170,7 +190,7 @@ export function TimelineView() {
 
       {shown.length === 0 && (
         <div className="empty-note" data-testid="tl-empty">
-          <Text textWrap="pretty">{fmtDay(day)} の記録はまだありません。</Text>
+          <Text textWrap="pretty">{place ? `${fmtDay(day)} の ${placeById(place)?.name ?? place} の記録はまだありません。` : `${fmtDay(day)} の記録はまだありません。`}</Text>
           <Text color="secondary" textWrap="pretty">メモや写真を残す、セッションにスタンプを押す、位置の記録をオンにすると、ここに並びます。</Text>
         </div>
       )}

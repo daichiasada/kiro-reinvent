@@ -260,3 +260,4 @@
 /* AI プラン card (FEAT-004): title and 作り直す on one line, wrapping on narrow screens. */
 .reco-ai-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2); }
 .reco-ai-head > :first-child { margin: 0; }
+.map-timeline-link { display: flex; justify-content: flex-end; padding: var(--spacing-1) var(--spacing-3); background: var(--color-background-surface); border-block-start: var(--border-width, 1px) solid var(--color-border); }

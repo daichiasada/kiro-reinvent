@@ -18,8 +18,9 @@ const entryFile = join(dir, 'entry.ts');
   `export * from '${lib}/timeline/sessions.ts';`,
   `export * from '${lib}/timeline/export.ts';`,
   `export * from '${lib}/timeline/aiFacts.ts';`,
+  `export * from '${lib}/timeline/link.ts';`,
   `export { toFix, shouldRecord, isRecording } from '${lib}/timeline/locLog.ts';`,
-  `export { VENUES } from '${lib}/venues.ts';`,
+  `export { VENUES, HOTELS } from '${lib}/venues.ts';`,
 ].join('\n'));
 const b = await rolldown({ input: entryFile, platform: 'node', logLevel: 'silent' });
 await b.write({ file: join(dir, 'tl.mjs'), format: 'esm', codeSplitting: false });
@@ -276,5 +277,36 @@ if (process.env.TIMELINE_SAMPLE) {
   const sample = T.buildTimeline({ ...base, entries: entries.map((e) => (e.kind === 'photo' ? { ...e, caption: 'セッションの資料' } : e)), camShots: cam });
   writeFileSync(process.env.TIMELINE_SAMPLE, T.toHtml(sample, { title: 're:Invent 2026 出張タイムライン (サンプル)', zone: 'both', generatedAt: now, catalogRetrievedAt: '2026-11-22', photos: { 'entry:p-in': png } }));
 }
+// ---- timeline <-> map links ----
+{
+  const NOW = at('2026-12-01T12:00:00-08:00');
+  const hotel = (T.HOTELS ?? [])[0];
+  const tgt = (placeId, start) => T.mapTargetOf({ placeId, start }, NOW);
+  eq(tgt('venetian', NOW - 3 * 3600_000), { place: 'venetian', at: NOW - 3 * 3600_000 }, 'within 24h carries at');
+  eq(tgt('venetian', NOW - 24 * 3600_000), { place: 'venetian', at: NOW - 24 * 3600_000 }, 'exactly 24h still carries at');
+  eq(tgt('venetian', NOW - 24 * 3600_000 - 1), { place: 'venetian' }, 'older than 24h: place only');
+  eq(tgt('venetian', NOW + 1), { place: 'venetian' }, 'future: place only');
+  eq(tgt('nowhere', NOW), null, 'unknown place has no target');
+  eq(tgt(undefined, NOW), null, 'no placeId has no target');
+  ok(!!hotel && tgt(hotel.id, NOW - MIN)?.place === hotel.id, 'hotel place resolves');
+  eq(T.parseMapRequest({ place: 'venetian', at: 5 }), { place: 'venetian', at: 5 }, 'map request ok');
+  eq(T.parseMapRequest({ place: 'venetian', at: 'x' }), { place: 'venetian' }, 'bad at dropped');
+  eq(T.parseMapRequest({ place: 'venetian', at: Infinity }), { place: 'venetian' }, 'non-finite at dropped');
+  eq(T.parseMapRequest({ place: 'nope' }), null, 'bad place rejected');
+  eq(T.parseMapRequest('venetian'), null, 'non-object rejected');
+  eq(T.parseTimelineRequest({ day: '2026-12-01', placeId: 'venetian' }), { day: '2026-12-01', placeId: 'venetian' }, 'timeline request ok');
+  eq(T.parseTimelineRequest({ day: '12/1', placeId: 'nope' }), null, 'bad day and place rejected');
+  eq(T.parseTimelineRequest({ day: '2026-12-01x' }), null, 'day must match exactly');
+  eq(T.parseTimelineRequest({ day: '2026-12-01', placeId: 'nope' }), { day: '2026-12-01' }, 'bad place dropped, day kept');
+  const its = [
+    { placeId: 'venetian', start: at('2026-11-30T10:00:00-08:00') },
+    { placeId: 'venetian', start: at('2026-12-02T10:00:00-08:00') },
+    { placeId: 'venetian', start: at('2026-12-03T10:00:00-08:00'), hidden: true },
+    { placeId: 'mgm', start: at('2026-12-04T10:00:00-08:00') },
+  ];
+  eq(T.newestDayAt(its, 'venetian'), '2026-12-02', 'newest day ignores hidden and other places');
+  eq(T.newestDayAt(its, 'wynn'), undefined, 'no items at place');
+}
+
 if (failures) process.exit(1);
 console.log('timeline-check ok');

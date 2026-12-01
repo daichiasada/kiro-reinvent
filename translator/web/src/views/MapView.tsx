@@ -4,6 +4,8 @@ import * as maplibregl from 'maplibre-gl';
 // the library file, which does not exist after bundling.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { takeFloorRequest, noteCheckin } from '../lib/events';
+import { laDate } from '../lib/eventsParse';
+import { openTimelineAt, takeMapRequest } from '../lib/timeline/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getConfig } from '../config';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -26,7 +28,7 @@ import {
   transitions, uploadFloorMap, walkedMeters, type FloorMap, type PosEvent, type Profile,
 } from '../lib/team';
 import { createRoot } from 'react-dom/client';
-import { CAMPUS_ID, HOTELS, VENUES, circle, placeOfEvent, venueById } from '../lib/venues';
+import { CAMPUS_ID, HOTELS, VENUES, circle, placeById, placeOfEvent, venueById } from '../lib/venues';
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -60,6 +62,8 @@ function Dot({ name, color, size = 'md', me = false }: { name: string; color: st
 export function MapView() {
   // The イベント tab can open a venue's floor maps directly.
   const [requested] = useState(() => takeFloorRequest());
+  // The タイムライン tab can open the map at a place (and the time of an item, within the 24 h replay window).
+  const [fromTimeline, setFromTimeline] = useState(() => takeMapRequest());
   const [mode, setMode] = useState<'map' | 'floor'>(requested ? 'floor' : 'map');
   const [floorVenue, setFloorVenue] = useState<string | null>(requested?.venue ?? null);
   const [floorId, setFloorId] = useState<string | null>(null);
@@ -73,6 +77,7 @@ export function MapView() {
   const [t, setT] = useState<number | null>(null); // null = live
   const [playing, setPlaying] = useState(false);
   const [focus, setFocus] = useState<string | null>(null);
+  const [flyTo] = useState(() => (fromTimeline ? { place: fromTimeline.place, nonce: 1 } : null));
   const lastTs = useRef(0);
 
   // ---- data sync (polling; tiny team, so a GSI Query every 10 s is cheap) ----
@@ -102,6 +107,9 @@ export function MapView() {
       const ps = await listProfiles();
       if (!ps.some((p) => p.id === id)) await saveProfile(await defaultName());
       await refresh(true);
+      // Set the replay time once, after the first load, so the 60 s full refresh cannot reset it.
+      const want = fromTimeline?.at;
+      if (want !== undefined && want <= Date.now() && Date.now() - want <= DAY_MS) { setPlaying(false); setT(want); }
       const maps = await listFloorMaps().catch(() => []);
       setFloorMaps(maps);
       // A deep link (/?tab=map&venue=..&floor=..) or re:Voice can ask for one floor of the venue.
@@ -153,7 +161,7 @@ export function MapView() {
       {error && <div className="map-note"><Banner status="error" title="位置を同期できません" description={error} collapsible={false} /></div>}
 
       {mode === 'map' ? (
-        <MapCanvas events={visible} at={at} me={me} focus={focus} nameOf={nameOf} colorOf={colorOf} onVenue={(v) => openFloor(v)} />
+        <MapCanvas flyTo={flyTo} events={visible} at={at} me={me} focus={focus} nameOf={nameOf} colorOf={colorOf} onVenue={(v) => openFloor(v)} />
       ) : (
         <FloorPanel maps={floorMaps} events={visible} at={at} me={me} nameOf={nameOf} colorOf={colorOf}
           venue={floorVenue} mapId={floorId} onOpen={openFloor}
@@ -161,6 +169,17 @@ export function MapView() {
           onCheckin={async (e) => { await postEvent(e); noteCheckin(e.venue); await refresh(); }} />
       )}
 
+      {fromTimeline && (
+        <div className="map-note inline" data-testid="map-from-timeline">
+          <Banner status="info" collapsible={false}
+            title={`タイムラインから: ${placeById(fromTimeline.place)?.name ?? fromTimeline.place}`}
+            description={fromTimeline.at !== undefined ? `${new Date(fromTimeline.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })} の時点の位置を表示しています。` : '地図は24時間分の位置しか残らないため、場所だけを表示しています。'}
+            isDismissable onDismiss={() => setFromTimeline(null)} dismissLabel="閉じる" />
+        </div>
+      )}
+      <div className="map-timeline-link">
+        <Button label="タイムラインで見る" icon={iconEl('timeline')} onClick={() => openTimelineAt({ day: laDate(at) })} data-testid="map-open-timeline" />
+      </div>
       <TimeBar start={start} now={now} t={t} playing={playing}
         onChange={(v) => { setPlaying(false); setT(v >= now - 60_000 ? null : v); }}
         onPlay={() => { if (!playing && t === null) setT(start); setPlaying(!playing); }} />
@@ -180,7 +199,7 @@ function latestGps(events: PosEvent[]) {
   return m;
 }
 
-function MapCanvas(props: { events: PosEvent[]; at: number; me?: string; focus: string | null; nameOf: (id: string) => string; colorOf: (id: string) => string; onVenue: (id: string) => void }) {
+function MapCanvas(props: { flyTo: { place: string; nonce: number } | null; events: PosEvent[]; at: number; me?: string; focus: string | null; nameOf: (id: string) => string; colorOf: (id: string) => string; onVenue: (id: string) => void }) {
   const onVenue = useRef(props.onVenue);
   onVenue.current = props.onVenue;
   const el = useRef<HTMLDivElement>(null);
@@ -320,6 +339,11 @@ function MapCanvas(props: { events: PosEvent[]; at: number; me?: string; focus: 
       mk.setLngLat([e.lng!, e.lat!]);
     }
   }, [props.events, props.at, props.me, props.nameOf, props.colorOf, ready]);
+
+  useEffect(() => {
+    const p = props.flyTo && placeById(props.flyTo.place);
+    if (p && ready && map.current) map.current.flyTo({ center: [p.lng, p.lat], zoom: 16 });
+  }, [props.flyTo, ready]);
 
   useEffect(() => {
     const e = props.focus && latestGps(props.events).get(props.focus);
@@ -533,6 +557,7 @@ function VenueFloors(props: FloorProps & { venue: string }) {
       <div className="floor-head">
         <IconButton icon={iconEl('back')} label="会場一覧に戻る" variant="ghost" onClick={() => props.onOpen(null)} data-testid="floor-back" />
         <Text as="h2" type="large" weight="semibold" maxLines={1}>{v?.name ?? props.venue}</Text>
+        {props.venue !== CAMPUS_ID && <IconButton icon={iconEl('timeline')} label="この会場の記録" onClick={() => openTimelineAt({ placeId: props.venue })} data-testid="floor-open-timeline" />}
         <IconButton icon={iconEl('plus')} label="フロア図を追加" onClick={() => setAdding(true)} data-testid="floor-add" />
       </div>
       {adding ? (
