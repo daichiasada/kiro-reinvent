@@ -1,0 +1,8 @@
+/* Zoomable photos: the frame wraps the image, a transparent button covers it (or sits in its corner). */
+.zoom-frame { position: relative; display: block; max-inline-size: 100%; }
+.zoom-hit { position: absolute; margin: 0; padding: 0; border: 0; background: transparent; cursor: zoom-in; color: var(--color-text-primary); }
+.zoom-hit.cover { inset: 0; border-radius: var(--radius-element); }
+.zoom-hit.corner { inset-block-end: var(--spacing-2); inset-inline-end: var(--spacing-2); inline-size: var(--spacing-11); block-size: var(--spacing-11); border-radius: 50%; }
+.zoom-hit:focus-visible { outline: 2px solid var(--focus-outline-color, var(--color-accent)); outline-offset: 2px; }
+.zoom-badge { position: absolute; inset-block-end: var(--spacing-2); inset-inline-end: var(--spacing-2); display: grid; place-items: center; inline-size: var(--spacing-8); block-size: var(--spacing-8); border-radius: 50%; background: var(--color-background-surface); border: 1px solid var(--color-border-emphasized); opacity: 0.9; pointer-events: none; }
+.zoom-hit.corner .zoom-badge { inset: auto; position: static; inline-size: 100%; block-size: 100%; }

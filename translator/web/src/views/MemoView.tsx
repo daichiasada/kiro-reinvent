@@ -1,3 +1,4 @@
+import { ZoomImage } from '../ui/ZoomFrame';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import {
@@ -322,5 +323,5 @@ function Thumb({ blob }: { blob: Blob }) {
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [blob]);
-  return url ? <img className="entry-photo" src={url} alt="" /> : null;
+  return url ? <ZoomImage className="entry-photo" src={url} alt="メモの写真" /> : null;
 }

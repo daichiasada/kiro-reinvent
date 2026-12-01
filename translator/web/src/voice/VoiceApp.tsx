@@ -1,3 +1,4 @@
+import { ZoomImage } from '../ui/ZoomFrame';
 import { Authenticator } from '@aws-amplify/ui-react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
@@ -299,7 +300,7 @@ function FloorPanel({ s, onClose }: { s: Snapshot; onClose: () => void }) {
           <Heading level={2} weight="semibold">{title}</Heading>
           <IconButton label="フロア図を閉じる" icon={iconEl('close')} variant="ghost" onClick={onClose} />
         </HStack>
-        {f.url ? <img className="voice-media" src={f.url} alt={`${title} のフロア図`} /> : <Text color="secondary">表示できるフロア図がありません。</Text>}
+        {f.url ? <ZoomImage className="voice-media" src={f.url} alt={`${title} のフロア図`} /> : <Text color="secondary">表示できるフロア図がありません。</Text>}
         <Button label="位置タブで開く" icon={iconEl('external')} href={f.link} data-testid="voice-floor-open" />
       </VStack>
     </Card>
@@ -323,7 +324,7 @@ function CameraPanel({ s, onClose }: { s: Snapshot; onClose: () => void }) {
           <IconButton label="カメラの結果を閉じる" icon={iconEl('close')} variant="ghost" onClick={onClose} />
         </HStack>
         {cam.stream && <video ref={videoRef} className="voice-media" muted playsInline aria-label="カメラの映像" />}
-        {cam.image && <img className="voice-thumb" src={cam.image} alt="撮影した写真" data-testid="voice-camera-shot" />}
+        {cam.image && <span data-testid="voice-camera-shot"><ZoomImage className="voice-thumb" src={cam.image} alt="撮影した写真" /></span>}
         {cam.text ? <Text textWrap="pretty">{cam.text}</Text> : <Spinner size="sm" label={cam.image ? '説明を作成中' : '撮影中'} />}
       </VStack>
     </Card>

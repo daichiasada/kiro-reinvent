@@ -151,6 +151,11 @@ test('US91 写真を拡大でき、種類で絞り込める', async ({ page }) =
   const big = page.getByTestId('tl-photo-big');
   await expect(big).toBeVisible();
   expect(await big.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // The photo opens in the zoom viewer (US136).
+  await page.getByTestId('tl-detail').getByTestId('zoom-open').click();
+  await expect(page.locator('dialog.astryx-lightbox')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.astryx-lightbox')).toHaveCount(0);
   await closeSheet(page);
   await page.getByTestId('tl-filter-memo').click();
   await expect(rows(page)).toHaveCount(3);

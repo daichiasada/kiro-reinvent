@@ -1,3 +1,4 @@
+import { ZoomImage } from '../ui/ZoomFrame';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -216,7 +217,7 @@ export function CaptionsView() {
           <span className="mic-icon"><AppIcon name={running ? 'stop' : 'play'} size={24} /></span>
         </button>
         <span className="cap-photo">
-          {thumb && <img className="cap-thumb" src={thumb} alt="" data-testid="cap-photo-thumb" />}
+          {thumb && <span className="cap-thumb-box" data-testid="cap-photo-thumb"><ZoomImage className="cap-thumb" src={thumb} alt="撮った写真" /></span>}
           <span className="sr-only" role="status" data-testid="cap-photo-status">{saved}</span>
           <IconButton label={saving ? '写真を保存中' : '写真を撮る'} icon={iconEl('aperture', 24)} variant="secondary" isDisabled={saving} onClick={() => void shoot()} data-testid="cap-photo" />
           {shots > 0 && <Badge variant="teal" label={String(shots)} data-testid="cap-photo-count" />}

@@ -1,3 +1,4 @@
+import { ZoomFrame } from '../ui/ZoomFrame';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { Button } from '@astryxdesign/core/Button';
@@ -182,6 +183,7 @@ function ShotStage({ shot, url, selected, onSelect }: { shot: CamShot; url: stri
   return (
     <div className="shot-stage" ref={ref} style={{ aspectRatio: `${shot.width} / ${shot.height}` }} data-testid="cam-shot-stage">
       <img className="bg-video" src={url} alt="保存した写真" />
+      <ZoomFrame src={url} alt="保存した写真" mode="corner" className="shot-zoom"><span /></ZoomFrame>
       <ArLabels boxes={shot.boxes} width={shot.width} height={shot.height} stage={stage} selectedId={selected?.id} onSelect={onSelect} />
     </div>
   );

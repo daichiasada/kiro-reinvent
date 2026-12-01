@@ -1,3 +1,4 @@
+import { ZoomImage } from '../ui/ZoomFrame';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -146,7 +147,7 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
       {item.status === 'inferred' && <Text size="sm" color="secondary" textWrap="pretty">位置の記録がないため、写真などの撮影場所から推定した滞在です。</Text>}
       {item.hidden && <Text size="sm" color="secondary">この項目は非表示です。書き出しにも含まれません。</Text>}
 
-      {big && <img className="tl-big" src={big} alt={`${fmtTime(item.start)} の写真 (拡大)`} data-testid="tl-photo-big" />}
+      {big && <ZoomImage className="tl-big" src={big} alt={`${fmtTime(item.start)} の写真`} testId="tl-photo-big" />}
 
       {s && (
         <dl className="tl-facts" data-testid="tl-session">

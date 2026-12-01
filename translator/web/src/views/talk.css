@@ -219,3 +219,9 @@
 @media (prefers-reduced-motion: reduce) { .shutter-flash { animation: none; opacity: 0.4; } }
 .cap-thumb { inline-size: var(--spacing-10); block-size: var(--spacing-10); object-fit: cover; border-radius: var(--radius-container); border: 1px solid var(--color-border-emphasized); margin-inline-end: var(--spacing-2); }
 .cap-photo .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.cap-thumb-box { display: inline-block; margin-inline-end: var(--spacing-2); }
+.cap-thumb-box .cap-thumb { margin: 0; display: block; }
+.shot-stage .shot-zoom { position: absolute; inset: 0; pointer-events: none; }
+.shot-stage .shot-zoom > .zoom-hit { pointer-events: auto; z-index: 5; }
+.shot-stage .shot-zoom > span:first-child { display: none; }
