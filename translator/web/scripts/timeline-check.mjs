@@ -140,6 +140,21 @@ ok(edited.find((i) => i.id === 'entry:m-late').edited && edited.find((i) => i.id
 const man = T.buildTimeline({ ...base, overrides: [{ id: 'manual:1', manual: { title: 'Expo をまわった', placeId: 'venetian', start: at('2026-11-30T13:00:00-08:00'), end: at('2026-11-30T14:00:00-08:00') } }] });
 ok(man.some((i) => i.id === 'manual:1' && i.kind === 'stay' && i.status === 'confirmed'), 'manual "I was here" item');
 
+// a long all-day listing (booth, Expo, SWAG) only attaches items near its real edges, not anywhere inside
+const LONG = [ev({ code: 'ACT068-R0', id: 'swag', start: '2026-11-30T07:30:00-08:00', end: '2026-11-30T19:30:00-08:00' })];
+const longPlans = [{ eventId: 'swag', status: 'planned' }];
+const longBase = { now, events: LONG, plans: longPlans, reports: [], convSessions: [], camShots: [], askThreads: [], fixes: [], overrides: [] };
+const longEntries = [
+  entry('swag-start', '2026-11-30T07:35:00-08:00'), // 5 min after start: near the edge
+  entry('swag-mid', '2026-11-30T13:00:00-08:00'), // midday: nowhere near either edge
+  entry('swag-end', '2026-11-30T19:20:00-08:00'), // 10 min before end: near the edge
+];
+const longItems = T.buildTimeline({ ...longBase, entries: longEntries });
+const longById = Object.fromEntries(longItems.map((i) => [i.id, i]));
+eq(longById['entry:swag-start'].sessionId, 'session:swag', 'item near the start edge of a long listing attaches');
+eq(longById['entry:swag-end'].sessionId, 'session:swag', 'item near the end edge of a long listing attaches');
+ok(!longById['entry:swag-mid'].sessionId, 'item in the middle of a long listing does not attach (would catch everything taken at the venue all day)');
+
 // venue conflict blocks auto-attach
 const far = T.buildTimeline({ ...base, entries: [entry('m-mgm', '2026-11-30T09:30:00-08:00')], fixes: [mk(at('2026-11-30T09:30:00-08:00'), 'mgm')] });
 ok(!far.find((i) => i.id === 'entry:m-mgm').sessionId, 'memo taken at another venue does not attach');

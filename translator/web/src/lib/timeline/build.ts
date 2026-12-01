@@ -30,6 +30,13 @@ export interface BuildInput {
 
 /** A photo or memo belongs to a session when taken from this long before the start to this long after the end. */
 export const ATTACH_MARGIN_MS = 15 * 60_000;
+/**
+ * Sessions longer than this (e.g. the all-day SWAG pickup, Expo booths, "Hydrate & Help") are catalog listings for
+ * a 10+ hour window, not something attended start to end. Treating the whole span as "inside" would make every
+ * photo and caption taken anywhere at that venue all day attach to one booth. Past this length, only the real
+ * edges (±ATTACH_MARGIN_MS around the printed start and end) count as "near", same as a normal session's margin.
+ */
+const LONG_SESSION_MS = 150 * 60_000; // 2.5h: longer than any workshop/keynote, shorter than a 1-day booth
 const PHOTO_SPAN_MS = 60_000;
 /** A fix this close in time tells where an item happened. */
 const FIX_NEAR_MS = 15 * 60_000;
@@ -153,8 +160,17 @@ export function buildTimeline(inp: BuildInput): TimelineItem[] {
     let target: TimelineItem | undefined;
     if (o?.attachTo) target = attachable.find((s) => s.id === o.attachTo);
     else {
+      const near = (s: TimelineItem) => {
+        // A long all-day listing (booth, Expo, SWAG) is not something attended start to end: only its edges count,
+        // not anywhere in between, or every photo taken at that venue all day would attach to it.
+        if (s.end - s.start > LONG_SESSION_MS) {
+          return (it.start >= s.start - ATTACH_MARGIN_MS && it.start <= s.start + ATTACH_MARGIN_MS) ||
+            (it.start >= s.end - ATTACH_MARGIN_MS && it.start <= s.end + ATTACH_MARGIN_MS);
+        }
+        return it.start >= s.start - ATTACH_MARGIN_MS && it.start <= s.end + ATTACH_MARGIN_MS;
+      };
       const cands = attachable.filter((s) => {
-        if (it.start < s.start - ATTACH_MARGIN_MS || it.start > s.end + ATTACH_MARGIN_MS) return false;
+        if (!near(s)) return false;
         return !it.placeId || !s.placeId || venueMatches(s.placeId, it.placeId);
       });
       // prefer a session the item falls inside, then the nearest start
