@@ -345,3 +345,40 @@ export function useWakeLock(active: boolean) {
     };
   }, [active]);
 }
+
+const touchLandscape = () => (typeof window.matchMedia === 'function' ? window.matchMedia('(orientation: landscape) and (pointer: coarse)') : undefined);
+// Touch devices only: a wide desktop window must not rotate the subtitles.
+export const isLandscapeNow = () =>
+  typeof window === 'undefined' ? false
+    : touchLandscape() ? !!touchLandscape()?.matches
+    : !!window.screen?.orientation?.type?.startsWith('landscape') && 'ontouchstart' in window;
+
+/**
+ * Tracks the device orientation. Reads the `(orientation: landscape)` media query on touch devices (falls back to `screen.orientation.type`),
+ * and listens to both the media query and the Screen Orientation API `change` events. `onChange` fires only on a real change
+ * (not on mount); the current value is returned for the initial state.
+ */
+export function useLandscape(onChange: (landscape: boolean) => void): boolean {
+  const [landscape, setLandscape] = useState(isLandscapeNow);
+  const cb = useRef(onChange);
+  cb.current = onChange;
+  useEffect(() => {
+    let last = isLandscapeNow();
+    const update = () => {
+      const now = isLandscapeNow();
+      if (now === last) return;
+      last = now;
+      setLandscape(now);
+      cb.current(now);
+    };
+    const so = window.screen?.orientation;
+    const mq = touchLandscape();
+    so?.addEventListener?.('change', update);
+    mq?.addEventListener?.('change', update);
+    return () => {
+      so?.removeEventListener?.('change', update);
+      mq?.removeEventListener?.('change', update);
+    };
+  }, []);
+  return landscape;
+}

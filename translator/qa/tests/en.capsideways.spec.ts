@@ -36,3 +36,43 @@ test('US165 captions: sideways button rotates the subtitles and ja is 30% larger
   await rotate.click();
   await expect(root).not.toHaveClass(/sideways/);
 });
+
+// Issue #18 follow-up: 字幕の向きが端末の向きに連動し、ボタンは手動の上書きとして使える。
+// Playwright は viewport の縦横で (orientation: landscape) を切り替える。実機のセンサーは再現できない。
+test('US165b captions: sideways follows the device orientation, the button still overrides', async ({ page }) => {
+  await trackMedia(page);
+  await page.goto('/');
+  await goTab(page, 'subs');
+  await page.getByTestId('cap-toggle').click();
+  await expect(page.locator('.sub-line .ja').first()).toBeVisible({ timeout: 30_000 });
+  const root = page.getByTestId('cap-root');
+  const rotate = page.getByTestId('cap-rotate');
+  await expect(root).not.toHaveClass(/sideways/);
+
+  // (a) Turn the phone landscape: sideways turns on without tapping the button.
+  await page.setViewportSize({ width: 915, height: 412 });
+  await expect(root).toHaveClass(/sideways/);
+  await expect(rotate).toHaveAttribute('aria-pressed', 'true');
+  // Back to portrait: it turns off again.
+  await page.setViewportSize({ width: 412, height: 915 });
+  await expect(root).not.toHaveClass(/sideways/);
+
+  // (b) Held portrait, tapping the button turns it on and it is not reverted while the phone does not move.
+  await rotate.click();
+  await expect(root).toHaveClass(/sideways/);
+  await page.waitForTimeout(1500);
+  await expect(root).toHaveClass(/sideways/);
+  // A real rotation to landscape and back resumes following the device.
+  await page.setViewportSize({ width: 915, height: 412 });
+  await expect(root).toHaveClass(/sideways/);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await expect(root).not.toHaveClass(/sideways/);
+
+  // Landscape, the user turns it off with the button: it stays off until the next rotation.
+  await page.setViewportSize({ width: 915, height: 412 });
+  await expect(root).toHaveClass(/sideways/);
+  await rotate.click();
+  await expect(root).not.toHaveClass(/sideways/);
+  await page.waitForTimeout(1500);
+  await expect(root).not.toHaveClass(/sideways/);
+});

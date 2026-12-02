@@ -14,7 +14,7 @@ import { AppIcon, iconEl } from '../ui/icons';
 import './talk.css';
 import { useCameraZoom } from '../lib/zoom';
 import { ZoomControl } from './ZoomControl';
-import { useCamera, useSimCaptions, useTranscriber, useWakeLock } from '../lib/hooks';
+import { isLandscapeNow, useCamera, useLandscape, useSimCaptions, useTranscriber, useWakeLock } from '../lib/hooks';
 import { errorMessage } from '../lib/aws';
 import { fileJpeg, frameJpeg, photoCaption, saveCaptionPhoto } from '../lib/captionPhoto';
 import { logCaptions, type CaptionsLogHandle } from '../lib/oplog/captionsLog';
@@ -28,7 +28,10 @@ import { StandbyPanel } from './StandbyPanel';
  */
 export function CaptionsView() {
   const [mode, setMode] = useState<'subs' | 'standby'>('subs');
-  const [sideways, setSideways] = useState(false); // Issue #18: 字幕を横向き (90度) で表示
+  // Issue #18: 字幕を横向き (90度) で表示。端末の向きが変わったときはそれに合わせ、ボタンで手動でも切り替えられる。
+  // ボタンは次に端末の向きが変わるまで自動追従を止める (向きが変わらない限り上書きされない)。
+  const [sideways, setSideways] = useState(isLandscapeNow);
+  useLandscape(setSideways);
   const [camera, setCamera] = useState(true);
   const [size, setSize] = useState(26);
   const [history, setHistory] = useState(false);

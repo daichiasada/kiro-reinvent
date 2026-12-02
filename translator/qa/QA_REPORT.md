@@ -1072,4 +1072,10 @@ GitHub Issue #16 のうち、PC の操作画面の取り込み・保存・メモ
 
 フォローアップ (2026-12-08): 最初は「2px ぐらい」を字面どおり `calc(1em - 2px)` にしたが、日本語と英語がほぼ同じ大きさになり既存の見た目を大きく変えたため、確認の結果「英語に比べて日本語を 3 割大きく」に改めた。26px の日本語に対し英語は 20px (26/20 = 1.3)、16px で 12.3px、48px で 36.9px。`en.capsideways`、`en.captions`、`en.camzoom` は全合格。
 
+フォローアップ 2 (端末の向きに連動): 字幕の向き (`sideways`) が、ボタンに加えてスマホの向きにも自動で追従するようにした。
+- 検出: `lib/hooks.ts` の `useLandscape` / `isLandscapeNow`。`(orientation: landscape) and (pointer: coarse)` の media query を読み、その `change` と Screen Orientation API (`screen.orientation`) の `change` の両方を購読する。media query が無い環境では `screen.orientation.type` で代替。タッチ端末に限り、デスクトップの横長ウィンドウでは回さない。
+- 調停: 起動時は現在の向きで初期化。向きが実際に変わったとき (縦↔横) だけ `sideways` をその向きに合わせる。ボタンは `sideways` を直接変えるだけで、次に向きが変わるまでは自動追従に上書きされない (縦のままボタンを押すと、端末を動かさない限り維持される。AR カメラを舞台に向けたまま使う用途を残す)。
+- 検証: `en.capsideways` に US165b を追加 (横にすると自動でオン、縦に戻るとオフ、縦のままボタンでオンにして 1.5 秒後も維持、横でボタンでオフにして維持)。`npm run build`、`astryx doctor --built dist` は 25 合格 / 失敗 0。`en.capsideways` (US165、US165b)、`en.captions`、`en.camzoom` の 8 件すべて合格。`cdk diff` は Web の成果物のみ。
+- 限界 (未確認): Playwright は viewport の縦横で media query を切り替えるだけで、実機の傾きセンサーや `screen.orientation` の発火は再現できない。実機での確認は未実施。また端末の自動回転が有効だと、画面そのものが横向きになり、そこで字幕をさらに 90 度回すと縦書きに見える可能性がある (この機能は、回転ロックで画面が縦のままのときを想定)。回転ロック中は OS が向きの変化を通知しないため、自動追従は働かない可能性もある。実機で要確認。
+
 限界: 実機での確認はしていない。Playwright の Chromium で回転後の外接矩形が画面内に収まることを見ただけで、実際のスマホの持ち方・読みやすさは未確認。回転中はツールバーの下の領域 (上 7.5rem、下 5.5rem) を字幕が避ける固定の余白で、機種によっては余る。回転は字幕のみで、写真撮影・レビュー画面は縦のまま。
