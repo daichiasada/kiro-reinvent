@@ -120,7 +120,16 @@
 .subs.history { max-height: calc(100% - 9rem); background: color-mix(in oklab, var(--color-background-body) 88%, transparent); }
 .sub-line { animation: pop 0.2s ease-out; overflow-wrap: anywhere; }
 .sub-line .ja { font-weight: 700; line-height: 1.35; text-wrap: pretty; }
-.sub-line .en { font-size: 0.55em; color: var(--color-text-secondary); margin-block-start: var(--spacing-0-5); }
+.sub-line .en { font-size: calc(1em - 2px); color: var(--color-text-secondary); margin-block-start: var(--spacing-0-5); }
+/* Issue #18: 横向き表示。スマホを縦に持ったまま字幕だけを90度回して横書きの画面として読む。
+   .captions を size container にして、回した後の幅 = 画面の高さ、高さ = 画面の幅 にする。 */
+.captions.sideways { container-type: size; }
+.captions.sideways .subs {
+  position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 2;
+  inline-size: 100cqh; block-size: 100cqw; max-height: none; box-sizing: border-box;
+  padding-inline: 7.5rem 5.5rem; justify-content: flex-end;
+  transform-origin: 0 0; transform: translateX(100cqw) rotate(90deg);
+}
 .sub-line.partial .ja { color: var(--color-text-accent); }
 .captions-footer { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); padding: var(--spacing-3) var(--spacing-4); background: var(--color-background-surface); border-block-start: var(--border-width, 1px) solid var(--color-border); }
 .status { flex: 1 1 0; min-width: 0; display: flex; }
@@ -266,7 +275,7 @@
   .camera-footer { flex-direction: column; justify-content: center; width: 15rem; flex: none; border-block-start: 0; border-inline-start: var(--border-width, 1px) solid var(--color-border); overflow-y: auto; }
   .camera-footer .footer-field { flex: none; width: 100%; }
   .tabbar-item { min-height: var(--target); flex-direction: row; justify-content: center; }
-  .zoom-ctl.cap { inset-block-start: calc(var(--spacing-2) + 3.25rem); inset-inline: auto var(--spacing-2); width: 45%; }
+  .zoom-ctl.cap { inset-block-start: calc(var(--spacing-2) + 3.25rem); inset-inline: auto var(--spacing-2); width: 40%; }
 }
 
 .caption-row { display: flex; align-items: center; gap: var(--spacing-2); }

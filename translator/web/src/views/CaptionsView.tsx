@@ -28,6 +28,7 @@ import { StandbyPanel } from './StandbyPanel';
  */
 export function CaptionsView() {
   const [mode, setMode] = useState<'subs' | 'standby'>('subs');
+  const [sideways, setSideways] = useState(false); // Issue #18: 字幕を横向き (90度) で表示
   const [camera, setCamera] = useState(true);
   const [size, setSize] = useState(26);
   const [history, setHistory] = useState(false);
@@ -161,7 +162,7 @@ export function CaptionsView() {
   }
 
   return (
-    <div className="captions has-mode">
+    <div className={`captions has-mode ${sideways ? 'sideways' : ''}`} data-testid="cap-root">
       {modeBar}
       {camera && <video ref={videoRef} className="bg-video" playsInline muted />}
       {camera && <ZoomControl z={zoom} className="cap" />}
@@ -169,6 +170,7 @@ export function CaptionsView() {
         <ToggleButton label="AR" icon={iconEl('camera')} isPressed={camera} onPressedChange={setCamera} data-testid="cap-ar" />
         <IconButton label="文字を小さく" icon={iconEl('textSmaller')} onClick={() => setSize((s) => Math.max(16, s - 4))} data-testid="cap-smaller" />
         <IconButton label="文字を大きく" icon={iconEl('textLarger')} onClick={() => setSize((s) => Math.min(48, s + 4))} data-testid="cap-larger" />
+        <ToggleButton label="画面の向き" icon={iconEl('rotate')} isPressed={sideways} onPressedChange={setSideways} data-testid="cap-rotate" />
         <ToggleButton label="履歴" icon={iconEl('history')} isPressed={history} onPressedChange={setHistory} data-testid="cap-history" />
         <Button label={copied ? 'コピー済' : 'コピー'} icon={iconEl(copied ? 'check' : 'copy')} onClick={copy} isDisabled={!live.items.length} data-testid="cap-copy" />
       </div>
