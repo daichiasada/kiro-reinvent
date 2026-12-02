@@ -17,7 +17,7 @@ import { ZoomControl } from './ZoomControl';
 import { isLandscapeNow, useCamera, useLandscape, useSimCaptions, useTranscriber, useWakeLock } from '../lib/hooks';
 import { errorMessage } from '../lib/aws';
 import { fileJpeg, frameJpeg, photoCaption, saveCaptionPhoto } from '../lib/captionPhoto';
-import { PhotoCropper } from './PhotoCropper';
+import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
 import { logCaptions, type CaptionsLogHandle } from '../lib/oplog/captionsLog';
 import type { CaptionLine } from '../lib/oplog/types';
 import { StandbyPanel } from './StandbyPanel';
@@ -50,8 +50,8 @@ export function CaptionsView() {
   const [thumb, setThumb] = useState<string | null>(null); // preview of the last photo (success feedback; a toast would cover the button)
   const [saved, setSaved] = useState('');
   const [toast, setToast] = useState(''); // 集中表示中は撮影数バッジとサムネイルを隠すので、保存したことをここで短く知らせる
-  const [crop, setCrop] = useState<{ id: string; blob: Blob } | null>(null); // Issue #25: 撮った写真をあとからトリミングする画面 (撮影のたびには開かない)
-  const [lastShot, setLastShot] = useState<{ id: string; blob: Blob } | null>(null);
+  const [crop, setCrop] = useState<{ id: string } | null>(null); // Issue #25: 撮った写真をあとからトリミングする画面 (撮影のたびには開かない)
+  const [lastShot, setLastShot] = useState<{ id: string; rev: number } | null>(null); // id only: the crop screen reads the current picture from the store, never a copy held here
   const stick = useRef(true); // 集中表示の字幕欄: 一番下を見ているときだけ自動で追従する
   const [clearConfirm, setClearConfirm] = useState(false);
   const [past, setPast] = useState(false); // Issue #22: 過去の字幕
@@ -126,6 +126,7 @@ export function CaptionsView() {
   // so the mic and the subtitles are not touched. Without it, the system camera app opens (the page goes to the background).
   // Issue #25: the photo is saved as taken, with no review screen (Issue #1 asked for crop before saving; that is replaced).
   // Cropping (and the optional OCR translation) happens later: the 保存 toast's トリミング button, 過去の字幕, or the memo.
+  const showThumb = (b: Blob) => setThumb((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(b); });
   const keep = async (cropped: Blob) => {
     const last = [...live.items].reverse().find((u) => !u.partial && u.original);
     const at = Date.now();
@@ -142,7 +143,7 @@ export function CaptionsView() {
     });
     setSaved(linked ? `写真を保存しました (${photoIds.current.length} 枚目)。この字幕の記録に付けました` : '写真をメモに保存しました');
     setToast(`写真を保存しました (${linked ? photoIds.current.length : 1} 枚目)`);
-    setLastShot({ id, blob: cropped });
+    setLastShot({ id, rev: 0 });
   };
   const shoot = async () => {
     if (saving || crop) return;
@@ -246,7 +247,8 @@ export function CaptionsView() {
       {toast && (
         <div className="cap-toast" role="status" data-testid="cap-toast">
           <span>{toast}</span>
-          {lastShot && <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop(lastShot)} data-testid="cap-toast-crop" />}
+          {lastShot && <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop({ id: lastShot.id })} data-testid="cap-toast-crop" />}
+          {lastShot && <RestoreOriginalButton id={lastShot.id} refresh={lastShot.rev} testId="cap-toast-restore" onRestored={(b) => { if (b) showThumb(b); setToast('元に戻しました'); setLastShot({ id: lastShot.id, rev: lastShot.rev + 1 }); }} />}
         </div>
       )}
       {flash && <div className="shutter-flash" aria-hidden="true" />}
@@ -266,10 +268,11 @@ export function CaptionsView() {
       />
       {crop && (
         <div className="cap-review-overlay">
-          <PhotoCropper id={crop.id} photo={crop.blob} onDone={(blob) => {
+          <PhotoCropper id={crop.id} onDone={(blob) => {
             if (blob) {
-              setLastShot({ id: crop.id, blob });
-              setThumb((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob); });
+              setLastShot({ id: crop.id, rev: (lastShot?.rev ?? 0) + 1 });
+              showThumb(blob);
+              setToast('トリミングしました'); // the toast offers 元に戻す for a few seconds
             }
             setCrop(null);
           }} />

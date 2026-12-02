@@ -2,6 +2,7 @@ import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sd
 import { getConfig } from '../config';
 import { myIdentityId, s3 } from './aws';
 import { run, type StoreName } from './db';
+import { blobStamp, needsUpload } from './backupDiff';
 import { putMissingIn } from './idbUtil';
 import { dumpOplogDb, restoreOplogDb } from './oplog/db';
 import { dumpTimelineDb, restoreTimelineDb } from './timeline/locLog';
@@ -11,8 +12,12 @@ import { dumpTimelineDb, restoreTimelineDb } from './timeline/locLog';
  * Private S3 bucket, one prefix per Cognito identity (IAM allows only that prefix). Opt-in, default OFF.
  *
  * Layout: backup/<identityId>/data.json (every row; Blobs replaced by {$blob, type}) and
- * backup/<identityId>/blobs/<store>/<rowId>/<field> (photos). Blobs are immutable per row id, so a later backup only
- * uploads the new ones. data.json is written last, so a half-finished backup never points at a missing photo.
+ * backup/<identityId>/blobs/<store>/<rowId>/<field> (photos). A photo entry also has <field> photoOriginal: the picture
+ * from before its first crop (Issue #25), uploaded as its own key so 元に戻す still works after a restore on a new phone.
+ * A blob is NOT immutable: a crop or 元に戻す replaces the picture under the same row id. A later backup uploads new blobs
+ * and blobs whose stamp (size + the entry's `rev` counter, see backupDiff.ts) differs from the last backup, so even a
+ * same-size change is uploaded again. The bucket is versioned, so S3 also keeps the replaced objects for 30 days.
+ * data.json is written last, so a half-finished backup never points at a missing photo.
  * Restore only ADDS rows that are missing on this device; it never overwrites or deletes local data.
  */
 export const BACKUP_SCHEMA = 'retranslate-backup';
@@ -29,7 +34,7 @@ const MAIN: { store: StoreName; key: string }[] = [
   { store: 'askThreads', key: 'id' },
   { store: 'recoAi', key: 'key' },
 ];
-const BLOB_FIELDS: Partial<Record<StoreName, string[]>> = { entries: ['photo'], camShots: ['image', 'thumb'] };
+const BLOB_FIELDS: Partial<Record<StoreName, string[]>> = { entries: ['photo', 'photoOriginal'], camShots: ['image', 'thumb'] };
 /** Small settings kept in localStorage that are worth carrying over. */
 const LOCAL_KEYS = ['currentReportId', 'timelineRec', 'oplogOn', 'oplogCaptionText', 'tlShowOps', 'convSettings'];
 
@@ -50,11 +55,15 @@ interface BackupFile {
   local: Record<string, string>;
   /** key -> bytes of every photo object this backup refers to */
   blobs: Record<string, number>;
+  /** key -> `<bytes>:<rev>`; absent in backups made before the fix round (read as rev 0) */
+  blobStamps?: Record<string, string>;
 }
 export interface BackupResult { rows: number; uploaded: number; photos: number; at: number }
 export interface RestoreResult { added: number; photos: number }
 export interface Progress { (done: number, total: number): void }
 
+/** Kept originals of cropped photos are not counted as extra photos in the screens. */
+const shown = (k: string) => !k.endsWith('/photoOriginal');
 const isRef = (v: unknown): v is BlobRef => !!v && typeof v === 'object' && typeof (v as BlobRef).$blob === 'string';
 
 export const isBackupConfigured = () => !!getConfig().backupBucket;
@@ -92,7 +101,7 @@ export async function remoteInfo(): Promise<{ createdAt: number; rows: number; p
   const f = await getRemote(await prefix());
   if (!f) return null;
   const rows = Object.values(f.main).reduce((a, r) => a + r.length, 0) + (f.timeline.fixes?.length ?? 0) + (f.oplog.ops?.length ?? 0);
-  return { createdAt: f.createdAt, rows, photos: Object.keys(f.blobs).length };
+  return { createdAt: f.createdAt, rows, photos: Object.keys(f.blobs).filter(shown).length };
 }
 
 export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
@@ -101,10 +110,10 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
   const p = await prefix();
   const prev = await getRemote(p).catch(() => undefined);
   const had = new Set(Object.keys(prev?.blobs ?? {}));
-  const hadSize = prev?.blobs ?? {};
 
   const main: BackupFile['main'] = {};
   const blobs: Record<string, number> = {};
+  const blobStamps: Record<string, string> = {};
   const toUpload: { key: string; blob: Blob }[] = [];
   let rows = 0;
   for (const { store, key } of MAIN) {
@@ -115,8 +124,10 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
         const v = row[f];
         if (v instanceof Blob) {
           const k = `${p}blobs/${store}/${String(row[key])}/${f}`;
+          const stamp = blobStamp(v.size, typeof row.rev === 'number' ? row.rev : undefined);
           blobs[k] = v.size;
-          if (!had.has(k) || hadSize[k] !== v.size) toUpload.push({ key: k, blob: v });
+          blobStamps[k] = stamp;
+          if (needsUpload(k, stamp, prev)) toUpload.push({ key: k, blob: v });
           out[f] = { $blob: k, type: v.type } satisfies BlobRef;
         }
       }
@@ -140,7 +151,7 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
     onProgress?.(++done, total);
   }
   const createdAt = Date.now();
-  const file: BackupFile = { schema: BACKUP_SCHEMA, version: BACKUP_VERSION, createdAt, main, timeline, oplog, local, blobs };
+  const file: BackupFile = { schema: BACKUP_SCHEMA, version: BACKUP_VERSION, createdAt, main, timeline, oplog, local, blobs, blobStamps };
   await s3().send(new PutObjectCommand({ Bucket: bucket, Key: `${p}data.json`, Body: JSON.stringify(file), ContentType: 'application/json' }));
   onProgress?.(total, total);
   localStorage.setItem(LAST_KEY, String(createdAt));
@@ -149,7 +160,7 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
   for (const k of had) {
     if (!(k in blobs)) await s3().send(new DeleteObjectCommand({ Bucket: bucket, Key: k })).catch(() => undefined);
   }
-  return { rows, uploaded: toUpload.length, photos: Object.keys(blobs).length, at: createdAt };
+  return { rows, uploaded: toUpload.length, photos: Object.keys(blobs).filter(shown).length, at: createdAt };
 }
 
 export async function restoreNow(onProgress?: Progress): Promise<RestoreResult> {

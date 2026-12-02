@@ -12,7 +12,7 @@ import { getCaptionText, listOps } from '../lib/oplog/log';
 import type { CaptionLine, CaptionsData, OpRecord } from '../lib/oplog/types';
 import { AppIcon, iconEl } from '../ui/icons';
 import { ZoomImage } from '../ui/ZoomFrame';
-import { PhotoCropper } from './PhotoCropper';
+import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
 
 /** One past captions run: the op-log record plus its saved lines (undefined = switch was off, or the text was pruned). */
 interface Run { rec: OpRecord; lines: CaptionLine[] }
@@ -95,7 +95,7 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const [lines, setLines] = useState<CaptionLine[] | null>(null);
   const [photos, setPhotos] = useState<{ id: string; url: string; blob: Blob }[]>([]);
   const [copied, setCopied] = useState(false);
-  const [crop, setCrop] = useState<{ id: string; blob: Blob } | null>(null);
+  const [crop, setCrop] = useState<{ id: string } | null>(null);
   const [reloaded, setReloaded] = useState(0);
   useEffect(() => {
     let alive = true;
@@ -127,7 +127,7 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
   if (crop) {
     return (
       <div className="crop-in-sheet" data-testid="cap-hist-crop">
-        <PhotoCropper id={crop.id} photo={crop.blob} onDone={(b) => { setCrop(null); if (b) setReloaded((n) => n + 1); }} />
+        <PhotoCropper id={crop.id} onDone={(b) => { setCrop(null); if (b) setReloaded((n) => n + 1); }} />
       </div>
     );
   }
@@ -151,7 +151,8 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
           {photos.map((p, i) => (
             <span key={p.id} className="cap-hist-photo-box">
               <ZoomImage className="cap-hist-photo" src={p.url} alt={`字幕中の写真 ${i + 1}`} />
-              <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop({ id: p.id, blob: p.blob })} data-testid="cap-hist-crop-btn" />
+              <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop({ id: p.id })} data-testid="cap-hist-crop-btn" />
+              <RestoreOriginalButton id={p.id} refresh={reloaded} testId="cap-hist-restore-btn" onRestored={() => setReloaded((n) => n + 1)} />
             </span>
           ))}
         </div>

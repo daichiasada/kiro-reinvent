@@ -1,4 +1,4 @@
-import { deleteEntry, saveEntry, type Entry } from '../db';
+import { deleteEntry, updateEntry, type Entry } from '../db';
 import { deletePlan, listPlans, nextPlan, savePlan, type PlanStatus } from '../events';
 import { deleteAskThread, deleteCamShot, deleteConvSession } from '../history';
 import { deleteOps } from '../oplog/log';
@@ -58,5 +58,6 @@ export async function deleteSource(it: TimelineItem) {
 
 /** Saves the text of a memo or the caption of a photo. */
 export async function editEntryText(entry: Entry, text: string) {
-  await saveEntry(entry.kind === 'photo' ? { ...entry, caption: text } : { ...entry, text });
+  // Re-read inside the write (one transaction): a copy of the entry held by the UI may predate a crop or another edit.
+  await updateEntry(entry.id, (cur) => (cur.kind === 'photo' ? { ...cur, caption: text } : { ...cur, text }));
 }

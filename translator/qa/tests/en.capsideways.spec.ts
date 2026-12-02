@@ -172,8 +172,11 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
       const loc = page.getByTestId(id);
       await expect(loc, id).toBeVisible();
       const b = (await loc.boundingBox())!;
+      expect(b.width, id).toBeGreaterThanOrEqual(40);
       expect(b.height, id).toBeGreaterThanOrEqual(40);
+      expect(b.x, id).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width, id).toBeLessThanOrEqual(vp.width + 1);
+      expect(b.y, id).toBeGreaterThanOrEqual(0);
       expect(b.y + b.height, id).toBeLessThanOrEqual(vp.height + 1);
       expect(await loc.evaluate((el) => { const r = el.getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!t && el.contains(t); }), `${id} covered`).toBe(true);
     }
@@ -240,6 +243,8 @@ for (const vp of [{ width: 412, height: 915 }, { width: 915, height: 412 }]) {
     expect(box.x).toBeGreaterThanOrEqual(-1);
     expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
     expect(box.height).toBeGreaterThan(vp.height * 0.8);
+    // The rotated layout spans the screen; the portrait focus column (US166) is 36-46% wide, so a column here would fail.
+    expect(box.width, 'sideways subtitles are nearly full width, not the right-hand column').toBeGreaterThan(vp.width * 0.8);
     await expect(page.locator('.subs .sub-line').first()).toBeVisible();
     for (const id of ['cap-toggle', 'cap-ar', 'cap-focus-exit', 'cap-photo']) {
       const loc = page.getByTestId(id);

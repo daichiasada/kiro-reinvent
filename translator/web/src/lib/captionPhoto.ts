@@ -1,4 +1,4 @@
-import { ensureCurrentReport, newId, run, saveEntry, type Entry } from './db';
+import { ensureCurrentReport, newId, run, saveEntry, updateEntry, type Entry } from './db';
 import { clampCrop, isFullCrop, type CropRect } from './cropMath';
 import { toJpeg } from './image';
 import { zoomCrop } from './zoomMath';
@@ -56,11 +56,38 @@ export async function saveCaptionPhoto(photo: Blob, caption: string, at = Date.n
   return id;
 }
 
-/** Issue #25: replaces the picture of a saved photo entry (after cropping it later). The id, time, caption and report
- * stay as they are, so the timeline, the memo and 過去の字幕 (all keyed by id) show the new picture. The old picture is only
- * overwritten by the single IndexedDB put, so a failure leaves the original in place. */
-export async function replaceCaptionPhoto(id: string, photo: Blob): Promise<void> {
+/** The picture a later crop starts from: the true original when one is kept (so a crop can be widened), else the photo. */
+export const cropSource = (e: Pick<Entry, 'photo' | 'photoOriginal'>) => e.photoOriginal ?? e.photo;
+
+/** Reads the current photo entry for the crop screen (never a blob held by the UI from before an earlier crop). */
+export async function loadPhotoEntry(id: string): Promise<Entry | undefined> {
   const e = await run<Entry | undefined>('entries', 'readonly', (s) => s.get(id));
-  if (!e || e.kind !== 'photo') throw new Error('写真が見つかりません');
-  await saveEntry({ ...e, photo });
+  return e && e.kind === 'photo' && e.photo ? e : undefined;
+}
+
+/** Issue #25: replaces the picture of a saved photo entry (after cropping it later). The id, time, caption and report
+ * stay as they are. The picture from before the FIRST crop is kept in `photoOriginal` and never overwritten by a later
+ * crop. Get and put run in one readwrite transaction (the entry is re-read inside it), so a caption edit or delete in
+ * between is not overwritten; a missing entry throws without writing, and a failed put leaves the entry as it was. */
+export async function replaceCaptionPhoto(id: string, photo: Blob): Promise<void> {
+  const ok = await updateEntry(id, (e) => {
+    if (e.kind !== 'photo' || !e.photo) throw new Error('写真が見つかりません');
+    return { ...e, photo, photoOriginal: e.photoOriginal ?? e.photo, rev: (e.rev ?? 0) + 1 };
+  });
+  if (!ok) throw new Error('写真が見つかりません');
+}
+
+/** 元に戻す: puts the kept original back as the displayed photo in one atomic write. The original is then the photo
+ * itself, so `photoOriginal` is dropped (no duplicate bytes); the next crop keeps it again. Returns the restored blob,
+ * or undefined when there was no original (nothing is written). */
+export async function restoreCaptionPhoto(id: string): Promise<Blob | undefined> {
+  let restored: Blob | undefined;
+  const ok = await updateEntry(id, (e) => {
+    if (e.kind !== 'photo' || !e.photoOriginal) return e;
+    restored = e.photoOriginal;
+    const { photoOriginal: _gone, ...rest } = e;
+    return { ...rest, photo: restored, rev: (e.rev ?? 0) + 1 };
+  });
+  if (!ok) throw new Error('写真が見つかりません');
+  return restored;
 }

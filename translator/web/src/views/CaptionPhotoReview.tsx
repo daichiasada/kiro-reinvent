@@ -177,7 +177,7 @@ export function CaptionPhotoReview({ photo, onSave, onRetake, onCancel }: {
         {boxes && <Badge variant="neutral" label={`${boxes.length} 件`} />}
       </div>
       {translateError && <Text size="sm" color="accent" textWrap="pretty">{`読み取れませんでした: ${translateError}`}</Text>}
-      {saveError && <Text size="sm" color="accent" textWrap="pretty">{`保存できませんでした: ${saveError}`}</Text>}
+      {saveError && <Text size="sm" color="accent" textWrap="pretty" role="alert" data-testid="cap-review-error">{`保存できませんでした: ${saveError}`}</Text>}
       <div className="cap-review-actions">
         {onRetake && <Button label="撮り直す" icon={iconEl('aperture')} onClick={onRetake} isDisabled={saving} data-testid="cap-review-retake" />}
         <Button label="キャンセル" onClick={onCancel} isDisabled={saving} data-testid="cap-review-cancel" />

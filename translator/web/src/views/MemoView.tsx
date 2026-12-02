@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import {
   createReport, defaultTitle, deleteEntry, deleteReport, getCurrentReportId, getMemoDraft, getReport, listEntries, listReports, newId,
-  saveEntry, saveReport, setCurrentReportId, setMemoDraft, type Entry, type Report,
+  saveEntry, saveReport, updateEntry, setCurrentReportId, setMemoDraft, type Entry, type Report,
 } from '../lib/db';
 import { openTab } from '../lib/events';
 import { useTranscriber, useWakeLock } from '../lib/hooks';
@@ -26,7 +26,7 @@ import { TextArea as Textarea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
 import { AppIcon, iconEl } from '../ui/icons';
-import { PhotoCropper } from './PhotoCropper';
+import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
 import './talk.css';
 
 /** Voice memos (Japanese) + photos → AI-written trip report. */
@@ -170,7 +170,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
 
   const [crop, setCrop] = useState<Entry | null>(null);
   const update = async (e: Entry, patch: Partial<Entry>) => {
-    await saveEntry({ ...e, ...patch });
+    await updateEntry(e.id, (cur) => ({ ...cur, ...patch })); // re-read inside the write: `e` may predate a crop
     await reload();
   };
   const remove = async (e: Entry) => {
@@ -218,7 +218,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
     <div className="memo">
       {crop && (
         <div className="crop-later-overlay" data-testid="memo-crop">
-          <PhotoCropper id={crop.id} photo={crop.photo!} onDone={(b) => { setCrop(null); if (b) void reload(); }} />
+          <PhotoCropper id={crop.id} onDone={(b) => { setCrop(null); if (b) void reload(); }} />
         </div>
       )}
       <header className="memo-head">
@@ -252,6 +252,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
                 <>
                   <Thumb blob={e.photo!} />
                   <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop(e)} data-testid="memo-entry-crop" />
+                  <RestoreOriginalButton id={e.id} refresh={e.rev ?? 0} testId="memo-entry-restore" onRestored={() => void reload()} />
                   <CaptionField
                     id={e.id}
                     initial={e.caption ?? ''}

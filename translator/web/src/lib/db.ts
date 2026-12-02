@@ -19,6 +19,10 @@ export interface Entry {
   text?: string;
   photo?: Blob;
   caption?: string;
+  /** Issue #25 fix round: the photo as it was before the FIRST crop (kept so a crop can be undone or widened). Never in exports/shares. */
+  photoOriginal?: Blob;
+  /** Counts how often `photo` was replaced (crop / restore). Lets the backup tell a same-size change from no change. */
+  rev?: number;
 }
 
 const DB_NAME = 'retranslate';
@@ -104,6 +108,40 @@ export async function saveEntry(e: Entry) {
   await run('entries', 'readwrite', (s) => void s.put(e));
   const r = await getReport(e.reportId);
   if (r) await saveReport({ ...r, updatedAt: Date.now() });
+}
+
+/**
+ * Read-modify-write of one entry in a SINGLE readwrite transaction (the entry is re-read inside it), so a concurrent
+ * edit or delete is never overwritten with an older copy. `fn` returns the entry to store; if it throws, nothing is
+ * written and the error is rethrown. Returns false (and writes nothing) when the entry no longer exists.
+ */
+export async function updateEntry(id: string, fn: (current: Entry) => Entry): Promise<boolean> {
+  let found: Entry | undefined;
+  let failure: unknown;
+  try {
+    await run('entries', 'readwrite', (s) => {
+      const g = s.get(id);
+      g.onsuccess = () => {
+        const cur = g.result as Entry | undefined;
+        if (!cur) return;
+        try {
+          s.put(fn(cur));
+          found = cur;
+        } catch (err) {
+          failure = err;
+          s.transaction.abort();
+        }
+      };
+    });
+  } catch (err) {
+    throw failure ?? err;
+  }
+  if (!found) return false;
+  try {
+    const r = await getReport(found.reportId);
+    if (r) await saveReport({ ...r, updatedAt: Date.now() });
+  } catch { /* the entry itself is saved; only the report's "updated" time is stale */ }
+  return true;
 }
 
 export const deleteEntry = (id: string) => run('entries', 'readwrite', (s) => void s.delete(id));
