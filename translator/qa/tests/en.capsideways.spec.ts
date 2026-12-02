@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goTab, trackMedia } from './helpers';
+import { goTab, liveTracks, trackMedia } from './helpers';
 
 // Issue #18: 字幕の横向き表示ボタン、日本語を英語より 3 割大きく。
 test('US165 captions: sideways button rotates the subtitles and ja is 30% larger than en', async ({ page }) => {
@@ -75,4 +75,50 @@ test('US165b captions: sideways follows the device orientation, the button still
   await expect(root).not.toHaveClass(/sideways/);
   await page.waitForTimeout(1500);
   await expect(root).not.toHaveClass(/sideways/);
+});
+
+// Issue #23: 集中表示。カメラと字幕だけを残し、メニュー (モード切替・ツールバー・フッター・下のタブ) を隠す。
+test('US166 captions: focus mode shows only camera and subtitles, a tap restores the UI, and captions keep running', async ({ page }) => {
+  await trackMedia(page);
+  await page.goto('/');
+  await goTab(page, 'subs');
+  await page.getByTestId('cap-toggle').click();
+  await expect(page.locator('.sub-line .ja').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('cap-toggle')).toHaveAttribute('aria-pressed', 'true');
+  const lines = () => page.locator('.sub-line').count();
+  const before = await lines();
+
+  await page.getByTestId('cap-focus').click();
+  // Hidden: mode switch, toolbar, footer (incl. the mic toggle), bottom tab bar.
+  for (const loc of [page.getByTestId('cap-mode-subs'), page.getByTestId('cap-ar'), page.getByTestId('cap-toggle'), page.getByTestId('cap-photo'), page.getByTestId('nav-more')]) {
+    await expect(loc).toBeHidden();
+  }
+  // Kept: camera and subtitle text, and the way out.
+  await expect(page.locator('video.bg-video')).toBeVisible();
+  await expect(page.locator('.sub-line .ja').first()).toBeVisible();
+  await expect(page.getByTestId('cap-focus-exit')).toBeVisible();
+  // The session was not interrupted: both media tracks are still live and new lines keep arriving.
+  expect(await liveTracks(page)).toContain('audio');
+  await expect.poll(lines, { timeout: 30_000 }).toBeGreaterThanOrEqual(before);
+
+  // Tapping the subtitles brings everything back, with the mic still running.
+  await page.locator('.sub-line').first().click();
+  await expect(page.getByTestId('cap-toggle')).toBeVisible();
+  await expect(page.getByTestId('cap-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('nav-more')).toBeVisible();
+  await expect(page.getByTestId('cap-focus-exit')).toHaveCount(0);
+
+  // The exit button and Esc also work.
+  await page.getByTestId('cap-focus').click();
+  await expect(page.getByTestId('cap-toggle')).toBeHidden();
+  await page.getByTestId('cap-focus-exit').click();
+  await expect(page.getByTestId('cap-toggle')).toBeVisible();
+  await page.getByTestId('cap-focus').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('cap-toggle')).toBeVisible();
+
+  // Mic can still be stopped after leaving focus mode.
+  await page.getByTestId('cap-toggle').click();
+  await expect(page.getByTestId('cap-toggle')).toHaveAttribute('aria-pressed', 'false');
+  expect(await liveTracks(page)).not.toContain('audio');
 });

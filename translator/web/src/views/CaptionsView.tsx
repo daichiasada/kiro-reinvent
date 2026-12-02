@@ -35,6 +35,9 @@ export function CaptionsView() {
   const [camera, setCamera] = useState(true);
   const [size, setSize] = useState(26);
   const [history, setHistory] = useState(false);
+  // Issue #23: 集中表示。カメラと字幕だけを残し、メニュー (モード切替・ツールバー・フッター・下のタブ) を隠す。
+  // 画面のどこをタップしても (または Esc / 右上の小さな終了ボタンで) 元に戻る。隠すだけで再マウントしないので、字幕の受信は止まらない。
+  const [focus, setFocus] = useState(false);
   const [copied, setCopied] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -54,6 +57,19 @@ export function CaptionsView() {
   const rootRef = useRef<HTMLDivElement>(null);
   const zoom = useCameraZoom(videoRef, rootRef, camera);
   useWakeLock(t.state !== 'idle' && mode === 'subs');
+
+  // 下のタブバーとページ見出しは App 側にあるため、html の属性経由で隠す。
+  useEffect(() => {
+    if (!focus) return;
+    const root = document.documentElement;
+    root.dataset.capFocus = '1';
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFocus(false); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      delete root.dataset.capFocus;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [focus]);
 
   const visible = history ? live.items : live.items.slice(-3);
   useEffect(() => {
@@ -165,7 +181,11 @@ export function CaptionsView() {
   }
 
   return (
-    <div className={`captions has-mode ${sideways ? 'sideways' : ''}`} data-testid="cap-root">
+    <div
+      className={`captions has-mode ${sideways ? 'sideways' : ''} ${focus ? 'focus' : ''}`}
+      data-testid="cap-root"
+      onClick={focus ? () => setFocus(false) : undefined}
+    >
       {modeBar}
       {camera && <video ref={videoRef} className="bg-video" playsInline muted />}
       {camera && <ZoomControl z={zoom} className="cap" />}
@@ -174,9 +194,15 @@ export function CaptionsView() {
         <IconButton label="文字を小さく" icon={iconEl('textSmaller')} onClick={() => setSize((s) => Math.max(16, s - 4))} data-testid="cap-smaller" />
         <IconButton label="文字を大きく" icon={iconEl('textLarger')} onClick={() => setSize((s) => Math.min(48, s + 4))} data-testid="cap-larger" />
         <ToggleButton label="画面の向き" icon={iconEl('rotate')} isPressed={sideways} onPressedChange={setSideways} data-testid="cap-rotate" />
+        <ToggleButton label="集中表示" icon={iconEl('maximize')} isPressed={focus} onPressedChange={setFocus} data-testid="cap-focus" />
         <ToggleButton label="履歴" icon={iconEl('history')} isPressed={history} onPressedChange={setHistory} data-testid="cap-history" />
         <Button label={copied ? 'コピー済' : 'コピー'} icon={iconEl(copied ? 'check' : 'copy')} onClick={copy} isDisabled={!live.items.length} data-testid="cap-copy" />
       </div>
+      {focus && (
+        <div className="cap-focus-exit">
+          <IconButton label="集中表示を終了 (画面をタップ)" icon={iconEl('minimize')} variant="ghost" onClick={() => setFocus(false)} data-testid="cap-focus-exit" />
+        </div>
+      )}
       {camError && camera && (
         <div className="floating-note"><Banner status="error" title="カメラを使えません" description={camError} collapsible={false} /></div>
       )}
