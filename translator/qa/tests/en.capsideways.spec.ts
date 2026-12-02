@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goTab, liveTracks, shotDir, trackMedia } from './helpers';
+import { goTab, liveTracks, shotDir, storeCount, trackMedia } from './helpers';
 
 // Issue #18: 字幕の横向き表示ボタン、日本語を英語より 3 割大きく。
 test('US165 captions: sideways button rotates the subtitles and ja is 30% larger than en', async ({ page }) => {
@@ -92,14 +92,14 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
 
     await page.getByTestId('cap-focus').click();
     // Hidden: mode switch, the rest of the toolbar, photo/clear, bottom tab bar.
-    for (const loc of [page.getByTestId('cap-mode-subs'), page.getByTestId('cap-smaller'), page.getByTestId('cap-rotate'), page.getByTestId('cap-photo'), page.getByTestId('cap-clear'), page.getByTestId('nav-more')]) {
+    for (const loc of [page.getByTestId('cap-mode-subs'), page.getByTestId('cap-smaller'), page.getByTestId('cap-rotate'), page.getByTestId('cap-clear'), page.getByTestId('cap-photo-count'), page.getByTestId('nav-more')]) {
       await expect(loc).toBeHidden();
     }
     // Kept: camera, subtitles, start/stop, camera toggle, exit. Each is at least 40px and none covers the subtitles.
     await expect(page.locator('video.bg-video')).toBeVisible();
     await expect(page.locator('.sub-line .ja').first()).toBeVisible();
     const subs = (await page.locator('.subs').boundingBox())!;
-    for (const id of ['cap-toggle', 'cap-ar', 'cap-focus-exit']) {
+    for (const id of ['cap-toggle', 'cap-ar', 'cap-focus-exit', 'cap-photo']) {
       const loc = page.getByTestId(id);
       await expect(loc).toBeVisible();
       const b = (await loc.boundingBox())!;
@@ -120,6 +120,41 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     await page.locator('.sub-line').first().click();
     await page.locator('video.bg-video').click({ position: { x: 20, y: 200 }, force: true });
     await expect(page.getByTestId('cap-focus-exit')).toBeVisible();
+
+    // Issue #23 (follow-up): the photo button stays in focus mode. It opens the review screen, saving stores the photo,
+    // a toast confirms it (the thumbnail and count badge stay hidden), and the mic and focus mode are untouched.
+    const photoCount = async () => Math.max(0, await storeCount(page, 'entries'));
+    const photosBefore = await photoCount();
+    const micBox = (await page.getByTestId('cap-toggle').boundingBox())!;
+    const photoBox = (await page.getByTestId('cap-photo').boundingBox())!;
+    expect(Math.abs(photoBox.y + photoBox.height / 2 - (micBox.y + micBox.height / 2))).toBeLessThan(20);
+    expect(photoBox.x + photoBox.width <= micBox.x || micBox.x + micBox.width <= photoBox.x).toBe(true);
+    await page.getByTestId('cap-photo').click();
+    await expect(page.getByTestId('cap-review')).toBeVisible();
+    for (const id of ['cap-review-save', 'cap-review-cancel']) {
+      const loc = page.getByTestId(id);
+      await expect(loc, id).toBeVisible();
+      const b = (await loc.boundingBox())!;
+      expect(b.height, id).toBeGreaterThanOrEqual(40);
+      expect(b.width, id).toBeGreaterThanOrEqual(40);
+      expect(b.x, id).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, id).toBeLessThanOrEqual(vp.width + 1);
+      expect(b.y, id).toBeGreaterThanOrEqual(0);
+      expect(b.y + b.height, id).toBeLessThanOrEqual(vp.height + 1);
+      // Nothing covers the button: the element at its centre is the button itself.
+      expect(await loc.evaluate((el) => { const r = el.getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!t && el.contains(t); }), `${id} covered`).toBe(true);
+    }
+    await page.screenshot({ path: `${shotDir}/focus-review-${vp.width}x${vp.height}.png` });
+    await page.getByTestId('cap-review-save').click();
+    await expect(page.getByTestId('cap-review')).toHaveCount(0);
+    await expect(page.getByTestId('cap-toast')).toContainText('写真を保存しました');
+    await page.screenshot({ path: `${shotDir}/focus-toast-${vp.width}x${vp.height}.png` });
+    await expect.poll(photoCount).toBe(photosBefore + 1);
+    await expect(page.getByTestId('cap-photo-thumb')).toBeHidden();
+    await expect(page.getByTestId('cap-focus-exit')).toBeVisible();
+    await expect(page.getByTestId('cap-toggle')).toHaveAttribute('aria-pressed', 'true');
+    expect(await liveTracks(page)).toContain('audio');
+    await expect(page.getByTestId('cap-toast')).toHaveCount(0, { timeout: 6000 });
 
     // Stop and restart captions from focus mode; the mic track follows.
     await page.getByTestId('cap-toggle').click();
@@ -146,7 +181,7 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     await expect(page.getByTestId('nav-more')).toBeVisible();
     await expect(page.getByTestId('cap-toggle')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('cap-focus').click();
-    await expect(page.getByTestId('cap-photo')).toBeHidden();
+    await expect(page.getByTestId('cap-clear')).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('cap-photo')).toBeVisible();
 

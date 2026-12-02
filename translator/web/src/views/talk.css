@@ -103,13 +103,16 @@
 
 /* Issue #23: 集中表示。カメラ映像と字幕を残し、操作は 字幕の開始/停止 (下中央)・カメラ (左上)・終了 (右上) だけにする。
    隠すだけ (display:none) で再マウントしないので録音と字幕は続く。画面タップでは終了しない (操作中に抜けないため)。 */
-.captions.focus .cap-mode, .captions.focus .zoom-ctl, .captions.focus .toolbar > :not([data-testid='cap-ar']), .captions.focus .captions-footer > :not(.mic) { display: none; }
+.captions.focus .cap-mode, .captions.focus .zoom-ctl, .captions.focus .toolbar > :not([data-testid='cap-ar']), .captions.focus .captions-footer > :not(.mic):not(.cap-photo), .captions.focus .cap-photo .cap-thumb-box, .captions.focus .cap-photo .astryx-badge { display: none; }
 .captions.focus .toolbar { inset-block-start: max(var(--spacing-2), env(safe-area-inset-top)); inset-inline: var(--spacing-2) auto; overflow: visible; }
 .captions.focus .toolbar > [data-testid='cap-ar'] { background: color-mix(in oklab, var(--color-background-body) 55%, transparent); }
+.captions.focus .captions-footer > .cap-photo { flex: none; margin-inline-start: var(--spacing-3); }
 .captions.focus .captions-footer { background: transparent; border: 0; justify-content: center; padding-block: var(--spacing-2) max(var(--spacing-2), env(safe-area-inset-bottom)); }
 .captions.focus .floating-note { inset-block-start: 4rem; }
 .captions.focus .subs { max-height: 75%; }
 .cap-focus-exit { position: absolute; inset-block-start: max(var(--spacing-2), env(safe-area-inset-top)); inset-inline-end: var(--spacing-2); z-index: 6; opacity: 0.7; }
+/* 集中表示で写真を保存したときの短い通知 (バッジとサムネイルは隠すため)。 */
+.cap-toast { position: absolute; inset-inline: var(--spacing-3); inset-block-end: 5rem; z-index: 8; margin-inline: auto; inline-size: fit-content; max-inline-size: calc(100% - 2 * var(--spacing-3)); padding: var(--spacing-2) var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-surface); border: 1px solid var(--color-border-emphasized); pointer-events: none; text-align: center; }
 html[data-cap-focus] .tabbar, html[data-cap-focus] .page-title { display: none; }
 
 /* ---------- Announcement standby (字幕 tab, 待ち受け) ---------- */
@@ -266,6 +269,9 @@ html[data-cap-focus] .tabbar, html[data-cap-focus] .page-title { display: none; 
 .cap-review-row { display: flex; align-items: center; gap: var(--spacing-2); flex-wrap: wrap; }
 .cap-review-actions { display: flex; gap: var(--spacing-2); flex-wrap: wrap; margin-block-start: auto; padding-block-start: var(--spacing-2); }
 .cap-review-actions > :last-child { flex: 1; }
+/* Issue #23: 横向きの低い画面でも 保存/キャンセル が画面内に収まるよう、操作行を下に固定し、写真を少し小さくする。 */
+.cap-review-actions { position: sticky; inset-block-end: 0; z-index: 2; background: var(--color-background-body); padding-block-end: var(--spacing-1); }
+@media (orientation: landscape) and (max-height: 520px) { .cap-review-stage, .cap-review-stage img { max-height: 42dvh; } }
 .cap-review-overlay { position: absolute; inset: 0; z-index: 10; background: var(--color-background-body); }
 
 /* ---------- Camera zoom (Issue #5) ---------- */

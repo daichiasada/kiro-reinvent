@@ -48,6 +48,7 @@ export function CaptionsView() {
   const [saving, setSaving] = useState(false);
   const [thumb, setThumb] = useState<string | null>(null); // preview of the last photo (success feedback; a toast would cover the button)
   const [saved, setSaved] = useState('');
+  const [toast, setToast] = useState(''); // 集中表示中は撮影数バッジとサムネイルを隠すので、保存したことをここで短く知らせる
   const [review, setReview] = useState<Blob | null>(null); // a just-taken photo, shown for cropping/translation before it is kept
   const [clearConfirm, setClearConfirm] = useState(false);
 
@@ -70,6 +71,12 @@ export function CaptionsView() {
       window.removeEventListener('keydown', onKey);
     };
   }, [focus]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(''), 2500);
+    return () => clearTimeout(id);
+  }, [toast]);
 
   const visible = history ? live.items : live.items.slice(-3);
   useEffect(() => {
@@ -127,6 +134,7 @@ export function CaptionsView() {
       return URL.createObjectURL(cropped);
     });
     setSaved(linked ? `写真を保存しました (${photoIds.current.length} 枚目)。この字幕の記録に付けました` : '写真をメモに保存しました');
+    setToast(`写真を保存しました (${linked ? photoIds.current.length : 1} 枚目)`);
     setReview(null);
   };
   const shoot = async () => {
@@ -221,6 +229,7 @@ export function CaptionsView() {
         ))}
       </div>
 
+      {focus && toast && <div className="cap-toast" role="status" data-testid="cap-toast">{toast}</div>}
       {flash && <div className="shutter-flash" aria-hidden="true" />}
       <input
         ref={fileRef}
