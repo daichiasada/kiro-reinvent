@@ -15,6 +15,8 @@ import { ensureCurrentReport, newId, saveEntry } from '../lib/db';
 import { listPlans, listUserEvents, loadBundled, type AppEvent } from '../lib/events';
 import { blobToDataUrl } from '../lib/image';
 import { download } from '../lib/report';
+import { listCamShots, type CamShot } from '../lib/history';
+import { HANDOFF_TTL_DAYS, isHandoffConfigured, pullInto, sendPhotos } from '../lib/handson/handoff';
 import { isScreenCaptureSupported, ocrImage, startScreenCapture, type ScreenCapture } from '../lib/handson/capture';
 import {
   deleteLab, deleteShot, getLab, listLabs, listShots, newLabId, patchShot, saveLab, saveShot, type Lab, type Shot,
@@ -72,6 +74,7 @@ function LabList({ labs, onOpen }: { labs: Lab[]; onOpen: (id: string) => void }
           <Selector label="参加するセッション (任意)" options={options} value={sessionId} onChange={setSessionId} hasClear placeholder="選ばない" presentation="adaptive" width="100%" data-testid="handson-session" />
         )}
         <Button label="ハンズオンを始める" icon={iconEl('plus')} variant="primary" width="100%" onClick={start} data-testid="handson-start" />
+        <PhoneSend />
         {labs.length === 0 ? (
           <Text color="secondary" textWrap="pretty">PC でハンズオンの画面を共有して取り込み、読み取った文字と一緒にこの端末へ保存します。あとでメモや報告書、スライドに使えます。データはこの端末の中だけに保存されます。</Text>
         ) : (
@@ -94,6 +97,69 @@ function LabList({ labs, onOpen }: { labs: Lab[]; onOpen: (id: string) => void }
   );
 }
 
+/** Phone side: pick camera-tab photos and put them in the cloud hand-off area; a PC pulls them into a lab (phase 2). */
+function PhoneSend() {
+  const [open, setOpen] = useState(false);
+  const [photos, setPhotos] = useState<(CamShot & { url: string })[]>([]);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const showToast = useToast();
+  const urls = useRef<string[]>([]);
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+  if (!isHandoffConfigured()) return null;
+
+  const toggleOpen = async () => {
+    if (open) { setOpen(false); return; }
+    const rows = await listCamShots();
+    urls.current.forEach((u) => URL.revokeObjectURL(u));
+    const views = rows.map((c) => ({ ...c, url: URL.createObjectURL(c.thumb) }));
+    urls.current = views.map((v) => v.url);
+    setPhotos(views);
+    setPicked(new Set());
+    setOpen(true);
+  };
+  const send = async () => {
+    setBusy(true);
+    try {
+      const r = await sendPhotos(photos.filter((p) => picked.has(p.id)));
+      showToast({ body: `${r.sent} 枚を送りました。PC のハンズオンで「スマホからの取り込みを確認」を押してください`, type: 'info', isAutoHide: true });
+      setPicked(new Set());
+      setOpen(false);
+    } catch (e) {
+      showToast({ body: `送れませんでした: ${errorMessage(e)}`, type: 'error', isAutoHide: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button label={open ? '写真を選ぶのをやめる' : 'スマホの写真を PC に送る'} icon={iconEl('camera')} onClick={() => void toggleOpen()} data-testid="handson-send-toggle" />
+      {open && (
+        <Stack className="handson-send" gap={0} data-testid="handson-send">
+          <Text size="xsm" color="secondary" textWrap="pretty">カメラタブの写真から、送るものを選びます。選んだ写真は、あなただけが読めるクラウドの領域に置かれ、{HANDOFF_TTL_DAYS} 日で自動的に消えます。写真に写っているアカウント ID やキーに気をつけてください。</Text>
+          {photos.length === 0 ? (
+            <Text color="secondary">カメラタブで撮った写真がまだありません。</Text>
+          ) : (
+            <div className="handson-picks">
+              {photos.map((p) => (
+                <button
+                  key={p.id} type="button" className="handson-pick" aria-pressed={picked.has(p.id)} data-testid="handson-pick"
+                  aria-label={`${dateLabel(p.at)} ${clock(p.at)} の写真`}
+                  onClick={() => setPicked((s) => { const n = new Set(s); if (!n.delete(p.id)) n.add(p.id); return n; })}
+                >
+                  <img src={p.url} alt="" />
+                </button>
+              ))}
+            </div>
+          )}
+          <Button label={`選んだ ${picked.size} 枚を送る`} icon={iconEl('upload')} variant="primary" isLoading={busy} isDisabled={picked.size === 0} onClick={() => void send()} data-testid="handson-send-go" />
+        </Stack>
+      )}
+    </>
+  );
+}
+
 type ShotView = Shot & { url: string };
 
 function LabDetail({ labId, onBack }: { labId: string; onBack: () => void }) {
@@ -103,6 +169,7 @@ function LabDetail({ labId, onBack }: { labId: string; onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [ocring, setOcring] = useState<Set<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pulling, setPulling] = useState(false);
   const cap = useRef<ScreenCapture | null>(null);
   const urls = useRef<string[]>([]);
   const alive = useRef(true);
@@ -176,6 +243,20 @@ function LabDetail({ labId, onBack }: { labId: string; onBack: () => void }) {
     }
   };
 
+  const pull = async () => {
+    setPulling(true);
+    try {
+      const r = await pullInto(labId);
+      await reload();
+      if (!alive.current) return;
+      const failed = r.failed ? `。${r.failed} 枚は取り込めませんでした` : '';
+      flash(r.added ? `スマホの写真を ${r.added} 枚取り込みました${failed}` : `新しいスマホの写真はありません${failed}`, r.failed ? 'error' : 'info');
+    } catch (e) {
+      if (alive.current) flash(`スマホからの取り込みを確認できませんでした: ${errorMessage(e)}`, 'error');
+    } finally {
+      if (alive.current) setPulling(false);
+    }
+  };
   const endLab = async () => {
     if (!lab) return;
     const next = { ...lab, endedAt: lab.endedAt ? undefined : Date.now() };
@@ -230,6 +311,7 @@ function LabDetail({ labId, onBack }: { labId: string; onBack: () => void }) {
       <Stack className="handson-scroll" gap={0}>
         <Button label="一覧に戻る" icon={iconEl('back')} variant="ghost" onClick={onBack} data-testid="handson-back" />
         <LabTitle title={lab.title} onCommit={rename} />
+        <Button label="スマホからの取り込みを確認" icon={iconEl('refresh')} isLoading={pulling} isDisabled={!isHandoffConfigured()} onClick={pull} data-testid="handson-pull" />
         {!supported && (
           <Banner status="info" title="この端末では画面を共有できません" description="画面の共有は PC のブラウザ (Chrome・Edge・Firefox など) で使えます。スマホでは、PC で取り込んだ内容を見る使い方になります。" collapsible={false} data-testid="handson-unsupported" />
         )}
@@ -250,7 +332,7 @@ function LabDetail({ labId, onBack }: { labId: string; onBack: () => void }) {
         {shots.map((s) => (
           <Stack className="handson-shot" gap={0} key={s.id} data-testid="handson-shot">
             <Stack className="handson-shot-head" gap={0}>
-              <Text type="label">{`手順 ${steps.get(s.id)} ・ ${clock(s.at)}`}</Text>
+              <Text type="label">{`手順 ${steps.get(s.id)} ・ ${clock(s.at)}${s.source === 'phone' ? ' ・ スマホの写真' : ''}`}</Text>
               <IconButton label="この取り込みを削除" icon={iconEl('trash')} variant="ghost" onClick={async () => { await deleteShot(s.id); await reload(); }} data-testid="handson-shot-delete" />
             </Stack>
             <img className="handson-thumb" src={s.url} alt={`手順 ${steps.get(s.id)} の画面`} data-testid="handson-thumb" />

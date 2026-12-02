@@ -13,7 +13,7 @@ const entry = join(dir, 'entry.ts');
 // and extracting linesInReadingOrder from the source text of capture.ts through a stub for ../aws.
 writeFileSync(join(dir, 'aws-stub.ts'), 'export const rekognition = () => ({ send: async () => ({}) });');
 writeFileSync(join(dir, 'rek-stub.ts'), 'export class DetectTextCommand { constructor(public i: unknown) {} }');
-writeFileSync(entry, [`export * from '${lib}/slides.ts';`, `export { linesInReadingOrder } from '${lib}/capture.ts';`].join('\n'));
+writeFileSync(entry, [`export * from '${lib}/slides.ts';`, `export * from '${lib}/handoffKeys.ts';`, `export { linesInReadingOrder } from '${lib}/capture.ts';`].join('\n'));
 const b = await rolldown({
   input: entry, platform: 'node', logLevel: 'silent',
   resolve: { alias: { '@aws-sdk/client-rekognition': join(dir, 'rek-stub.ts') } },
@@ -84,5 +84,9 @@ const det = (t, top, left, type = 'LINE') => ({ Type: type, DetectedText: t, Geo
 eq(H.linesInReadingOrder([det('B', 0.5, 0.1), det('word', 0.1, 0.1, 'WORD'), det('right', 0.1, 0.6), det('A', 0.1, 0.1)]), 'A\nright\nB', 'reading order, lines only');
 eq(H.linesInReadingOrder([]), '', 'no text');
 
+// hand-off key listing (phase 2)
+const P = 'backup/ap-1:abc/handson/inbox/';
+eq(H.pendingIds([`${P}a1.json`, `${P}a1.jpg`, `${P}b2.jpg`, `${P}c3.json`, `${P}../x.json`, `${P}d/e.json`, 'backup/ap-1:abc/data.json', `other/${P}z.json`, `${P}.json`], P, new Set(['c3'])), ['a1'], 'only complete, valid, not-yet-imported ids');
+eq(H.pendingIds([], P, new Set()), [], 'empty listing');
 if (failures) { console.error(`${failures} handson check(s) failed`); process.exit(1); }
 console.log('handson-check: ok');

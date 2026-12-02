@@ -104,3 +104,17 @@ export async function deleteLab(id: string): Promise<void> {
     tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
   });
 }
+
+/** Adds a shot only when its id is not stored yet (never overwrites). Returns whether it was added. */
+export function addShotIfMissing(s: Shot): Promise<boolean> {
+  return db().then((d) => new Promise<boolean>((resolve, reject) => {
+    const tx = d.transaction('shots', 'readwrite');
+    let added = false;
+    const req = tx.objectStore('shots').add(s);
+    req.onsuccess = () => { added = true; };
+    req.onerror = (e) => { if (req.error?.name === 'ConstraintError') e.preventDefault(); };
+    tx.oncomplete = () => resolve(added);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
+  }));
+}

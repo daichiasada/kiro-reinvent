@@ -1,6 +1,6 @@
 import { expect, test, devices, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { checkLayout } from './helpers';
+import { checkLayout, goTab, storeCount } from './helpers';
 
 // ハンズオン tab (Issue #16, phase 1). Real getDisplayMedia needs a human to pick a screen, so these tests
 // replace navigator.mediaDevices.getDisplayMedia with a stub that returns a canvas MediaStream showing lab-like text.
@@ -218,5 +218,140 @@ test.describe('getDisplayMedia が無いブラウザ', () => {
     await startLab(page, 'API なし');
     await expect(page.getByTestId('handson-unsupported')).toBeVisible();
     await expect(page.getByTestId('handson-share')).toBeDisabled();
+  });
+});
+
+// ---- Issue #16 phase 2: phone -> PC hand-off of camera photos (S3, on demand) ----
+// "Phone" and "PC" are two separate browser contexts (own IndexedDB) signed in as the same Cognito user, so they share
+// one identity id and therefore one S3 hand-off prefix. Uploads and downloads go to the real bucket.
+test.describe('スマホから PC への受け渡し', () => {
+  const phoneUse = { ...devices['Pixel 7'], locale: 'ja-JP', storageState: '.auth/state.json' };
+  const pcUse = { ...desktop, locale: 'ja-JP', viewport: { width: 1280, height: 800 }, storageState: '.auth/state.json' };
+
+  /** Puts n camera-tab photos (real JPEGs with different text) into the app's own camShots store, as the shutter would. */
+  async function seedCamPhotos(page: Page, n: number) {
+    await page.goto('/');
+    await expect(page.getByTestId('nav-conv')).toBeVisible();
+    await goTab(page, 'memo'); // the memo tab opens the shared database, which creates its stores
+    await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === 'retranslate' && (d.version ?? 0) >= 4))).toBe(true);
+    await page.evaluate(async (count) => {
+      const db = await new Promise<IDBDatabase>((res, rej) => { const q = indexedDB.open('retranslate'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+      for (let i = 0; i < count; i++) {
+        const c = document.createElement('canvas');
+        c.width = 640; c.height = 480;
+        const g = c.getContext('2d')!;
+        g.fillStyle = i ? '#cde' : '#fff'; g.fillRect(0, 0, 640, 480);
+        g.fillStyle = '#000'; g.font = 'bold 48px sans-serif'; g.fillText(`Phone photo ${i + 1}`, 40, 200);
+        const image: Blob = await new Promise((r) => c.toBlob((b) => r(b!), 'image/jpeg', 0.8));
+        await new Promise<void>((res, rej) => {
+          const tx = db.transaction('camShots', 'readwrite');
+          tx.objectStore('camShots').put({
+            id: `qa-phone-${Date.now()}-${i}`, at: Date.now() - i * 1000, image, thumb: image, width: 640, height: 480,
+            boxes: [{ id: 0, text: `aws s3 mb s3://qa-bucket-${i + 1}`, translated: '', left: 0.1, top: 0.1, width: 0.5, height: 0.1 }],
+          });
+          tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
+        });
+      }
+      db.close();
+    }, n);
+  }
+
+  async function pcOpenLab(page: Page, title: string) {
+    await openHandson(page);
+    await startLab(page, title);
+  }
+
+  test('US162 スマホで選んだ写真だけが、PC のハンズオンに「スマホの写真」として入り、再読み込み・再確認・削除後も重複や復活がない', async ({ browser }) => {
+    const phoneCtx = await browser.newContext(phoneUse);
+    const pcCtx = await browser.newContext(pcUse);
+    try {
+      const phone = await phoneCtx.newPage();
+      const pc = await pcCtx.newPage();
+      await seedCamPhotos(phone, 2);
+      await openHandson(phone);
+      await expect(phone.getByTestId('handson-send')).toHaveCount(0); // nothing shown until asked
+      await phone.getByTestId('handson-send-toggle').click();
+      await expect(phone.getByTestId('handson-send')).toContainText('自動的に消えます');
+      await expect(phone.getByTestId('handson-pick')).toHaveCount(2);
+      await expect(phone.getByTestId('handson-send-go')).toBeDisabled(); // nothing is sent unless picked
+      await phone.getByTestId('handson-pick').first().click();
+      await expect(phone.getByTestId('handson-send-go')).toContainText('選んだ 1 枚を送る');
+      await phone.getByTestId('handson-send-go').click();
+      await expect(phone.getByTestId('handson-send')).toHaveCount(0, { timeout: 60_000 }); // closes only after a successful send
+
+      await pcOpenLab(pc, '受け渡し QA');
+      await pc.getByTestId('handson-pull').click();
+      await expect(pc.getByText(/スマホの写真を \d+ 枚取り込みました/).first()).toBeVisible({ timeout: 60_000 });
+      // Only the picked photo (bucket-1) arrives; a re-run with the same account may bring older ones from earlier runs too.
+      const n = await pc.getByTestId('handson-shot').count();
+      expect(n).toBeGreaterThanOrEqual(1);
+      await expect(pc.getByTestId('handson-shot').first()).toContainText('スマホの写真');
+      await expect(pc.getByLabel('読み取った文字').first()).toHaveValue(/aws s3 mb s3:\/\/qa-bucket-1/);
+      expect(await pc.getByTestId('handson-thumb').first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(50);
+      // Stored as a phone shot of this lab, with the full image.
+      const stored = await pc.evaluate(() => new Promise<{ source: string; texts: string; labs: number; size: number }>((res) => {
+        const q = indexedDB.open('retranslate-handson');
+        q.onsuccess = () => {
+          const g = q.result.transaction('shots').objectStore('shots').getAll();
+          g.onsuccess = () => res({ source: g.result[0].source, texts: g.result.map((r: { ocrText: string }) => r.ocrText).join('|'), labs: g.result.length, size: g.result[0].image.size });
+        };
+      }));
+      expect(stored).toMatchObject({ source: 'phone', labs: n });
+      expect(stored.size).toBeGreaterThan(1000);
+      expect(stored.texts).not.toContain('qa-bucket-2'); // the photo that was not picked never left the phone
+
+      // A second check finds nothing new; reload keeps the one shot.
+      await pc.getByTestId('handson-pull').click();
+      await expect(pc.getByText('新しいスマホの写真はありません').first()).toBeVisible({ timeout: 60_000 });
+      await expect(pc.getByTestId('handson-shot')).toHaveCount(n);
+      await pc.reload();
+      await pc.getByTestId('nav-more').click();
+      await pc.getByTestId('nav-handson').click();
+      await pc.getByTestId('handson-row').first().click();
+      await expect(pc.getByTestId('handson-shot')).toHaveCount(n);
+
+      // Deleting locally is final: it is not synced, and the photo does not come back on the next check.
+      for (let i = 0; i < n; i++) await pc.getByTestId('handson-shot-delete').first().click();
+      await expect(pc.getByTestId('handson-shot')).toHaveCount(0);
+      await pc.getByTestId('handson-pull').click();
+      await expect(pc.getByText('新しいスマホの写真はありません').first()).toBeVisible({ timeout: 60_000 });
+      await expect(pc.getByTestId('handson-shot')).toHaveCount(0);
+      // The phone still has both of its photos (nothing was deleted there).
+      expect(await storeCount(phone, 'camShots')).toBe(2);
+    } finally {
+      await phoneCtx.close();
+      await pcCtx.close();
+    }
+  });
+
+  test('US163 通信が失敗しても、確認は失敗の案内だけで終わり、ハンズオンの既存の取り込みは変わらない', async ({ browser }) => {
+    const ctx = await browser.newContext(pcUse);
+    try {
+      const pc = await ctx.newPage();
+      await pcOpenLab(pc, '失敗 QA');
+      await pc.route(/\.s3\.[a-z0-9-]+\.amazonaws\.com\//, (r) => r.abort());
+      await pc.getByTestId('handson-pull').click();
+      await expect(pc.getByRole('alert').getByText(/確認できませんでした/)).toBeVisible({ timeout: 60_000 });
+      await expect(pc.getByTestId('handson-shot')).toHaveCount(0);
+      await expect(pc.getByTestId('handson-pull')).toBeEnabled();
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('US164 幅 360px で、写真を選ぶ画面と詳細の確認ボタンが横にはみ出さず押せる', async ({ browser }) => {
+    const ctx = await browser.newContext({ ...pcUse, viewport: { width: 360, height: 740 } });
+    try {
+      const page = await ctx.newPage();
+      await seedCamPhotos(page, 3);
+      await openHandson(page);
+      await page.getByTestId('handson-send-toggle').click();
+      await expect(page.getByTestId('handson-pick')).toHaveCount(3);
+      await checkLayout(page, 'handson-send');
+      await startLab(page, '幅 360 受け渡し');
+      await checkLayout(page, 'handson-pull');
+    } finally {
+      await ctx.close();
+    }
   });
 });

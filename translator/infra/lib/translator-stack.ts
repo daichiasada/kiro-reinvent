@@ -238,7 +238,12 @@ export class TranslatorStack extends Stack {
       enforceSSL: true,
       versioned: true,
       removalPolicy: RemovalPolicy.RETAIN,
-      lifecycleRules: [{ noncurrentVersionExpiration: Duration.days(30) }],
+      lifecycleRules: [
+        { noncurrentVersionExpiration: Duration.days(30) },
+        // ハンズオンの写真の受け渡し (web/src/lib/handson/handoff.ts): tagged handoff=1, so the backup itself is never expired.
+        // Keep the 14 days in sync with HANDOFF_TTL_DAYS.
+        { id: 'HandsOnHandoffExpiry', tagFilters: { handoff: '1' }, expiration: Duration.days(14) },
+      ],
     });
     // Each signed-in user can reach only backup/<their own identity id>/.
     role.addToPrincipalPolicy(
@@ -246,6 +251,14 @@ export class TranslatorStack extends Stack {
         sid: 'BackupOwnPrefix',
         actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
         resources: [backupBucket.arnForObjects('backup/${cognito-identity.amazonaws.com:sub}/*')],
+      }),
+    );
+    // Hand-off photos carry a tag (the lifecycle rule above matches it); tagging is allowed only under the user's own handson/.
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'BackupHandoffTagging',
+        actions: ['s3:PutObjectTagging'],
+        resources: [backupBucket.arnForObjects('backup/${cognito-identity.amazonaws.com:sub}/handson/*')],
       }),
     );
     role.addToPrincipalPolicy(

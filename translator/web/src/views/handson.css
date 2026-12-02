@@ -6,3 +6,8 @@
 .handson-shot { display: flex; flex-direction: column; gap: var(--spacing-2); min-width: 0; padding-block-end: var(--spacing-3); border-block-end: var(--border-width, 1px) solid var(--color-border); }
 .handson-shot-head { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); }
 .handson-thumb { display: block; width: 100%; max-height: 14rem; object-fit: contain; border-radius: var(--radius-element); background: var(--color-background-surface); }
+.handson-send { display: flex; flex-direction: column; gap: var(--spacing-2); min-width: 0; }
+.handson-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--spacing-2); }
+.handson-pick { padding: 0; border: 2px solid var(--color-border); border-radius: var(--radius-element); background: var(--color-background-surface); min-height: 5.5rem; cursor: pointer; overflow: hidden; }
+.handson-pick img { display: block; width: 100%; height: 5.5rem; object-fit: cover; }
+.handson-pick[aria-pressed="true"] { border-color: var(--color-border-focus, currentColor); outline: 2px solid var(--color-border-focus, currentColor); }
