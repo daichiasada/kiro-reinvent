@@ -90,6 +90,9 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     const lines = () => page.locator('.sub-line').count();
     const before = await lines();
 
+    // Issue #25: a landscape viewport turns sideways on by itself; this test is about the right-hand column, so turn it off first.
+    if (((await page.getByTestId('cap-root').getAttribute('class')) ?? '').includes('sideways')) await page.getByTestId('cap-rotate').click();
+    const normalJa = await page.locator('.sub-line .ja').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     await page.getByTestId('cap-focus').click();
     // Hidden: mode switch, the rest of the toolbar, photo/clear, bottom tab bar.
     for (const loc of [page.getByTestId('cap-mode-subs'), page.getByTestId('cap-smaller'), page.getByTestId('cap-rotate'), page.getByTestId('cap-clear'), page.getByTestId('cap-photo-count'), page.getByTestId('nav-more')]) {
@@ -98,7 +101,27 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     // Kept: camera, subtitles, start/stop, camera toggle, exit. Each is at least 40px and none covers the subtitles.
     await expect(page.locator('video.bg-video')).toBeVisible();
     await expect(page.locator('.sub-line .ja').first()).toBeVisible();
+    // Issue #25: subtitles are a column on the right (YouTube live-chat style), smaller than in normal mode.
     const subs = (await page.locator('.subs').boundingBox())!;
+    const frac = vp.height > vp.width ? [0.36, 0.46] : [0.30, 0.40];
+    expect(subs.width / vp.width, 'column width').toBeGreaterThan(frac[0]);
+    expect(subs.width / vp.width, 'column width').toBeLessThan(frac[1]);
+    expect(Math.abs(subs.x + subs.width - vp.width), 'column hugs the right edge').toBeLessThanOrEqual(1);
+    expect(subs.height, 'column is full height').toBeGreaterThan(vp.height * 0.9);
+    expect(await page.locator('.subs').evaluate((el) => getComputedStyle(el).backgroundColor), 'semi-transparent').toMatch(/\/ 0\.\d+\)|rgba/);
+    const colJa = await page.locator('.sub-line .ja').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    const colEn = await page.locator('.sub-line .en').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(colJa).toBeLessThan(normalJa);
+    expect(colJa / colEn).toBeCloseTo(1.3, 2);
+    expect(colEn).toBeGreaterThanOrEqual(10);
+    // Every subtitle line stays inside the column; the newest line is the bottom one and in view.
+    for (const l of await page.locator('.sub-line').all()) {
+      const b = (await l.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(subs.x - 1);
+      expect(b.x + b.width).toBeLessThanOrEqual(subs.x + subs.width + 1);
+    }
+    const lastBox = (await page.locator('.sub-line').last().boundingBox())!;
+    expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(subs.y + subs.height + 1);
     for (const id of ['cap-toggle', 'cap-ar', 'cap-focus-exit', 'cap-photo']) {
       const loc = page.getByTestId(id);
       await expect(loc).toBeVisible();
@@ -108,10 +131,15 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
       expect(b.x, id).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width, id).toBeLessThanOrEqual(vp.width + 1);
       expect(b.y + b.height, id).toBeLessThanOrEqual(vp.height + 1);
+      // Only the exit button lives over the column (in its top margin); everything else is left of it.
+      if (id !== 'cap-focus-exit') expect(b.x + b.width, `${id} overlaps the column`).toBeLessThanOrEqual(subs.x + 1);
     }
-    const mic = (await page.getByTestId('cap-toggle').boundingBox())!;
-    // Portrait: the control row sits below the subtitles. Sideways (landscape) turns the subtitles over the whole screen and keeps its own margins instead.
-    if (vp.height > vp.width) expect(mic.y).toBeGreaterThanOrEqual(subs.y + subs.height - 1);
+    const exitB = (await page.getByTestId('cap-focus-exit').boundingBox())!;
+    expect(lastBox.y, 'exit button is not on top of subtitle text').toBeGreaterThanOrEqual(exitB.y + exitB.height - 1);
+    for (const l of await page.locator('.sub-line').all()) {
+      const b = (await l.boundingBox())!;
+      if (b.y + b.height > exitB.y && b.y < exitB.y + exitB.height) throw new Error('a subtitle line is under the exit button');
+    }
     await page.screenshot({ path: `${shotDir}/focus-${vp.width}x${vp.height}.png` });
     expect(await liveTracks(page)).toContain('audio');
     await expect.poll(lines, { timeout: 30_000 }).toBeGreaterThanOrEqual(before);
@@ -121,8 +149,8 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     await page.locator('video.bg-video').click({ position: { x: 20, y: 200 }, force: true });
     await expect(page.getByTestId('cap-focus-exit')).toBeVisible();
 
-    // Issue #23 (follow-up): the photo button stays in focus mode. It opens the review screen, saving stores the photo,
-    // a toast confirms it (the thumbnail and count badge stay hidden), and the mic and focus mode are untouched.
+    // Issue #23 (follow-up) and #25: the photo button stays in focus mode. It saves the photo at once (no review screen),
+    // a toast confirms it with a トリミング button (the thumbnail and count badge stay hidden), and the mic and focus mode are untouched.
     const photoCount = async () => Math.max(0, await storeCount(page, 'entries'));
     const photosBefore = await photoCount();
     const micBox = (await page.getByTestId('cap-toggle').boundingBox())!;
@@ -130,25 +158,28 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     expect(Math.abs(photoBox.y + photoBox.height / 2 - (micBox.y + micBox.height / 2))).toBeLessThan(20);
     expect(photoBox.x + photoBox.width <= micBox.x || micBox.x + micBox.width <= photoBox.x).toBe(true);
     await page.getByTestId('cap-photo').click();
+    await expect(page.getByTestId('cap-review')).toHaveCount(0);
+    await expect(page.getByTestId('cap-toast')).toContainText('写真を保存しました');
+    const toastB = (await page.getByTestId('cap-toast').boundingBox())!;
+    expect(toastB.x + toastB.width, 'toast stays left of the column').toBeLessThanOrEqual(subs.x + 1);
+    const cropB = (await page.getByTestId('cap-toast-crop').boundingBox())!;
+    expect(cropB.height).toBeGreaterThanOrEqual(40);
+    await page.screenshot({ path: `${shotDir}/focus-toast-${vp.width}x${vp.height}.png` });
+    // トリミング from the toast opens the crop screen on this photo; its buttons are usable and uncovered, and cancelling changes nothing.
+    await page.getByTestId('cap-toast-crop').click();
     await expect(page.getByTestId('cap-review')).toBeVisible();
     for (const id of ['cap-review-save', 'cap-review-cancel']) {
       const loc = page.getByTestId(id);
       await expect(loc, id).toBeVisible();
       const b = (await loc.boundingBox())!;
       expect(b.height, id).toBeGreaterThanOrEqual(40);
-      expect(b.width, id).toBeGreaterThanOrEqual(40);
-      expect(b.x, id).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width, id).toBeLessThanOrEqual(vp.width + 1);
-      expect(b.y, id).toBeGreaterThanOrEqual(0);
       expect(b.y + b.height, id).toBeLessThanOrEqual(vp.height + 1);
-      // Nothing covers the button: the element at its centre is the button itself.
       expect(await loc.evaluate((el) => { const r = el.getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!t && el.contains(t); }), `${id} covered`).toBe(true);
     }
     await page.screenshot({ path: `${shotDir}/focus-review-${vp.width}x${vp.height}.png` });
-    await page.getByTestId('cap-review-save').click();
+    await page.getByTestId('cap-review-cancel').click();
     await expect(page.getByTestId('cap-review')).toHaveCount(0);
-    await expect(page.getByTestId('cap-toast')).toContainText('写真を保存しました');
-    await page.screenshot({ path: `${shotDir}/focus-toast-${vp.width}x${vp.height}.png` });
     await expect.poll(photoCount).toBe(photosBefore + 1);
     await expect(page.getByTestId('cap-photo-thumb')).toBeHidden();
     await expect(page.getByTestId('cap-focus-exit')).toBeVisible();
@@ -188,5 +219,39 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     await page.getByTestId('cap-toggle').click();
     await expect(page.getByTestId('cap-toggle')).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(() => liveTracks(page).then((k) => k.includes('audio'))).toBe(false);
+  });
+}
+
+// Issue #25: 横向き表示 (.sideways) と集中表示の組み合わせは、従来どおり字幕を 90 度回した全画面表示のままにする (右側の欄にはしない)。
+for (const vp of [{ width: 412, height: 915 }, { width: 915, height: 412 }]) {
+  test(`US178 captions: focus + sideways keeps the rotated full-screen subtitles, controls stay usable (${vp.width}x${vp.height})`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await trackMedia(page);
+    await page.goto('/');
+    await goTab(page, 'subs');
+    await page.getByTestId('cap-toggle').click();
+    await expect(page.locator('.sub-line .ja').first()).toBeVisible({ timeout: 30_000 });
+    const root = page.getByTestId('cap-root');
+    if (!(((await root.getAttribute('class')) ?? '').includes('sideways'))) await page.getByTestId('cap-rotate').click();
+    await expect(root).toHaveClass(/sideways/);
+    await page.getByTestId('cap-focus').click();
+    await expect(root).toHaveClass(/focus/);
+    const box = (await page.locator('.subs').boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(-1);
+    expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
+    expect(box.height).toBeGreaterThan(vp.height * 0.8);
+    await expect(page.locator('.subs .sub-line').first()).toBeVisible();
+    for (const id of ['cap-toggle', 'cap-ar', 'cap-focus-exit', 'cap-photo']) {
+      const loc = page.getByTestId(id);
+      await expect(loc).toBeVisible();
+      const b = (await loc.boundingBox())!;
+      expect(b.width, id).toBeGreaterThanOrEqual(40);
+      expect(b.height, id).toBeGreaterThanOrEqual(40);
+      expect(b.x + b.width, id).toBeLessThanOrEqual(vp.width + 1);
+      expect(b.y + b.height, id).toBeLessThanOrEqual(vp.height + 1);
+    }
+    await page.screenshot({ path: `${shotDir}/focus-sideways-${vp.width}x${vp.height}.png` });
+    await page.getByTestId('cap-focus-exit').click();
+    await expect(root).not.toHaveClass(/focus/);
   });
 }

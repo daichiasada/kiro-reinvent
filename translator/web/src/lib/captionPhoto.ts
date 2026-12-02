@@ -1,4 +1,4 @@
-import { ensureCurrentReport, newId, saveEntry } from './db';
+import { ensureCurrentReport, newId, run, saveEntry, type Entry } from './db';
 import { clampCrop, isFullCrop, type CropRect } from './cropMath';
 import { toJpeg } from './image';
 import { zoomCrop } from './zoomMath';
@@ -54,4 +54,13 @@ export async function saveCaptionPhoto(photo: Blob, caption: string, at = Date.n
   const id = newId();
   await saveEntry({ id, reportId: report.id, at, kind: 'photo', photo, caption });
   return id;
+}
+
+/** Issue #25: replaces the picture of a saved photo entry (after cropping it later). The id, time, caption and report
+ * stay as they are, so the timeline, the memo and 過去の字幕 (all keyed by id) show the new picture. The old picture is only
+ * overwritten by the single IndexedDB put, so a failure leaves the original in place. */
+export async function replaceCaptionPhoto(id: string, photo: Blob): Promise<void> {
+  const e = await run<Entry | undefined>('entries', 'readonly', (s) => s.get(id));
+  if (!e || e.kind !== 'photo') throw new Error('写真が見つかりません');
+  await saveEntry({ ...e, photo });
 }

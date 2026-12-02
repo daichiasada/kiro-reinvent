@@ -12,6 +12,7 @@ import { getCaptionText, listOps } from '../lib/oplog/log';
 import type { CaptionLine, CaptionsData, OpRecord } from '../lib/oplog/types';
 import { AppIcon, iconEl } from '../ui/icons';
 import { ZoomImage } from '../ui/ZoomFrame';
+import { PhotoCropper } from './PhotoCropper';
 
 /** One past captions run: the op-log record plus its saved lines (undefined = switch was off, or the text was pruned). */
 interface Run { rec: OpRecord; lines: CaptionLine[] }
@@ -92,18 +93,20 @@ function RunList({ onOpen }: { onOpen: (id: string) => void }) {
 function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const [rec, setRec] = useState<OpRecord | null>(null);
   const [lines, setLines] = useState<CaptionLine[] | null>(null);
-  const [photos, setPhotos] = useState<{ id: string; url: string }[]>([]);
+  const [photos, setPhotos] = useState<{ id: string; url: string; blob: Blob }[]>([]);
   const [copied, setCopied] = useState(false);
+  const [crop, setCrop] = useState<{ id: string; blob: Blob } | null>(null);
+  const [reloaded, setReloaded] = useState(0);
   useEffect(() => {
     let alive = true;
     const urls: string[] = [];
     void (async () => {
       const r = (await listOps()).find((o) => o.id === id) ?? null;
       const t = await getCaptionText(id).catch(() => undefined);
-      const ph: { id: string; url: string }[] = [];
+      const ph: { id: string; url: string; blob: Blob }[] = [];
       for (const pid of r ? dataOf(r).photoIds ?? [] : []) {
         const e = await run<Entry | undefined>('entries', 'readonly', (s) => s.get(pid)).catch(() => undefined);
-        if (e?.photo) { const url = URL.createObjectURL(e.photo); urls.push(url); ph.push({ id: pid, url }); }
+        if (e?.photo) { const url = URL.createObjectURL(e.photo); urls.push(url); ph.push({ id: pid, url, blob: e.photo }); }
       }
       if (!alive) return;
       setRec(r);
@@ -111,7 +114,7 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
       setPhotos(ph);
     })().catch(() => alive && setLines([]));
     return () => { alive = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
-  }, [id]);
+  }, [id, reloaded]);
 
   const copy = async () => {
     try {
@@ -121,6 +124,13 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
     } catch { /* clipboard blocked: nothing to do */ }
   };
   const d = rec ? dataOf(rec) : null;
+  if (crop) {
+    return (
+      <div className="crop-in-sheet" data-testid="cap-hist-crop">
+        <PhotoCropper id={crop.id} photo={crop.blob} onDone={(b) => { setCrop(null); if (b) setReloaded((n) => n + 1); }} />
+      </div>
+    );
+  }
   return (
     <div className="sheet-col" data-testid="cap-hist-detail">
       <div className="sheet-head">
@@ -138,7 +148,12 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
       )}
       {photos.length > 0 && (
         <div className="cap-hist-photos" data-testid="cap-hist-photos">
-          {photos.map((p, i) => <ZoomImage key={p.id} className="cap-hist-photo" src={p.url} alt={`字幕中の写真 ${i + 1}`} />)}
+          {photos.map((p, i) => (
+            <span key={p.id} className="cap-hist-photo-box">
+              <ZoomImage className="cap-hist-photo" src={p.url} alt={`字幕中の写真 ${i + 1}`} />
+              <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop({ id: p.id, blob: p.blob })} data-testid="cap-hist-crop-btn" />
+            </span>
+          ))}
         </div>
       )}
       {lines && lines.length === 0 && (

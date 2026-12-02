@@ -26,6 +26,7 @@ import { TextArea as Textarea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
 import { AppIcon, iconEl } from '../ui/icons';
+import { PhotoCropper } from './PhotoCropper';
 import './talk.css';
 
 /** Voice memos (Japanese) + photos → AI-written trip report. */
@@ -167,6 +168,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
     }
   };
 
+  const [crop, setCrop] = useState<Entry | null>(null);
   const update = async (e: Entry, patch: Partial<Entry>) => {
     await saveEntry({ ...e, ...patch });
     await reload();
@@ -214,6 +216,11 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
 
   return (
     <div className="memo">
+      {crop && (
+        <div className="crop-later-overlay" data-testid="memo-crop">
+          <PhotoCropper id={crop.id} photo={crop.photo!} onDone={(b) => { setCrop(null); if (b) void reload(); }} />
+        </div>
+      )}
       <header className="memo-head">
         <IconButton label="一覧に戻る" icon={iconEl('back')} onClick={onBack} data-testid="memo-back" />
         <div className="memo-title">
@@ -244,6 +251,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
               ) : (
                 <>
                   <Thumb blob={e.photo!} />
+                  <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop(e)} data-testid="memo-entry-crop" />
                   <CaptionField
                     id={e.id}
                     initial={e.caption ?? ''}

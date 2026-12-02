@@ -115,7 +115,8 @@
 .captions.focus .subs { max-height: 75%; }
 .cap-focus-exit { position: absolute; inset-block-start: max(var(--spacing-2), env(safe-area-inset-top)); inset-inline-end: var(--spacing-2); z-index: 6; opacity: 0.7; }
 /* 集中表示で写真を保存したときの短い通知 (バッジとサムネイルは隠すため)。 */
-.cap-toast { position: absolute; inset-inline: var(--spacing-3); inset-block-end: 5rem; z-index: 8; margin-inline: auto; inline-size: fit-content; max-inline-size: calc(100% - 2 * var(--spacing-3)); padding: var(--spacing-2) var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-surface); border: 1px solid var(--color-border-emphasized); pointer-events: none; text-align: center; }
+.cap-toast { position: absolute; inset-inline: var(--spacing-3); inset-block-end: 5rem; z-index: 8; margin-inline: auto; inline-size: fit-content; max-inline-size: calc(100% - 2 * var(--spacing-3)); padding: var(--spacing-2) var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-surface); border: 1px solid var(--color-border-emphasized); pointer-events: none; text-align: center; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--spacing-2); }
+.cap-toast > button { pointer-events: auto; }
 html[data-cap-focus] .tabbar, html[data-cap-focus] .page-title { display: none; }
 
 /* ---------- Announcement standby (字幕 tab, 待ち受け) ---------- */
@@ -309,3 +310,30 @@ html[data-cap-focus] .tabbar, html[data-cap-focus] .page-title { display: none; 
 .cap-hist-lines { display: flex; flex-direction: column; gap: var(--spacing-3); }
 .cap-hist-photos { display: flex; gap: var(--spacing-2); overflow-x: auto; }
 .cap-hist-photo { height: 6rem; width: auto; border-radius: var(--radius-2); display: block; }
+
+/* Issue #25: あとからトリミング (メモ・過去の字幕)。 */
+html[data-crop-open] .tabbar { display: none; }
+.crop-later-overlay { position: fixed; inset: 0; z-index: 60; background: var(--color-background-body); }
+.crop-in-sheet { height: 75dvh; }
+.cap-hist-photo-box { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-1); flex: none; }
+
+/* Issue #25: 集中表示 (縦向き) は、字幕を YouTube のライブチャットのように画面の右側の細い欄に出す。左側はカメラがそのまま見える。
+   操作 (カメラ・開始/停止・写真) は左側に寄せ、右上の終了ボタンは欄の中の上の余白に置く。横向き表示 (.sideways) のときは従来の全画面表示のまま。 */
+.captions.focus:not(.sideways) .subs {
+  position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: 42%; max-height: none; box-sizing: border-box; z-index: 2;
+  padding-block: calc(max(var(--spacing-2), env(safe-area-inset-top)) + 3rem) max(var(--spacing-2), env(safe-area-inset-bottom));
+  padding-inline: var(--spacing-2) max(var(--spacing-2), env(safe-area-inset-right));
+  gap: var(--spacing-2);
+  background: color-mix(in oklab, var(--color-background-body) 68%, transparent);
+}
+.captions.focus:not(.sideways) .subs > .sub-line:first-child { margin-block-start: auto; }
+.captions.focus:not(.sideways) .subs.history { max-height: none; }
+.captions.focus:not(.sideways) .subs .empty-note { margin-block-start: auto; }
+.captions.focus:not(.sideways) .captions-footer { inline-size: 58%; box-sizing: border-box; padding-inline: var(--spacing-2); }
+.captions.focus:not(.sideways) .cap-toast { inset-inline: var(--spacing-2) 44%; max-inline-size: none; }
+.captions.focus:not(.sideways) .floating-note { inline-size: 56%; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .captions.focus:not(.sideways) .subs { inline-size: 36%; }
+  .captions.focus:not(.sideways) .captions-footer { inline-size: 64%; }
+  .captions.focus:not(.sideways) .cap-toast { inset-inline: var(--spacing-2) 38%; inset-block-end: 4.5rem; }
+}

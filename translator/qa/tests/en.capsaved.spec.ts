@@ -10,7 +10,6 @@ async function run(page: Page, opts: { photo?: boolean } = {}) {
   if (opts.photo) {
     await expect.poll(() => page.evaluate(() => (document.querySelector('video.bg-video') as HTMLVideoElement)?.videoWidth)).toBeGreaterThan(0);
     await page.getByTestId('cap-photo').click();
-    await page.getByTestId('cap-review-save').click();
     await expect(page.getByTestId('cap-photo-count')).toHaveText('1');
   }
   await page.getByTestId('cap-toggle').click();

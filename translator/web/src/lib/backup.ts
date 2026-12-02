@@ -101,6 +101,7 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
   const p = await prefix();
   const prev = await getRemote(p).catch(() => undefined);
   const had = new Set(Object.keys(prev?.blobs ?? {}));
+  const hadSize = prev?.blobs ?? {};
 
   const main: BackupFile['main'] = {};
   const blobs: Record<string, number> = {};
@@ -115,7 +116,7 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
         if (v instanceof Blob) {
           const k = `${p}blobs/${store}/${String(row[key])}/${f}`;
           blobs[k] = v.size;
-          if (!had.has(k)) toUpload.push({ key: k, blob: v });
+          if (!had.has(k) || hadSize[k] !== v.size) toUpload.push({ key: k, blob: v });
           out[f] = { $blob: k, type: v.type } satisfies BlobRef;
         }
       }

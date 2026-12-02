@@ -17,9 +17,9 @@ import { ZoomControl } from './ZoomControl';
 import { isLandscapeNow, useCamera, useLandscape, useSimCaptions, useTranscriber, useWakeLock } from '../lib/hooks';
 import { errorMessage } from '../lib/aws';
 import { fileJpeg, frameJpeg, photoCaption, saveCaptionPhoto } from '../lib/captionPhoto';
+import { PhotoCropper } from './PhotoCropper';
 import { logCaptions, type CaptionsLogHandle } from '../lib/oplog/captionsLog';
 import type { CaptionLine } from '../lib/oplog/types';
-import { CaptionPhotoReview } from './CaptionPhotoReview';
 import { StandbyPanel } from './StandbyPanel';
 import { CaptionsHistory } from './CaptionsHistory';
 
@@ -50,7 +50,9 @@ export function CaptionsView() {
   const [thumb, setThumb] = useState<string | null>(null); // preview of the last photo (success feedback; a toast would cover the button)
   const [saved, setSaved] = useState('');
   const [toast, setToast] = useState(''); // 集中表示中は撮影数バッジとサムネイルを隠すので、保存したことをここで短く知らせる
-  const [review, setReview] = useState<Blob | null>(null); // a just-taken photo, shown for cropping/translation before it is kept
+  const [crop, setCrop] = useState<{ id: string; blob: Blob } | null>(null); // Issue #25: 撮った写真をあとからトリミングする画面 (撮影のたびには開かない)
+  const [lastShot, setLastShot] = useState<{ id: string; blob: Blob } | null>(null);
+  const stick = useRef(true); // 集中表示の字幕欄: 一番下を見ているときだけ自動で追従する
   const [clearConfirm, setClearConfirm] = useState(false);
   const [past, setPast] = useState(false); // Issue #22: 過去の字幕
 
@@ -76,14 +78,17 @@ export function CaptionsView() {
 
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => setToast(''), 2500);
+    const id = setTimeout(() => setToast(''), 4000);
     return () => clearTimeout(id);
   }, [toast]);
 
-  const visible = history ? live.items : live.items.slice(-3);
+  // Issue #25: 集中表示 (縦向き) では右側の細い欄に、チャットのように長めの履歴を出す。横向き表示では従来どおり。
+  const column = focus && !sideways;
+  const visible = history ? live.items : live.items.slice(column ? -30 : -3);
   useEffect(() => {
+    if (column && !stick.current) return;
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
-  }, [visible]);
+  }, [visible, column]);
 
   const copy = async () => {
     const text = live.items.filter((u) => !u.partial).map((u) => `${u.original}\n${u.translated}`).join('\n\n');
@@ -119,8 +124,8 @@ export function CaptionsView() {
 
   // Photo while the captions keep running. With the AR camera on, the picture is cut from the video already on screen,
   // so the mic and the subtitles are not touched. Without it, the system camera app opens (the page goes to the background).
-  // The raw capture always includes whatever else the camera saw, not just the slide, so it goes to a review screen
-  // first (crop + optional OCR translation, Issue #1) rather than straight to storage.
+  // Issue #25: the photo is saved as taken, with no review screen (Issue #1 asked for crop before saving; that is replaced).
+  // Cropping (and the optional OCR translation) happens later: the 保存 toast's トリミング button, 過去の字幕, or the memo.
   const keep = async (cropped: Blob) => {
     const last = [...live.items].reverse().find((u) => !u.partial && u.original);
     const at = Date.now();
@@ -137,10 +142,10 @@ export function CaptionsView() {
     });
     setSaved(linked ? `写真を保存しました (${photoIds.current.length} 枚目)。この字幕の記録に付けました` : '写真をメモに保存しました');
     setToast(`写真を保存しました (${linked ? photoIds.current.length : 1} 枚目)`);
-    setReview(null);
+    setLastShot({ id, blob: cropped });
   };
   const shoot = async () => {
-    if (saving || review) return;
+    if (saving || crop) return;
     setSaving(true);
     try {
       const blob = await frameJpeg(camera ? videoRef.current : null, zoom.digital);
@@ -151,7 +156,9 @@ export function CaptionsView() {
       navigator.vibrate?.(30);
       setFlash(true);
       setTimeout(() => setFlash(false), 180);
-      setReview(blob);
+      await keep(blob);
+    } catch (err) {
+      showToast({ body: `写真を保存できませんでした: ${errorMessage(err)}`, type: 'error', isAutoHide: true });
     } finally {
       setSaving(false);
     }
@@ -161,9 +168,9 @@ export function CaptionsView() {
     if (!f) return;
     setSaving(true);
     try {
-      setReview(await fileJpeg(f));
+      await keep(await fileJpeg(f));
     } catch (err) {
-      showToast({ body: `写真を読み込めませんでした: ${errorMessage(err)}`, type: 'error', isAutoHide: true });
+      showToast({ body: `写真を保存できませんでした: ${errorMessage(err)}`, type: 'error', isAutoHide: true });
     } finally {
       setSaving(false);
     }
@@ -216,7 +223,12 @@ export function CaptionsView() {
         <div className="floating-note"><Banner status="error" title="カメラを使えません" description={camError} collapsible={false} /></div>
       )}
 
-      <div className={`subs ${history ? 'history' : ''}`} ref={listRef} style={{ fontSize: size }}>
+      <div
+        className={`subs ${history ? 'history' : ''}`}
+        ref={listRef}
+        style={{ fontSize: column ? Math.round(size * 0.65) : size }}
+        onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}
+      >
         {visible.length === 0 && (
           <div className="empty-note">
             <Text textWrap="balance">下の再生ボタンを押すと、英語の講演を日本語字幕でリアルタイム表示します。</Text>
@@ -231,7 +243,12 @@ export function CaptionsView() {
         ))}
       </div>
 
-      {focus && toast && <div className="cap-toast" role="status" data-testid="cap-toast">{toast}</div>}
+      {toast && (
+        <div className="cap-toast" role="status" data-testid="cap-toast">
+          <span>{toast}</span>
+          {lastShot && <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop(lastShot)} data-testid="cap-toast-crop" />}
+        </div>
+      )}
       {flash && <div className="shutter-flash" aria-hidden="true" />}
       <input
         ref={fileRef}
@@ -247,14 +264,15 @@ export function CaptionsView() {
           e.target.value = '';
         }}
       />
-      {review && (
+      {crop && (
         <div className="cap-review-overlay">
-          <CaptionPhotoReview
-            photo={review}
-            onSave={keep}
-            onRetake={() => { setReview(null); void shoot(); }}
-            onCancel={() => setReview(null)}
-          />
+          <PhotoCropper id={crop.id} photo={crop.blob} onDone={(blob) => {
+            if (blob) {
+              setLastShot({ id: crop.id, blob });
+              setThumb((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob); });
+            }
+            setCrop(null);
+          }} />
         </div>
       )}
       <div className="captions-footer">
@@ -294,7 +312,7 @@ export function CaptionsView() {
         <span className="cap-photo">
           {thumb && <span className="cap-thumb-box" data-testid="cap-photo-thumb"><ZoomImage className="cap-thumb" src={thumb} alt="撮った写真" /></span>}
           <span className="sr-only" role="status" data-testid="cap-photo-status">{saved}</span>
-          <IconButton label={saving ? '写真を読み込み中' : '写真を撮る'} icon={iconEl('aperture', 24)} variant="secondary" isDisabled={saving || !!review} onClick={() => void shoot()} data-testid="cap-photo" />
+          <IconButton label={saving ? '写真を読み込み中' : '写真を撮る'} icon={iconEl('aperture', 24)} variant="secondary" isDisabled={saving || !!crop} onClick={() => void shoot()} data-testid="cap-photo" />
           {shots > 0 && <Badge variant="teal" label={String(shots)} data-testid="cap-photo-count" />}
         </span>
       </div>

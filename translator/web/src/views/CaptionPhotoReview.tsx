@@ -47,14 +47,14 @@ function Handle({ corner, stage, rect, setRect }: { corner: Corner; stage: { w: 
 }
 
 /**
- * Review screen for a photo taken in the 字幕 tab (Issue #1): trim the frame down to the slide before saving
+ * Crop screen for a photo taken in the 字幕 tab (Issue #1; since Issue #25 it opens later, on a saved photo, not at capture): trim the frame down to the slide
  * (the AR capture includes whatever else the camera saw), and optionally check the English with the same
  * OCR + translate overlay the カメラ tab uses, without leaving this screen or disturbing the captions underneath.
  */
 export function CaptionPhotoReview({ photo, onSave, onRetake, onCancel }: {
   photo: Blob;
   onSave: (cropped: Blob, rect: CropRect) => Promise<void>;
-  onRetake: () => void;
+  onRetake?: () => void;
   onCancel: () => void;
 }) {
   const [url, setUrl] = useState<string>();
@@ -179,7 +179,7 @@ export function CaptionPhotoReview({ photo, onSave, onRetake, onCancel }: {
       {translateError && <Text size="sm" color="accent" textWrap="pretty">{`読み取れませんでした: ${translateError}`}</Text>}
       {saveError && <Text size="sm" color="accent" textWrap="pretty">{`保存できませんでした: ${saveError}`}</Text>}
       <div className="cap-review-actions">
-        <Button label="撮り直す" icon={iconEl('aperture')} onClick={onRetake} isDisabled={saving} data-testid="cap-review-retake" />
+        {onRetake && <Button label="撮り直す" icon={iconEl('aperture')} onClick={onRetake} isDisabled={saving} data-testid="cap-review-retake" />}
         <Button label="キャンセル" onClick={onCancel} isDisabled={saving} data-testid="cap-review-cancel" />
         <Button
           label={saving ? '保存中' : full ? 'このまま保存' : '切り出して保存'}
