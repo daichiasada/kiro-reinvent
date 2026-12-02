@@ -22,6 +22,8 @@ export interface ConvSession {
   startedAt: number;
   endedAt: number;
   title?: string;
+  /** 'ai' = made from the summary and not edited. Missing means typed by the user (older sessions). */
+  titleSource?: 'ai' | 'user';
   partner?: string;
   langs: Lang[];
   items: ConvItem[];
@@ -134,6 +136,17 @@ export async function appendConvItem(id: string, item: ConvItem): Promise<number
     };
   });
   return created ? pruneConv() : 0;
+}
+
+/** Stores an AI title only while the session has no title (a title typed by the user is never replaced). */
+export async function setAutoTitle(id: string, title: string): Promise<void> {
+  await run('convSessions', 'readwrite', (s) => {
+    const g = s.get(id);
+    g.onsuccess = () => {
+      const c = g.result as ConvSession | undefined;
+      if (c && !c.title) s.put({ ...c, title, titleSource: 'ai' });
+    };
+  });
 }
 
 async function pruneConv(): Promise<number> {

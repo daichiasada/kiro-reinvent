@@ -15,6 +15,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AppIcon, iconEl } from '../ui/icons';
 import './talk.css';
 import { autoSpeech, buttonLang, loadConvSettings, saveConvSettings, wantsKatakana, type ConvLayout, type ConvSettings, type ReplyStyle } from '../lib/convSettings';
+import { autoTitleSession } from '../lib/convTitle';
 import { newId } from '../lib/db';
 import { appendConvItem, CONV_SILENCE_MS } from '../lib/history';
 import { useLiveTranslate, useTranscriber, useWakeLock, type ListenState, type Utterance } from '../lib/hooks';
@@ -317,14 +318,26 @@ function useConvRecorder() {
   const showToast = useToast();
   const record = (u: Utterance) => {
     const now = Date.now();
+    if (cur.current && now - cur.current.lastAt > CONV_SILENCE_MS) void autoTitleSession(cur.current.id);
     if (!cur.current || now - cur.current.lastAt > CONV_SILENCE_MS) cur.current = { id: newId(), lastAt: now };
     cur.current.lastAt = now;
+    clearTimeout(timer.current);
+    const sid = cur.current.id;
+    timer.current = setTimeout(() => void autoTitleSession(sid), CONV_SILENCE_MS + 1000);
     setId(cur.current.id);
     appendConvItem(cur.current.id, { at: now, lang: u.lang, original: u.original, translated: u.translated })
       .then((removed) => removed && showToast({ body: `履歴の上限を超えたため、古い会話 ${removed} 件を削除しました`, isAutoHide: true }))
       .catch((err) => console.warn('history save failed', err));
   };
+  // Title generation runs in the background; it is queued behind the last save so the final utterance is included.
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    if (cur.current) void autoTitleSession(cur.current.id);
+  }, []);
   const end = () => {
+    clearTimeout(timer.current);
+    if (cur.current) void autoTitleSession(cur.current.id);
     cur.current = null;
     setId(null);
   };

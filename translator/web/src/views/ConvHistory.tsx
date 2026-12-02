@@ -10,6 +10,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../lib/aws';
+import { generateTitle } from '../lib/convTitle';
 import { ensureCurrentReport, newId, saveEntry } from '../lib/db';
 import { CONV_MAX_SESSIONS, deleteConvSession, getConvSession, saveConvSession, searchConv, when, type ConvSession } from '../lib/history';
 import type { Lang } from '../lib/transcribe';
@@ -23,8 +24,13 @@ export const sessionName = (c: ConvSession) => c.title || (c.partner ? `${c.part
 /** 会話 history: saved sessions (final utterances, text only), searchable, re-openable. */
 export function ConvHistory(props: { isOpen: boolean; onOpenChange: (o: boolean) => void; onNew: () => void; onDeleted: (id: string) => void }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  // Each opening remounts the list, so titles made in the background and new sessions show up (the sheet stays mounted while closed).
+  const [opened, setOpened] = useState(0);
   useEffect(() => {
-    if (props.isOpen) setOpenId(null);
+    if (props.isOpen) {
+      setOpenId(null);
+      setOpened((n) => n + 1);
+    }
   }, [props.isOpen]);
   const close = (o: boolean) => {
     if (!o) stopSpeaking();
@@ -35,7 +41,7 @@ export function ConvHistory(props: { isOpen: boolean; onOpenChange: (o: boolean)
       {openId ? (
         <SessionDetail id={openId} onBack={() => setOpenId(null)} onDeleted={(id) => { setOpenId(null); props.onDeleted(id); }} />
       ) : (
-        <SessionList onOpen={setOpenId} onNew={() => { props.onNew(); close(false); }} />
+        <SessionList key={opened} onOpen={setOpenId} onNew={() => { props.onNew(); close(false); }} />
       )}
     </BottomSheet>
   );
@@ -90,6 +96,7 @@ function SessionDetail({ id, onBack, onDeleted }: { id: string; onBack: () => vo
   const [title, setTitle] = useState('');
   const [partner, setPartner] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [making, setMaking] = useState(false);
   const showToast = useToast();
   useEffect(() => void getConvSession(id).then((s) => {
     setC(s ?? null);
@@ -101,10 +108,27 @@ function SessionDetail({ id, onBack, onDeleted }: { id: string; onBack: () => vo
     // Re-read so utterances appended while the sheet was open are kept.
     const cur = await getConvSession(id);
     if (!cur) return;
-    const next = { ...cur, title: title.trim() || undefined, partner: partner.trim() || undefined };
+    const t = title.trim() || undefined;
+    const next: ConvSession = { ...cur, title: t, titleSource: t ? (t === cur.title ? cur.titleSource : 'user') : undefined, partner: partner.trim() || undefined };
     await saveConvSession(next);
     setC(next);
     setNaming(false);
+  };
+
+  // Fills the title field with a fresh summary. Nothing is saved until 名前を保存, so a typed title is never lost silently.
+  const remake = async () => {
+    if (!c) return;
+    setMaking(true);
+    try {
+      const t = await generateTitle(c.items);
+      if (t) setTitle(t);
+      else showToast({ body: 'タイトルを作れませんでした。手で入力してください', type: 'error', isAutoHide: true });
+    } catch (err) {
+      console.warn('title failed', err);
+      showToast({ body: 'タイトルを作れませんでした。手で入力してください', type: 'error', isAutoHide: true });
+    } finally {
+      setMaking(false);
+    }
   };
 
   const toMemo = async () => {
@@ -137,7 +161,7 @@ function SessionDetail({ id, onBack, onDeleted }: { id: string; onBack: () => vo
       {c && <Text size="sm" color="secondary">{`${when(c.startedAt)} から ${c.items.length} 件`}</Text>}
       {c && (
         <div className="sheet-actions">
-          <Button label="名前を付ける" icon={iconEl('edit')} onClick={() => setNaming(!naming)} data-testid="conv-name" />
+          <Button label={c.title ? '名前を変える' : '名前を付ける'} icon={iconEl('edit')} onClick={() => setNaming(!naming)} data-testid="conv-name" />
           <Button label="メモに送る" icon={iconEl('notebook')} onClick={toMemo} data-testid="conv-to-memo" />
           <Button label="削除" icon={iconEl('trash')} variant="destructive" onClick={() => setConfirm(true)} data-testid="conv-delete" />
         </div>
@@ -146,6 +170,7 @@ function SessionDetail({ id, onBack, onDeleted }: { id: string; onBack: () => vo
         <form className="sheet-col" onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
           <TextInput label="相手の名前" width="100%" value={partner} onChange={setPartner} placeholder="例: AWS の Sarah" data-testid="conv-partner" />
           <TextInput label="タイトル" width="100%" value={title} onChange={setTitle} placeholder="例: EXPO の商談" data-testid="conv-title" />
+          <Button label={making ? '作成中…' : '要約からタイトルを作る'} icon={iconEl('edit')} onClick={() => void remake()} isDisabled={making} data-testid="conv-title-remake" />
           <Button label="名前を保存" variant="primary" type="submit" data-testid="conv-name-save" />
         </form>
       )}
