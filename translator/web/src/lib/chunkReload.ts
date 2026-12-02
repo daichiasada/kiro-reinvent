@@ -6,7 +6,7 @@
 const KEY = 'chunk-reload-at';
 const WINDOW_MS = 60_000;
 
-const CHUNK_ERROR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError|text\/html/i;
+const CHUNK_ERROR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError|(?:module|script)[^]*text\/html|text\/html[^]*(?:module|script)/i;
 
 export function isChunkError(err: unknown): boolean {
   const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err ?? '');

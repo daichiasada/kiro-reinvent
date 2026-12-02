@@ -5,7 +5,7 @@ import { isChunkError, reloadOnceForChunkError } from '../lib/chunkReload';
 
 interface Props {
   children: ReactNode;
-  /** Shows a button that clears the error and mounts the children again. */
+  /** Shows a button that clears the error and mounts the children again (not for stale chunks: React caches the rejected lazy import, so only a page reload helps). */
   canRetry?: boolean;
 }
 
@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
         data-testid="error-fallback"
         endContent={
           <>
-            {this.props.canRetry && (
+            {this.props.canRetry && !stale && (
               <Button label="このタブを開き直す" variant="ghost" onClick={() => this.setState({ error: null })} data-testid="error-retry" />
             )}
             <Button label="再読み込み" variant="primary" onClick={() => location.reload()} data-testid="error-reload" />

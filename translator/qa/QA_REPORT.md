@@ -939,6 +939,13 @@ GitHub Issue #14。本文は題名と同じ一行で、再現手順は無い。�
 - `web/src/lib/hooks.ts` (`useCamera`): トラックの `ended` と、ページが見えるようになったとき (`visibilitychange`) に、映像が生きていなければ `getUserMedia` を取り直して付け直す。止まっているだけなら `play()` する。古いトラックは止めて残さない。`useCameraZoom` は `loadedmetadata` で読み直すので変更なし。
 - インフラ変更なし。
 
+レビュー指摘への追加対応 (2026-12-06):
+- `useCamera`: 取り直しに間隔 (0.5 秒から倍々) と回数の上限 (4 回) を付けた。新しいトラックがすぐ終わる場合も、無限に `getUserMedia` を呼ばず、上限で「カメラが繰り返し切断されました」と表示して止まる。10 秒以上生きたストリームなら回数は戻る。許可が拒否された (NotAllowedError など) あとは、`visibilitychange` で再度尋ねない。
+- 「このタブを開き直す」は、読み込み失敗 (古いファイル) のときは出さない。`lazy()` は失敗を保持するので、その場の再試行では直らず、再読み込みだけが有効なため。描画エラーのときだけ出す。
+- 読み込み失敗の判定: `text/html` だけでの一致をやめ、`module` または `script` を含むメッセージに限った。
+- 試験を追加: US153d (60 秒を過ぎると再び自動再読み込み)、US153e (すぐ終わるトラックで 5 回で止まる)、US153f (拒否後に再度尋ねない)、US153g (`ended` が来なくても `visibilitychange` で取り直す)。US153b は再試行ボタンが無いことを確認する。
+- 試験していない: 描画エラー (読み込み失敗以外) でのその場の再試行ボタン。壊れた画面を本番に用意できないため。
+
 結果: 本番 https://d2bf5zclm989ck.cloudfront.net。`npm run build` 成功、`astryx doctor --built dist` は pass 25 / warn 0 / fail 0。`cdk diff` は静的ファイルの差し替えだけで、`cdk deploy` で反映した。
 
 | 対象 | 結果 |
@@ -946,7 +953,8 @@ GitHub Issue #14。本文は題名と同じ一行で、再現手順は無い。�
 | `ja.blackscreen` US153 (新規): 古いファイルの失敗で 1 回だけ自動再読み込みされ、その後タブが開く | 合格 |
 | `ja.blackscreen` US153b (新規): 失敗し続けても日本語の案内と再読み込みボタンが出て、タブバーで別タブに移れる | 合格 |
 | `ja.blackscreen` US153c (新規): ストリームが終わっても映像が取り直され、タブを離れると解放される | 合格 |
-| `ja.conversation`、`ja.memo`、`en.camera`、`en.captions`、`en.camzoom` (退行) | 24/24 合格 |
+| `ja.blackscreen` US153d から US153g (レビュー対応で追加) | 合格 |
+| `ja.conversation`、`ja.memo`、`en.camera`、`en.captions`、`en.camzoom` (退行) と上記を合わせて | 32/32 合格 |
 
 テスト用 Cognito ユーザーは終了後に削除した。
 

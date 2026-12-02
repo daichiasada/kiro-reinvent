@@ -248,6 +248,8 @@ export function useSimCaptions(opts: { max?: number; /** Speak the Japanese (ann
   return { items, push, clear };
 }
 
+const MAX_CAMERA_RETRIES = 4;
+
 /**
  * Rear camera stream attached to a <video>. When the stream ends (the OS reclaims the camera after
  * the page was backgrounded) or the video stalls, it is acquired again once the page is visible.
@@ -259,11 +261,21 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement | null>, enabled:
     let stream: MediaStream | undefined;
     let cancelled = false;
     let pending = false;
+    let denied = false; // permission denied or no camera: do not re-prompt on every tab switch
+    let attempts = 0; // re-acquires since the last stream that stayed alive
+    let acquiredAt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const release = () => {
       stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
       stream = undefined;
     };
     const live = () => stream?.getVideoTracks().some((t) => t.readyState === 'live') ?? false;
+    const retryLater = () => {
+      if (attempts >= MAX_CAMERA_RETRIES) return setError('カメラが繰り返し切断されました。他のアプリがカメラを使っていないか確認してください。');
+      const delay = 500 * 2 ** attempts++;
+      clearTimeout(timer);
+      timer = setTimeout(() => document.visibilityState === 'visible' && acquire(), delay);
+    };
     const acquire = () => {
       if (pending || cancelled) return;
       pending = true;
@@ -276,21 +288,32 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement | null>, enabled:
           if (cancelled) return s.getTracks().forEach((t) => t.stop());
           release();
           stream = s;
+          acquiredAt = Date.now();
           s.getVideoTracks().forEach((t) => {
-            t.onended = () => { if (document.visibilityState === 'visible') acquire(); };
+            t.onended = () => {
+              if (Date.now() - acquiredAt > 10_000) attempts = 0; // it ran fine for a while
+              if (document.visibilityState === 'visible') retryLater();
+            };
           });
           if (videoRef.current) {
             videoRef.current.srcObject = s;
             void videoRef.current.play().catch(() => undefined);
           }
+          denied = false;
           setError(null);
         })
-        .catch((err) => setError(errorMessage(err)))
+        .catch((err) => {
+          denied = err instanceof DOMException && ['NotAllowedError', 'SecurityError', 'NotFoundError'].includes(err.name);
+          setError(errorMessage(err));
+        })
         .finally(() => { pending = false; });
     };
     const onVisible = () => {
-      if (document.visibilityState !== 'visible' || cancelled) return;
-      if (!live()) return acquire();
+      if (document.visibilityState !== 'visible' || cancelled || denied) return;
+      if (!live()) {
+        attempts = 0; // an explicit return to the page starts a fresh series
+        return acquire();
+      }
       const v = videoRef.current;
       if (v?.paused) void v.play().catch(() => undefined);
     };
@@ -298,6 +321,7 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement | null>, enabled:
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
       release();
     };
