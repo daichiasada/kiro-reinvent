@@ -21,6 +21,7 @@ import { logCaptions, type CaptionsLogHandle } from '../lib/oplog/captionsLog';
 import type { CaptionLine } from '../lib/oplog/types';
 import { CaptionPhotoReview } from './CaptionPhotoReview';
 import { StandbyPanel } from './StandbyPanel';
+import { CaptionsHistory } from './CaptionsHistory';
 
 /**
  * Keynote / session mode: English speech → live Japanese subtitles,
@@ -51,6 +52,7 @@ export function CaptionsView() {
   const [toast, setToast] = useState(''); // 集中表示中は撮影数バッジとサムネイルを隠すので、保存したことをここで短く知らせる
   const [review, setReview] = useState<Blob | null>(null); // a just-taken photo, shown for cropping/translation before it is kept
   const [clearConfirm, setClearConfirm] = useState(false);
+  const [past, setPast] = useState(false); // Issue #22: 過去の字幕
 
   const live = useSimCaptions({ max: 1000 });
   const t = useTranscriber(live.push, { autoRestart: true, stability: 'high' });
@@ -266,6 +268,7 @@ export function CaptionsView() {
           ) : (
             <Badge variant="neutral" label="停止中" />
           )}
+          <IconButton label="過去の字幕" icon={iconEl('clock')} variant="ghost" onClick={() => setPast(true)} data-testid="cap-past" />
         </span>
         {/* Issue #3: kept away from 写真を撮る (it sat right next to it) and asks before clearing, since it wipes
             this screen's subtitle feed (撮った写真や字幕の記録は消えない, only what is currently shown here). */}
@@ -295,6 +298,7 @@ export function CaptionsView() {
           {shots > 0 && <Badge variant="teal" label={String(shots)} data-testid="cap-photo-count" />}
         </span>
       </div>
+      <CaptionsHistory isOpen={past} onOpenChange={setPast} />
       <AlertDialog
         isOpen={clearConfirm}
         onOpenChange={setClearConfirm}
