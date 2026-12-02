@@ -74,11 +74,12 @@ export function ConversationView() {
   const saved = (
     <span className="with-icon conv-saved" data-testid="conv-saved">
       <AppIcon name="lock" size={16} />
-      <Text size="sm" color="secondary">{rec.id ? 'この会話はこのスマホに保存中 (文字のみ)' : '会話は文字だけ、このスマホに保存されます'}</Text>
+      <Text size="sm" color="secondary">{rec.id ? 'このスマホに保存中' : 'このスマホに保存'}</Text>
     </span>
   );
   const bar = (
     <div className="conv-bar">
+      {solo && saved}
       {!solo && (
         <ToggleButton
           label={t.mode === 'auto' ? '自動検出中' : '自動 (日英)'}
@@ -124,10 +125,8 @@ export function ConversationView() {
         {bar}
         {overlays}
         <footer className="solo-foot">
-          {saved}
           <Composer onSend={(text) => live.addText(text, 'ja-JP')} />
           <TalkButton who="auto" isLive={t.mode === 'auto'} state={t.state} level={t.level} onPress={() => toggle('auto')} />
-          <Text size="sm" color="secondary">言語を決めて話す (ノイズが多いとき)</Text>
           <div className="talk-btns">
             {(['partner', 'me'] as const).map((who) => {
               const lang = buttonLang(who);
@@ -190,7 +189,7 @@ function SoloTimeline(props: { items: Utterance[]; replyStyle: ReplyStyle; kana:
     <ol className="bubbles solo-list" ref={listRef} data-testid="conv-timeline" aria-label="会話">
       {items.length === 0 && (
         <li className="empty-note">
-          <Text color="secondary" textWrap="pretty">「会話する」を押すと、あとは日本語でも英語でも話すだけです。言語は自動で判定します。判定がうまくいかないときは下の 2 つのボタンで言語を決められます。</Text>
+          <Text color="secondary" textWrap="pretty">「会話する」を押して、日本語か英語で話してください。</Text>
         </li>
       )}
       {items.map((u) => {
@@ -228,7 +227,7 @@ function SoloTimeline(props: { items: Utterance[]; replyStyle: ReplyStyle; kana:
 function TalkButton(props: { who: 'auto' | 'partner' | 'me'; isLive: boolean; state: ListenState; level: number; onPress: () => void }) {
   const { who, isLive } = props;
   const name = who === 'auto' ? '会話する' : who === 'partner' ? '相手が話す' : '自分が話す';
-  const lang = who === 'auto' ? '(日本語・英語を自動判定)' : who === 'partner' ? '(英語)' : '(日本語)';
+  const lang = who === 'auto' ? '(自動判定)' : who === 'partner' ? '(英語)' : '(日本語)';
   const busy = isLive && props.state === 'connecting';
   return (
     <button
@@ -243,7 +242,7 @@ function TalkButton(props: { who: 'auto' | 'partner' | 'me'; isLive: boolean; st
         <span className="talk-icon">{busy ? <Spinner size="md" shade="inherit" /> : <AppIcon name={isLive ? 'stop' : 'mic'} size={20} />}</span>
         <span className="talk-main">{name} {lang}</span>
       </span>
-      <span className="talk-sub">{isLive ? (busy ? '接続中…' : '聞き取り中 (タップで停止)') : who === 'auto' ? 'タップして、あとは話すだけ。言語は自動で切り替わります' : 'タップで聞き取り'}</span>
+      {isLive && <span className="talk-sub">{busy ? '接続中…' : '聞き取り中 (タップで停止)'}</span>}
     </button>
   );
 }

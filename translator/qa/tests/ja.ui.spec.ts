@@ -181,7 +181,7 @@ test('US35 key text meets WCAG AA contrast (computed styles)', async ({ page }) 
   const checks: [string, string][] = [];
   await goTab(page, 'conv');
   checks.push(['conv talk label', '[data-testid=conv-btn-me] .talk-main']);
-  checks.push(['conv talk hint (secondary)', '[data-testid=conv-btn-partner] .talk-sub']);
+  checks.push(['conv saved note (secondary)', '[data-testid=conv-saved] > :last-child']);
   checks.push(['tab label (inactive)', '[data-testid=nav-events] span:not([aria-hidden])']);
   checks.push(['tab label (active)', '[data-testid=nav-conv] span:not([aria-hidden])']);
   for (const [name, sel] of checks) expect.soft(await ratio(page, sel), name).toBeGreaterThanOrEqual(4.5);
