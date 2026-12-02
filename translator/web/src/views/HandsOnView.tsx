@@ -1,0 +1,299 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Stack } from '@astryxdesign/core/Stack';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { Text } from '@astryxdesign/core/Text';
+import { TextArea } from '@astryxdesign/core/TextArea';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { useToast } from '@astryxdesign/core/Toast';
+import { errorMessage } from '../lib/aws';
+import { ensureCurrentReport, newId, saveEntry } from '../lib/db';
+import { listPlans, listUserEvents, loadBundled, type AppEvent } from '../lib/events';
+import { blobToDataUrl } from '../lib/image';
+import { download } from '../lib/report';
+import { isScreenCaptureSupported, ocrImage, startScreenCapture, type ScreenCapture } from '../lib/handson/capture';
+import {
+  deleteLab, deleteShot, getLab, listLabs, listShots, newLabId, patchShot, saveLab, saveShot, type Lab, type Shot,
+} from '../lib/handson/db';
+import { clock, dateLabel, memoSummary, orderShots, plainMarkdown, safeFileName, slidesMarkdown } from '../lib/handson/slides';
+import { AppIcon, iconEl } from '../ui/icons';
+import './handson.css';
+
+/** ハンズオン: capture the lab screen on a PC, keep it with OCR text, and turn it into a memo entry or slides. See HANDSON_DESIGN.md. */
+export function HandsOnView() {
+  const [labs, setLabs] = useState<Lab[] | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const refresh = useCallback(async () => setLabs(await listLabs()), []);
+  useEffect(() => void refresh(), [refresh]);
+  if (!labs) return null;
+  if (openId) return <LabDetail key={openId} labId={openId} onBack={() => { setOpenId(null); void refresh(); }} />;
+  return <LabList labs={labs} onOpen={setOpenId} />;
+}
+
+function LabList({ labs, onOpen }: { labs: Lab[]; onOpen: (id: string) => void }) {
+  const [title, setTitle] = useState('');
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<AppEvent[]>([]);
+  const showToast = useToast();
+
+  // Read-only: the sessions the user plans to attend or has attended (イベント tab data).
+  useEffect(() => {
+    void (async () => {
+      const [plans, bundled, mine] = await Promise.all([listPlans(), loadBundled(), listUserEvents()]);
+      const wanted = new Set(plans.filter((p) => p.status !== 'skipped').map((p) => p.eventId));
+      setSessions([...bundled.events, ...mine].filter((e) => wanted.has(e.id)).sort((a, b) => +new Date(a.start) - +new Date(b.start)));
+    })().catch(() => setSessions([]));
+  }, []);
+  const options = useMemo(() => sessions.map((e) => ({ value: e.id, label: e.titleJa ?? e.title })), [sessions]);
+
+  const start = async () => {
+    const ev = sessions.find((e) => e.id === sessionId);
+    const lab: Lab = {
+      id: newLabId(), title: title.trim() || ev?.titleJa || ev?.title || `ハンズオン ${dateLabel(Date.now())} ${clock(Date.now())}`,
+      startedAt: Date.now(), updatedAt: Date.now(), ...(ev ? { sessionItemId: ev.id } : {}),
+    };
+    try {
+      await saveLab(lab);
+      onOpen(lab.id);
+    } catch (e) {
+      showToast({ body: `保存できませんでした: ${errorMessage(e)}`, type: 'error', isAutoHide: true });
+    }
+  };
+
+  return (
+    <Stack className="handson" gap={0}>
+      <Stack className="handson-scroll" gap={0}>
+        <TextInput label="ハンズオンの名前" value={title} onChange={setTitle} placeholder="例: Bedrock AgentCore ワークショップ" width="100%" data-testid="handson-title" />
+        {options.length > 0 && (
+          <Selector label="参加するセッション (任意)" options={options} value={sessionId} onChange={setSessionId} hasClear placeholder="選ばない" presentation="adaptive" width="100%" data-testid="handson-session" />
+        )}
+        <Button label="ハンズオンを始める" icon={iconEl('plus')} variant="primary" width="100%" onClick={start} data-testid="handson-start" />
+        {labs.length === 0 ? (
+          <Text color="secondary" textWrap="pretty">PC でハンズオンの画面を共有して取り込み、読み取った文字と一緒にこの端末へ保存します。あとでメモや報告書、スライドに使えます。データはこの端末の中だけに保存されます。</Text>
+        ) : (
+          <List hasDividers aria-label="ハンズオン一覧">
+            {labs.map((l) => (
+              <ListItem
+                key={l.id}
+                label={l.title}
+                description={`${dateLabel(l.startedAt)} ${clock(l.startedAt)}${l.endedAt ? ' ・ 終了' : ' ・ 実施中'}`}
+                startContent={<AppIcon name="monitor" size={24} />}
+                onClick={() => onOpen(l.id)}
+                data-testid="handson-row"
+              />
+            ))}
+          </List>
+        )}
+        {labs.length > 0 && <Text size="xsm" color="secondary">削除は各ハンズオンの画面から行えます。</Text>}
+      </Stack>
+    </Stack>
+  );
+}
+
+type ShotView = Shot & { url: string };
+
+function LabDetail({ labId, onBack }: { labId: string; onBack: () => void }) {
+  const [lab, setLab] = useState<Lab | null>(null);
+  const [shots, setShots] = useState<ShotView[]>([]);
+  const [sharing, setSharing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ocring, setOcring] = useState<Set<string>>(new Set());
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const cap = useRef<ScreenCapture | null>(null);
+  const urls = useRef<string[]>([]);
+  const alive = useRef(true);
+  const showToast = useToast();
+  const supported = useMemo(isScreenCaptureSupported, []);
+  const flash = (body: string, type: 'info' | 'error' = 'info') => showToast({ body, type, isAutoHide: true });
+
+  const reload = useCallback(async () => {
+    const rows = await listShots(labId);
+    urls.current.forEach((u) => URL.revokeObjectURL(u));
+    const views = rows.map((s) => ({ ...s, url: URL.createObjectURL(s.thumb) }));
+    urls.current = views.map((v) => v.url);
+    if (alive.current) setShots(views);
+  }, [labId]);
+
+  useEffect(() => {
+    alive.current = true;
+    void getLab(labId).then((l) => alive.current && setLab(l ?? null));
+    void reload();
+    return () => {
+      // Leaving the tab (or the lab) releases the shared screen.
+      alive.current = false;
+      cap.current?.stop();
+      cap.current = null;
+      urls.current.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [labId, reload]);
+
+  const runOcr = async (shot: Shot) => {
+    setOcring((s) => new Set(s).add(shot.id));
+    try {
+      const text = await ocrImage(shot.image);
+      await patchShot(shot.id, { ocrText: text });
+      if (!text.trim() && alive.current) flash('文字は見つかりませんでした');
+    } catch (e) {
+      if (alive.current) flash(`文字を読み取れませんでした (画面は保存済み): ${errorMessage(e)}`, 'error');
+    } finally {
+      if (alive.current) setOcring((s) => { const n = new Set(s); n.delete(shot.id); return n; });
+      if (alive.current) await reload();
+    }
+  };
+
+  const share = async () => {
+    setBusy(true);
+    try {
+      cap.current = await startScreenCapture(() => { cap.current = null; if (alive.current) { setSharing(false); flash('画面の共有が終わりました'); } });
+      setSharing(true);
+    } catch (e) {
+      const denied = e instanceof DOMException && e.name === 'NotAllowedError';
+      flash(denied ? '画面の共有が許可されませんでした' : `画面を共有できませんでした: ${errorMessage(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const stopSharing = () => { cap.current?.stop(); cap.current = null; setSharing(false); };
+
+  const grab = async () => {
+    if (!cap.current) return;
+    setBusy(true);
+    try {
+      const f = await cap.current.grab();
+      const shot: Shot = { id: newId(), labId, at: Date.now(), image: f.image, thumb: f.thumb, ocrText: '', source: 'pc' };
+      await saveShot(shot); // stored first: a failing OCR never loses the screenshot
+      await reload();
+      flash('画面を取り込みました');
+      void runOcr(shot);
+    } catch (e) {
+      flash(`取り込めませんでした: ${errorMessage(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const endLab = async () => {
+    if (!lab) return;
+    const next = { ...lab, endedAt: lab.endedAt ? undefined : Date.now() };
+    await saveLab(next);
+    setLab(next);
+    if (next.endedAt) stopSharing();
+  };
+  const rename = async (title: string) => {
+    if (!lab || !title.trim() || title === lab.title) return;
+    const next = { ...lab, title: title.trim() };
+    await saveLab(next);
+    setLab(next);
+  };
+
+  const addToMemo = async () => {
+    if (!lab) return;
+    try {
+      const report = await ensureCurrentReport();
+      await saveEntry({ id: newId(), reportId: report.id, at: Date.now(), kind: 'text', text: memoSummary(lab, shots) });
+      flash(`メモ「${report.title}」に追加しました`);
+    } catch (e) {
+      flash(`メモに追加できませんでした: ${errorMessage(e)}`, 'error');
+    }
+  };
+  const exportSlides = async () => {
+    if (!lab) return;
+    const images: Record<string, string> = {};
+    for (const s of shots) images[s.id] = await blobToDataUrl(s.image);
+    download(new Blob([slidesMarkdown(lab, shots, images)], { type: 'text/markdown' }), safeFileName(lab.title, 'md'));
+    flash('スライド用の Markdown を書き出しました');
+  };
+  const copyText = async () => {
+    if (!lab) return;
+    try {
+      await navigator.clipboard.writeText(plainMarkdown(lab, shots));
+      flash('テキストをコピーしました');
+    } catch {
+      flash('コピーできませんでした', 'error');
+    }
+  };
+  const remove = async () => {
+    stopSharing();
+    await deleteLab(labId);
+    onBack();
+  };
+
+  if (!lab) return <p className="empty"><Spinner label="読み込み中" /></p>;
+  const steps = new Map(orderShots(shots).map((s) => [s.id, s.step]));
+
+  return (
+    <Stack className="handson" gap={0}>
+      <Stack className="handson-scroll" gap={0}>
+        <Button label="一覧に戻る" icon={iconEl('back')} variant="ghost" onClick={onBack} data-testid="handson-back" />
+        <LabTitle title={lab.title} onCommit={rename} />
+        {!supported && (
+          <Banner status="info" title="この端末では画面を共有できません" description="画面の共有は PC のブラウザ (Chrome・Edge・Firefox など) で使えます。スマホでは、PC で取り込んだ内容を見る使い方になります。" collapsible={false} data-testid="handson-unsupported" />
+        )}
+        <Stack className="handson-row2" gap={0}>
+          {sharing ? (
+            <>
+              <Button label="画面を取り込む" icon={iconEl('camera')} variant="primary" isLoading={busy} onClick={grab} data-testid="handson-grab" />
+              <Button label="共有を止める" icon={iconEl('stop')} onClick={stopSharing} data-testid="handson-stop" />
+            </>
+          ) : (
+            <Button label="画面を共有" icon={iconEl('monitor')} variant="primary" isDisabled={!supported || !!lab.endedAt} isLoading={busy} onClick={share} data-testid="handson-share" />
+          )}
+          <Button label={lab.endedAt ? '再開する' : 'ハンズオンを終える'} onClick={endLab} data-testid="handson-end" />
+        </Stack>
+        {sharing && <Text size="xsm" color="secondary" textWrap="pretty" role="status" data-testid="handson-sharing">画面を共有中です。進めた手順ごとに「画面を取り込む」を押してください。</Text>}
+
+        {shots.length === 0 && <Text color="secondary" textWrap="pretty">取り込んだ画面はまだありません。</Text>}
+        {shots.map((s) => (
+          <Stack className="handson-shot" gap={0} key={s.id} data-testid="handson-shot">
+            <Stack className="handson-shot-head" gap={0}>
+              <Text type="label">{`手順 ${steps.get(s.id)} ・ ${clock(s.at)}`}</Text>
+              <IconButton label="この取り込みを削除" icon={iconEl('trash')} variant="ghost" onClick={async () => { await deleteShot(s.id); await reload(); }} data-testid="handson-shot-delete" />
+            </Stack>
+            <img className="handson-thumb" src={s.url} alt={`手順 ${steps.get(s.id)} の画面`} data-testid="handson-thumb" />
+            {ocring.has(s.id) && <span className="with-icon" role="status"><Spinner label="文字を読み取り中" /><Text color="secondary">文字を読み取り中</Text></span>}
+            <ShotText shot={s} onSave={async (patch) => { await patchShot(s.id, patch); await reload(); }} />
+            {!s.ocrText && !ocring.has(s.id) && (
+              <Button label="もう一度読み取る" icon={iconEl('refresh')} onClick={() => void runOcr(s)} data-testid="handson-ocr-retry" />
+            )}
+          </Stack>
+        ))}
+
+        <Button label="メモに追加" icon={iconEl('notebook')} variant="primary" width="100%" isDisabled={shots.length === 0} onClick={addToMemo} data-testid="handson-memo" />
+        <Stack className="handson-row2" gap={0}>
+          <Button label="スライド用に書き出す" icon={iconEl('download')} isDisabled={shots.length === 0} onClick={() => void exportSlides()} data-testid="handson-slides" />
+          <Button label="テキストをコピー" icon={iconEl('copy')} onClick={copyText} data-testid="handson-copy" />
+        </Stack>
+        {confirmDelete ? (
+          <Stack className="handson-row2" gap={0}>
+            <Button label="削除する" variant="primary" onClick={() => void remove()} data-testid="handson-delete-confirm" />
+            <Button label="やめる" variant="ghost" onClick={() => setConfirmDelete(false)} />
+          </Stack>
+        ) : (
+          <Button label="このハンズオンを削除" icon={iconEl('trash')} variant="ghost" onClick={() => setConfirmDelete(true)} data-testid="handson-delete" />
+        )}
+      </Stack>
+    </Stack>
+  );
+}
+
+/** Editable OCR text and note for one capture; saved when the field loses focus. */
+function ShotText({ shot, onSave }: { shot: Shot; onSave: (p: { ocrText?: string; note?: string }) => Promise<void> }) {
+  const [ocr, setOcr] = useState(shot.ocrText);
+  const [note, setNote] = useState(shot.note ?? '');
+  useEffect(() => setOcr(shot.ocrText), [shot.ocrText]);
+  return (
+    <>
+      <TextArea label="読み取った文字" value={ocr} onChange={setOcr} onBlur={() => ocr !== shot.ocrText && void onSave({ ocrText: ocr })} rows={4} width="100%" controlClassName="ta-auto" data-testid="handson-ocr" />
+      <TextInput label="メモ" value={note} onChange={setNote} onBlur={() => note !== (shot.note ?? '') && void onSave({ note })} placeholder="この手順で気づいたこと" width="100%" data-testid="handson-note" />
+    </>
+  );
+}
+
+function LabTitle({ title, onCommit }: { title: string; onCommit: (t: string) => Promise<void> }) {
+  const [v, setV] = useState(title);
+  return <TextInput label="ハンズオン名" value={v} onChange={setV} onBlur={() => void onCommit(v)} width="100%" data-testid="handson-lab-title" />;
+}

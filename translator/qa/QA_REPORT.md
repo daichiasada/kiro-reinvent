@@ -967,3 +967,48 @@ GitHub Issue #14。本文は題名と同じ一行で、再現手順は無い。�
 - 任意の描画例外で出る汎用の案内は、試験用のフックを本番に入れない方針のため、画面としては試験していない (古いファイルの失敗と同じ ErrorBoundary を通る)。
 - MapLibre の WebGL コンテキスト喪失 (`webglcontextlost`) は扱っていないし、試験もしていない。地図の黒画面の原因になり得るが、未確認のままである。
 - 「このタブを開き直す」ボタンは表示までの確認で、押した後の復帰は試験していない。古いファイルの失敗では `lazy()` が失敗を保持するため効かず、再読み込みが必要。
+
+## Issue #16: ハンズオンセッションの補助 フェーズ 1 (2026-12-07)
+
+GitHub Issue #16 のうち、PC の操作画面の取り込み・保存・メモへの追加・スライド用の書き出しを実装した。要望ごとの対応と、フェーズ 2 (スマホと PC の非同期の連携)・フェーズ 3 (AWS 公式の情報に基づく Navigator) の計画は [HANDSON_DESIGN.md](../HANDSON_DESIGN.md)。ブラウザ拡張機能は作らず、標準の `getDisplayMedia` で代替した (理由は設計書)。
+
+### 既存の機能への影響 (追加のみ)
+
+新規: `web/src/lib/handson/{db,capture,slides}.ts`、`web/src/views/HandsOnView.tsx`、`web/src/views/handson.css`、`web/scripts/handson-check.mjs`、`qa/tests/ja.handson.spec.ts`、`HANDSON_DESIGN.md`。保存は別の IndexedDB `retranslate-handson` (v1) で、共有の `retranslate` (v4) は変えていない。
+
+既存の共有ファイルへの変更 (全部、確認のため列挙する):
+- `web/src/App.tsx`: `HandsOnView` の lazy 読み込み 1 行と、`TABS` に `handson` (group `more`) の 1 行。
+- `web/src/ui/icons.tsx`: `Monitor` の import と、`monitor` のアイコン 1 つ。
+- `web/package.json`: `build` の末尾に `node scripts/handson-check.mjs` を追加。
+- `qa/USER_STORIES.md`、`qa/QA_REPORT.md`: 追記のみ。
+
+触っていない: `lib/db.ts`、`lib/timeline/*`、`lib/backup.ts`、共有 Lambda、`infra/` のコード。`cdk diff` は静的ファイルの差し替え (`DeploySite` の `SourceObjectKeys`) だけで、`cdk deploy` で反映した。既存のデータに書くのは、ユーザーが「メモに追加」を押したときの `ensureCurrentReport` + `saveEntry` だけ。
+
+### 結果
+
+| 対象 | 結果 |
+|---|---|
+| `npm run build` (`handson-check.mjs` を含む)、`astryx doctor --built dist` | 成功。pass 25 / warn 0 / fail 0 |
+| `ja.handson` (新規 9 件: US154 から US161b) | 9/9 合格 |
+| 全体 (`npx playwright test`、28.9 分) | 134 合格、34 失敗、10 未実行。失敗の 34 件は、実装前の基準 (`baseline`) の 34 件と題名まで同じ。基準にない失敗は 0 件。`ja.*` と `en.*` は `ja.oplog` US105 (基準から失敗) を除いて全て合格 |
+
+基準の 34 件は、voice.*、team.*、latency.measure、ja.oplog US105、voice.chrome。この作業では直していないし、原因も調べていない。
+
+### 確認できたこと
+
+- 画面の取り込みから、JPEG 化、Rekognition (本番) での文字の読み取り、IndexedDB への保存、再読み込み後の復元まで。
+- 読み取りの失敗 (Rekognition への通信を遮断) でも画像が残り、再試行で文字が入ること。
+- 「メモに追加」の 1 件がメモタブに出ること。Marp の書き出しの中身 (スライド数、画像、手順番号)。コピーした素の Markdown。
+- 共有を止める、タブを移るで、トラックが解放されること。
+- 360px のレイアウト。モバイル端末と API の無いブラウザでの案内。
+
+### 確認できていないこと
+
+- 本物の `getDisplayMedia`。許可ダイアログで画面・ウィンドウ・タブを選ぶ操作は、サンドボックスでは自動化できない。テストでは `navigator.mediaDevices.getDisplayMedia` を、canvas の `captureStream` を返すスタブに置き換えた (Chromium のフラグ `--auto-select-desktop-capture-source` は使っていない)。したがって、PC の実際のブラウザ (Chrome、Edge、Firefox、Safari) での共有の始まりと、ブラウザ側の「共有を停止」ボタンの動きは未確認。
+- 実際のハンズオンの画面 (AWS コンソール、ターミナル) の文字の読み取り精度。テストの画面は、白地に黒の大きな文字。小さな文字やコードは読み取りが外れることがあり、そのために文字は編集できる。
+- iOS (Safari) と実機のスマホ。テストは Chromium のエミュレーションだけ。スマホの「画面を共有できない」案内は、ユーザーエージェントの判定で、実機では未確認。
+- Marp で書き出した Markdown を、Marp (VS Code 拡張や CLI) で実際にスライドとして開くこと。形式は書式から確認しただけ。
+- 多数の大きな取り込みでの保存容量と速度。
+- 「参加するセッション」の選択 (イベントタブのデータ)。試験用ユーザーには予定が無いため、一覧に出ない場合の動きしか見ていない。
+
+テスト用 Cognito ユーザーは終了後に削除した。

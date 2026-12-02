@@ -26,6 +26,7 @@ const CaptionsView = lazy(() => import('./views/CaptionsView').then((m) => ({ de
 const AskView = lazy(() => import('./views/AskView').then((m) => ({ default: m.AskView })));
 const MemoView = lazy(() => import('./views/MemoView').then((m) => ({ default: m.MemoView })));
 const TimelineView = lazy(() => import('./views/TimelineView').then((m) => ({ default: m.TimelineView })));
+const HandsOnView = lazy(() => import('./views/HandsOnView').then((m) => ({ default: m.HandsOnView })));
 const DataView = lazy(() => import('./views/DataView').then((m) => ({ default: m.DataView })));
 
 // Primary tabs sit in the bottom bar; "more" tabs open from the その他 sheet.
@@ -38,6 +39,7 @@ const TABS = [
   { id: 'timeline', icon: 'timeline', label: 'タイムライン', group: 'more', View: TimelineView },
   { id: 'subs', icon: 'captions', label: '字幕', group: 'more', View: CaptionsView },
   { id: 'ask', icon: 'search', label: '質問', group: 'more', View: AskView },
+  { id: 'handson', icon: 'monitor', label: 'ハンズオン', group: 'more', View: HandsOnView },
   { id: 'data', icon: 'database', label: 'データ管理', group: 'more', View: DataView },
 ] as const satisfies ReadonlyArray<{ id: string; icon: IconKey; label: string; group: 'primary' | 'more'; View: unknown }>;
 
