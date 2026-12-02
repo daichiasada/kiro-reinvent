@@ -1062,12 +1062,14 @@ GitHub Issue #16 のうち、PC の操作画面の取り込み・保存・メモ
 
 変更 (Web のみ。`cdk diff` は Web の成果物だけ):
 - `CaptionsView.tsx`: ツールバーに「画面の向き」の ToggleButton (`cap-rotate`、既存の `rotate` アイコン) を追加。オンで `.captions.sideways`。
-- `talk.css`: `.sideways .subs` を画面の高さ x 幅の箱にして `rotate(90deg)` (container query 単位を使用)。`.en` を `calc(1em - 2px)` にして、日本語が常に英語より 2px 大きい (以前は英語が 0.55em だった)。ツールバーが 1 つ増えたため、横長画面のズーム欄の幅を 45% から 40% にした。
+- `talk.css`: `.sideways .subs` を画面の高さ x 幅の箱にして `rotate(90deg)` (container query 単位を使用)。`.en` を `calc(1em / 1.3)` にして、日本語が常に英語より 3 割大きい (以前は英語が 0.55em だった)。ツールバーが 1 つ増えたため、横長画面のズーム欄の幅を 45% から 40% にした。
 
 | 対象 | 結果 |
 |---|---|
 | `npm run build`、`astryx doctor --built` | 成功、25 合格 / 失敗 0 |
-| `en.capsideways` (US165、新規) | 合格 (差が 2px であることをサイズ 16 から 48 まで確認、回転オン/オフ) |
+| `en.capsideways` (US165、新規) | 合格 (日本語 / 英語 = 1.3 をサイズ 16 から 48 まで確認、回転オン/オフ) |
 | `en.captions`、`en.camzoom` | 全合格 (US144 は幅の調整で合格) |
+
+フォローアップ (2026-12-08): 最初は「2px ぐらい」を字面どおり `calc(1em - 2px)` にしたが、日本語と英語がほぼ同じ大きさになり既存の見た目を大きく変えたため、確認の結果「英語に比べて日本語を 3 割大きく」に改めた。26px の日本語に対し英語は 20px (26/20 = 1.3)、16px で 12.3px、48px で 36.9px。`en.capsideways`、`en.captions`、`en.camzoom` は全合格。
 
 限界: 実機での確認はしていない。Playwright の Chromium で回転後の外接矩形が画面内に収まることを見ただけで、実際のスマホの持ち方・読みやすさは未確認。回転中はツールバーの下の領域 (上 7.5rem、下 5.5rem) を字幕が避ける固定の余白で、機種によっては余る。回転は字幕のみで、写真撮影・レビュー画面は縦のまま。

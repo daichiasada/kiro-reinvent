@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { goTab, trackMedia } from './helpers';
 
-// Issue #18: 字幕の横向き表示ボタン、日本語を英語より 2px 大きく。
-test('US165 captions: sideways button rotates the subtitles and ja is 2px larger than en', async ({ page }) => {
+// Issue #18: 字幕の横向き表示ボタン、日本語を英語より 3 割大きく。
+test('US165 captions: sideways button rotates the subtitles and ja is 30% larger than en', async ({ page }) => {
   await trackMedia(page);
   await page.goto('/');
   await goTab(page, 'subs');
@@ -11,11 +11,11 @@ test('US165 captions: sideways button rotates the subtitles and ja is 2px larger
 
   const px = (sel: string) => page.locator(sel).first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   for (let i = 0; i < 4; i++) {
-    expect((await px('.sub-line .ja')) - (await px('.sub-line .en'))).toBeCloseTo(2, 1);
+    expect((await px('.sub-line .ja')) / (await px('.sub-line .en'))).toBeCloseTo(1.3, 2);
     await page.getByTestId('cap-larger').click();
   }
   for (let i = 0; i < 8; i++) await page.getByTestId('cap-smaller').click();
-  expect((await px('.sub-line .ja')) - (await px('.sub-line .en'))).toBeCloseTo(2, 1);
+  expect((await px('.sub-line .ja')) / (await px('.sub-line .en'))).toBeCloseTo(1.3, 2);
 
   const vp = page.viewportSize()!;
   const root = page.getByTestId('cap-root');
