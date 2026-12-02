@@ -1192,3 +1192,28 @@ US34 (字幕の画面 `subs` で右端にはみ出す要素) の失敗は、こ�
 - タイトル作成中にアプリを閉じると、その会話にはタイトルが付かない (次回、手で付けるか「要約からタイトルを作る」)。
 - Issue #21 (長押しで話す) と同じ `ConversationView.tsx` を触るが、変更は `useConvRecorder` の中だけ。
 
+
+## Issue #21: 自分が話すは押している間だけ (長押し)
+
+### 設計
+- 対象は「自分が話す」だけ (`conv-btn-me` は変更なし)。「相手が話す」と「会話する (自動判定)」はタップで切り替えのまま。向かい合わせ画面 (`conv-mic-ja-JP`) は変更なし。
+- ポインターイベントで、押すと日本語 (ja-JP) の聞き取りを開始し、離す (`pointerup` / `pointercancel` / `lostpointercapture`) と止める。`setPointerCapture` を使うので、ボタンから指がずれても押している扱いになる。そのため `pointerleave` では止めない。キーボードは Space / Enter の keydown で一度だけ開始 (リピートは無視)、keyup と blur で停止。
+- 最後の言葉: 実機の Transcribe で確認したところ、離してすぐ接続を閉じると、途中の文は確定しないまま終わった (最初の実装で `US21c` が失敗)。そこで離したあと、最低 600ms は開けておき、未確定の文があればその確定を待つ (最大 3 秒、超えたら途中の文をそのまま確定として扱い翻訳・履歴に残す)。接続中に離したときは待たずに取り消す (まだ何も話していない)。猶予中にもう一度押すと同じ接続を続ける。
+- 他のモードが動いているときに押すと日本語に切り替わり、離すと止まる (元のモードには戻さない)。画面が隠れる (`visibilitychange`) と猶予なしで止まる。
+- 長押しのメニューと文字選択を `touch-action: none`、`user-select: none`、`-webkit-touch-callout: none`、`contextmenu` の `preventDefault` で抑える。
+- 表示: ボタンは「自分が話す (長押し)」、聞き取り中は「聞き取り中 (離すと終了)」。空の会話に「自分が話す: 押している間だけ」を追加 (一覧の中なのでフッターの高さは変えない)。Astryx のボタンではなく、今までどおりのネイティブ `<button className="talk">` (ポインターイベントが必要なため)。
+- 既存テストの変更: `click()` は押してすぐ離すので、`helpers.ts` の `hold()` (マウスの down / up) で音声の間押し続けるようにした (`ja.conversation`、`ja.history`)。ボタンの文言の確認 (`auth.setup`、`ja.conversation`) は「(長押し)」に変更。
+
+### 結果
+| 対象 | 結果 |
+|---|---|
+| `npm run build`、`astryx doctor --built dist` | 成功、25 合格 / 失敗 0 |
+| `cdk diff` | 静的ファイルの配布 (`DeploySite`) だけ。`cdk deploy` 済み |
+| `ja.pushtotalk` (US21a-h、8 件) | 合格 |
+| `ja.conversation` (US122 を含む)、`en.conversation`、`ja.history`、`ja.convlayout`、`ja.convtitle`、`ja.ui` | 36 件合格、1 件失敗: `ja.ui` US34 (字幕の画面で右端にはみ出す要素)。この Issue の前からの失敗で、触っていない |
+
+### 確認できていないこと・限界
+- 実機のタッチ、Android / iOS の長押し (コンテキストメニュー、文字選択、拡大鏡) は未確認。マウスのポインターイベントと `contextmenu` イベントの送信でのエミュレーションだけ。`touch-action` と `user-select` の値は確認したが、OS ごとの挙動は実機で見る必要がある。
+- 仮想キーボードや iOS の VoiceOver / TalkBack の操作 (長押しの代わりの二本指ダブルタップなど) は見ていない。
+- 離したあとの最大 3 秒の待ちは、フェイクのマイク (ja.wav) での確認。静かな実環境での待ち時間は未計測。待っている間は、まだ「聞き取り中」と表示される。
+- 画面が隠れたときの停止は、`document.hidden` の差し替えでの確認 (実際にアプリを切り替えてはいない)。

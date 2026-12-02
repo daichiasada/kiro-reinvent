@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { checkLayout, goTab, shot, storeCount, trackMedia } from './helpers';
+import { checkLayout, goTab, hold, shot, storeCount, trackMedia } from './helpers';
 
 // US39-US42: on-device history for 会話 and カメラ, and the データ管理 screen.
 // Each test starts from a fresh browser context, so IndexedDB is empty and nothing leaves the device.
@@ -130,7 +130,7 @@ test('US39d 会話: 途中の訳が出たあとに確定文の翻訳が失敗す
   });
   await page.route(CONV_LLM, (r) => r.abort());
   await page.goto('/');
-  await page.getByTestId('conv-btn-me').click();
+  const release = await hold(page); // 自分が話す is push-to-talk (Issue #21)
   const first = ownLines(page).first();
   // The partial translation is shown first (this is what used to stay on screen)...
   await expect(first.locator('.main')).toContainText(/[A-Za-z]/, { timeout: 30_000 });
@@ -141,7 +141,7 @@ test('US39d 会話: 途中の訳が出たあとに確定文の翻訳が失敗す
   await expect(first.getByTestId('conv-show')).toHaveCount(0);
   expect(allowed).toBe(1);
   expect(aborted).toBeGreaterThan(0);
-  await page.getByTestId('conv-btn-me').click();
+  await release();
   await expect(page.getByTestId('conv-btn-me')).toHaveAttribute('aria-pressed', 'false');
   // History: the line is stored with an empty translation (HISTORY_STORAGE.md), never the partial one.
   await expect.poll(() => storeCount(page, 'convSessions')).toBe(1);

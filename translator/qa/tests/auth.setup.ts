@@ -18,7 +18,7 @@ setup('US1 sign in', async ({ page }) => {
   await page.getByRole('button', { name: 'サインイン' }).click();
 
   await expect(page.getByTestId('nav-conv')).toBeVisible();
-  await expect(page.getByTestId('conv-btn-me')).toContainText('自分が話す (日本語)');
+  await expect(page.getByTestId('conv-btn-me')).toContainText('自分が話す (長押し)');
   await shot(page, '02-conversation-empty');
   await page.context().storageState({ path: '.auth/state.json' });
 });

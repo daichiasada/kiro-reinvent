@@ -1,10 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { checkLayout, goTab, liveTracks, setConv, shot, trackMedia } from './helpers';
+import { checkLayout, goTab, hold, liveTracks, setConv, shot, trackMedia } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await trackMedia(page);
   await page.goto('/');
-  await expect(page.getByTestId('conv-btn-me')).toContainText('自分が話す (日本語)');
+  await expect(page.getByTestId('conv-btn-me')).toContainText('自分が話す (長押し)');
 });
 
 // Solo layout (default): one timeline, 浅田's own lines carry the English in .main and his Japanese in .sub.
@@ -27,7 +27,7 @@ test('US2 US119 solo: 自分が話す turns Japanese speech into English that is
   const polly = page.waitForRequest(isPolly, { timeout: 40_000 });
 
   const me = page.getByTestId('conv-btn-me');
-  await me.click();
+  const release = await hold(page); // push-to-talk: listening only while held
   await expect(me).toHaveAttribute('aria-pressed', 'true');
   await expect(me).toContainText(/聞き取り中/);
   await expect(own(page).first().locator('.sub')).toContainText(/基調講演|会場/, { timeout: 30_000 });
@@ -38,23 +38,23 @@ test('US2 US119 solo: 自分が話す turns Japanese speech into English that is
   // The final translation is spoken with Polly.
   await polly;
 
-  await me.click();
+  await release();
   await expect(me).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(() => liveTracks(page)).toEqual([]);
 });
 
-// US119: pressing the other button switches the listening language; pressing the active one stops.
+// US119: pressing the other button switches the listening language; holding 自分が話す replaces it and release stops.
 test('US119 solo: switching between 相手が話す and 自分が話す', async ({ page }) => {
   const them = page.getByTestId('conv-btn-partner');
   const me = page.getByTestId('conv-btn-me');
   await them.click();
   await expect(them).toHaveAttribute('aria-pressed', 'true');
   await expect(them).toContainText(/聞き取り中/, { timeout: 15_000 });
-  await me.click();
+  const release = await hold(page); // holding 自分が話す replaces the running 相手が話す session
   await expect(me).toHaveAttribute('aria-pressed', 'true');
   await expect(them).toHaveAttribute('aria-pressed', 'false');
   await expect(me).toContainText(/聞き取り中/, { timeout: 15_000 });
-  await me.click();
+  await release();
   await expect(me).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(() => liveTracks(page)).toEqual([]);
 });
@@ -233,8 +233,9 @@ test('US145 solo: 会話する detects Japanese by itself and stays on until sto
   // Still listening after a final result (no tap needed for the next turn).
   await expect(auto).toHaveAttribute('aria-pressed', 'true');
   // Manual override: 自分が話す switches to a fixed language; tapping 会話する again returns to auto.
-  await page.getByTestId('conv-btn-me').click();
+  await (await hold(page))(); // a short hold: switches away from auto, stops again on release
   await expect(auto).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('conv-btn-me')).toHaveAttribute('aria-pressed', 'false');
   await auto.click();
   await expect(auto).toHaveAttribute('aria-pressed', 'true');
   await auto.click();

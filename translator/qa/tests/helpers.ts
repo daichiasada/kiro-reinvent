@@ -169,3 +169,20 @@ export async function setConv(page: Page, opts: { layout?: 'solo' | 'facing'; re
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
 }
+
+/**
+ * 「自分が話す」 is push-to-talk (Issue #21): listening lasts only while the pointer is down on the button, so click()
+ * (down and up at once) would stop before any audio arrives. Hold with the real mouse and call the returned function to release.
+ * With the fake microphone the wav keeps playing while the button is held.
+ */
+export async function hold(page: Page, id = 'conv-btn-me') {
+  const box = (await page.getByTestId(id).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  let up = false;
+  return async () => {
+    if (up) return;
+    up = true;
+    await page.mouse.up();
+  };
+}

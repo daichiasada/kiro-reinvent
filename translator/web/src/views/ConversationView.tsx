@@ -11,7 +11,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { useToast } from '@astryxdesign/core/Toast';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { AppIcon, iconEl } from '../ui/icons';
 import './talk.css';
 import { autoSpeech, buttonLang, loadConvSettings, saveConvSettings, wantsKatakana, type ConvLayout, type ConvSettings, type ReplyStyle } from '../lib/convSettings';
@@ -19,7 +19,7 @@ import { autoTitleSession } from '../lib/convTitle';
 import { newId } from '../lib/db';
 import { appendConvItem, CONV_SILENCE_MS } from '../lib/history';
 import { useLiveTranslate, useTranscriber, useWakeLock, type ListenState, type Utterance } from '../lib/hooks';
-import type { Lang, ListenMode } from '../lib/transcribe';
+import type { Lang, ListenMode, TranscriptEvent } from '../lib/transcribe';
 import { speak, stopSpeaking } from '../lib/tts';
 import { katakanaReading } from '../voice/pronounce';
 
@@ -37,6 +37,98 @@ const TEXT = {
   'ja-JP': { tap: 'タップして日本語で話す', listening: '聞き取り中… もう一度タップで停止', empty: '下のボタンを押して話しかけてください', who: 'あなた', failed: '(翻訳できませんでした)' },
   'en-US': { tap: 'Tap to speak English', listening: 'Listening… tap again to stop', empty: "Hi! I'm using a translator app. Tap the button and speak to me.", who: 'Them', failed: '(Translation failed)' },
 } as const;
+
+/** After release the stream stays open at least this long (trailing silence lets Transcribe settle the last words). */
+export const PTT_GRACE_MS = 600;
+/** ...and, while a sentence is still unfinished (partial result only), at most this long. Closing the stream does not make Transcribe finalize. */
+export const PTT_MAX_WAIT_MS = 3000;
+
+/**
+ * Push-to-talk for 「自分が話す」: Japanese is listened to only while the button is held.
+ * Release (pointer up/cancel, lost capture, key up, blur, page hidden) closes the stream once the last sentence is final:
+ * after PTT_GRACE_MS if no partial result is open, otherwise when its final result arrives, at most PTT_MAX_WAIT_MS later
+ * (then the partial text is committed as the final one). Still 'connecting' on release: cancel at once, nothing was said.
+ * A new press inside the grace window keeps the same session.
+ * `pending` holds the open partial results by id; stopping only closes the mic, results in flight are still translated.
+ */
+function usePushToTalk(t: ReturnType<typeof useTranscriber>, lang: ListenMode, pending: React.RefObject<Map<string, TranscriptEvent>>, commit: (e: TranscriptEvent) => void) {
+  const tRef = useRef(t);
+  tRef.current = t;
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  const held = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const cancelTimer = () => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+  };
+
+  const press = useCallback(() => {
+    if (held.current) return;
+    held.current = true;
+    const cur = tRef.current;
+    if (timer.current && cur.mode === lang && cur.state !== 'error') {
+      cancelTimer(); // pressed again during the grace window: keep the running session
+      return;
+    }
+    cancelTimer();
+    pending.current.clear();
+    void cur.start(lang); // also replaces a live auto / 相手が話す session
+  }, [lang, pending]);
+
+  const release = useCallback((immediate = false) => {
+    if (!held.current) return;
+    held.current = false;
+    cancelTimer();
+    if (immediate || tRef.current.state !== 'live') {
+      tRef.current.stop(); // connecting: cancel cleanly, the mic is closed when the connection returns
+      return;
+    }
+    const at = Date.now();
+    const tick = () => {
+      timer.current = undefined;
+      if (held.current) return;
+      const age = Date.now() - at;
+      if (age < PTT_GRACE_MS || (pending.current.size > 0 && age < PTT_MAX_WAIT_MS)) {
+        timer.current = setTimeout(tick, 100);
+        return;
+      }
+      pending.current.forEach((e) => commitRef.current(e)); // the last sentence never got its final result
+      pending.current.clear();
+      tRef.current.stop();
+    };
+    timer.current = setTimeout(tick, 100);
+  }, [pending]);
+
+  useEffect(() => {
+    const onHide = () => document.hidden && release(true);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      cancelTimer();
+    };
+  }, [release]);
+
+  const isKey = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
+  return {
+    onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0) return;
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable: pointerup still ends it */ }
+      press();
+    },
+    onPointerUp: () => release(),
+    onPointerCancel: () => release(),
+    onLostPointerCapture: () => release(),
+    onContextMenu: (e: { preventDefault(): void }) => e.preventDefault(),
+    onKeyDown: (e: KeyboardEvent) => {
+      if (!isKey(e)) return;
+      e.preventDefault();
+      if (!e.repeat) press();
+    },
+    onKeyUp: (e: KeyboardEvent) => { if (isKey(e)) release(); },
+    onBlur: () => release(),
+  };
+}
 
 /**
  * 会話タブ. Default 'solo' layout: 浅田 holds the phone, one timeline and two big buttons (相手が話す / 自分が話す).
@@ -66,11 +158,17 @@ export function ConversationView() {
     rec.end();
     live.clear();
   };
-  const t = useTranscriber(live.push);
+  const pending = useRef(new Map<string, TranscriptEvent>());
+  const t = useTranscriber((e) => {
+    if (e.partial) pending.current.set(e.id, e);
+    else pending.current.delete(e.id);
+    live.push(e);
+  });
   useWakeLock(t.state !== 'idle');
 
   const toggle = (m: ListenMode) => (t.mode === m ? t.stop() : void t.start(m));
   const solo = cs.layout === 'solo';
+  const hold = usePushToTalk(t, 'ja-JP', pending, (e) => live.push({ ...e, partial: false }));
 
   const saved = (
     <span className="with-icon conv-saved" data-testid="conv-saved">
@@ -131,7 +229,9 @@ export function ConversationView() {
           <div className="talk-btns">
             {(['partner', 'me'] as const).map((who) => {
               const lang = buttonLang(who);
-              return <TalkButton key={who} who={who} isLive={t.mode === lang} state={t.state} level={t.level} onPress={() => toggle(lang)} />;
+              return who === 'me'
+                ? <TalkButton key={who} who={who} isLive={t.mode === lang} state={t.state} level={t.level} hold={hold} />
+                : <TalkButton key={who} who={who} isLive={t.mode === lang} state={t.state} level={t.level} onPress={() => toggle(lang)} />;
             })}
           </div>
         </footer>
@@ -191,6 +291,7 @@ function SoloTimeline(props: { items: Utterance[]; replyStyle: ReplyStyle; kana:
       {items.length === 0 && (
         <li className="empty-note">
           <Text color="secondary" textWrap="pretty">「会話する」を押して、日本語か英語で話してください。</Text>
+          <Text size="sm" color="secondary">自分が話す: 押している間だけ</Text>
         </li>
       )}
       {items.map((u) => {
@@ -225,10 +326,12 @@ function SoloTimeline(props: { items: Utterance[]; replyStyle: ReplyStyle; kana:
   );
 }
 
-function TalkButton(props: { who: 'auto' | 'partner' | 'me'; isLive: boolean; state: ListenState; level: number; onPress: () => void }) {
+type Hold = ReturnType<typeof usePushToTalk>;
+
+function TalkButton(props: { who: 'auto' | 'partner' | 'me'; isLive: boolean; state: ListenState; level: number; onPress?: () => void; hold?: Hold }) {
   const { who, isLive } = props;
   const name = who === 'auto' ? '会話する' : who === 'partner' ? '相手が話す' : '自分が話す';
-  const lang = who === 'auto' ? '(自動判定)' : who === 'partner' ? '(英語)' : '(日本語)';
+  const lang = who === 'auto' ? '(自動判定)' : who === 'partner' ? '(英語)' : '(長押し)';
   const busy = isLive && props.state === 'connecting';
   return (
     <button
@@ -236,6 +339,7 @@ function TalkButton(props: { who: 'auto' | 'partner' | 'me'; isLive: boolean; st
       className={`talk ${who} ${isLive ? 'live' : ''}`}
       style={{ ['--level' as string]: isLive ? props.level : 0 }}
       onClick={props.onPress}
+      {...props.hold}
       aria-pressed={isLive}
       data-testid={`conv-btn-${who}`}
     >
@@ -243,7 +347,7 @@ function TalkButton(props: { who: 'auto' | 'partner' | 'me'; isLive: boolean; st
         <span className="talk-icon">{busy ? <Spinner size="md" shade="inherit" /> : <AppIcon name={isLive ? 'stop' : 'mic'} size={20} />}</span>
         <span className="talk-main">{name} {lang}</span>
       </span>
-      {isLive && <span className="talk-sub">{busy ? '接続中…' : '聞き取り中 (タップで停止)'}</span>}
+      {isLive && <span className="talk-sub">{busy ? '接続中…' : who === 'me' ? '聞き取り中 (離すと終了)' : '聞き取り中 (タップで停止)'}</span>}
     </button>
   );
 }

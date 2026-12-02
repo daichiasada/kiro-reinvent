@@ -72,6 +72,7 @@
   background: var(--color-background-surface); color: var(--color-text-primary);
   box-shadow: 0 0 0 calc(var(--level) * var(--spacing-2)) color-mix(in oklab, var(--color-error) 35%, transparent); transition: box-shadow 0.1s linear;
 }
+.talk.me { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .talk.auto { border-color: var(--color-text-accent); min-height: 3.5rem; }
 .talk:focus-visible { outline: 2px solid var(--focus-outline-color, var(--color-accent)); outline-offset: 2px; }
 .talk-head { display: flex; align-items: center; gap: var(--spacing-1-5); min-width: 0; }
