@@ -184,7 +184,6 @@ export function CaptionsView() {
     <div
       className={`captions has-mode ${sideways ? 'sideways' : ''} ${focus ? 'focus' : ''}`}
       data-testid="cap-root"
-      onClick={focus ? () => setFocus(false) : undefined}
     >
       {modeBar}
       {camera && <video ref={videoRef} className="bg-video" playsInline muted />}
@@ -200,7 +199,7 @@ export function CaptionsView() {
       </div>
       {focus && (
         <div className="cap-focus-exit">
-          <IconButton label="集中表示を終了 (画面をタップ)" icon={iconEl('minimize')} variant="ghost" onClick={() => setFocus(false)} data-testid="cap-focus-exit" />
+          <IconButton label="集中表示を終了" icon={iconEl('minimize')} variant="ghost" onClick={() => setFocus(false)} data-testid="cap-focus-exit" />
         </div>
       )}
       {camError && camera && (

@@ -101,11 +101,15 @@
 .captions.has-mode .floating-note { inset-block-start: 7.25rem; }
 .cap-mode { position: absolute; inset-block-start: var(--spacing-2); inset-inline: var(--spacing-2); z-index: 5; }
 
-/* Issue #23: 集中表示。カメラ映像と字幕だけを残す。隠すだけ (display:none) で再マウントしないので録音と字幕は続く。 */
-.captions.focus .cap-mode, .captions.focus .toolbar, .captions.focus .captions-footer, .captions.focus .zoom-ctl { display: none; }
+/* Issue #23: 集中表示。カメラ映像と字幕を残し、操作は 字幕の開始/停止 (下中央)・カメラ (左上)・終了 (右上) だけにする。
+   隠すだけ (display:none) で再マウントしないので録音と字幕は続く。画面タップでは終了しない (操作中に抜けないため)。 */
+.captions.focus .cap-mode, .captions.focus .zoom-ctl, .captions.focus .toolbar > :not([data-testid='cap-ar']), .captions.focus .captions-footer > :not(.mic) { display: none; }
+.captions.focus .toolbar { inset-block-start: max(var(--spacing-2), env(safe-area-inset-top)); inset-inline: var(--spacing-2) auto; overflow: visible; }
+.captions.focus .toolbar > [data-testid='cap-ar'] { background: color-mix(in oklab, var(--color-background-body) 55%, transparent); }
+.captions.focus .captions-footer { background: transparent; border: 0; justify-content: center; padding-block: var(--spacing-2) max(var(--spacing-2), env(safe-area-inset-bottom)); }
 .captions.focus .floating-note { inset-block-start: 4rem; }
 .captions.focus .subs { max-height: 75%; }
-.cap-focus-exit { position: absolute; inset-block-start: var(--spacing-2); inset-inline-end: var(--spacing-2); z-index: 6; opacity: 0.5; }
+.cap-focus-exit { position: absolute; inset-block-start: max(var(--spacing-2), env(safe-area-inset-top)); inset-inline-end: var(--spacing-2); z-index: 6; opacity: 0.7; }
 html[data-cap-focus] .tabbar, html[data-cap-focus] .page-title { display: none; }
 
 /* ---------- Announcement standby (字幕 tab, 待ち受け) ---------- */
