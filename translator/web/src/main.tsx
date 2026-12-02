@@ -11,6 +11,10 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { themes, defaultThemeSlug, themeModes } from './astryx-themes';
 import { loadConfig } from './config';
+import { installGlobalHandlers } from './lib/chunkReload';
+import { ErrorBoundary } from './ui/ErrorBoundary';
+
+installGlobalHandlers();
 
 I18n.putVocabularies(translations);
 I18n.setLanguage('ja');
@@ -29,6 +33,6 @@ loadConfig()
         },
       },
     });
-    root.render(<Theme theme={themes[defaultThemeSlug]} mode={themeModes[defaultThemeSlug] ?? 'dark'}><App /></Theme>);
+    root.render(<Theme theme={themes[defaultThemeSlug]} mode={themeModes[defaultThemeSlug] ?? 'dark'}><ErrorBoundary><App /></ErrorBoundary></Theme>);
   })
   .catch((err: Error) => root.render(<Theme theme={themes[defaultThemeSlug]} mode={themeModes[defaultThemeSlug] ?? 'dark'}><Banner status="error" title="アプリを起動できません" description={err.message} collapsible={false} /></Theme>));

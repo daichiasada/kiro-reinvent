@@ -248,31 +248,58 @@ export function useSimCaptions(opts: { max?: number; /** Speak the Japanese (ann
   return { items, push, clear };
 }
 
-/** Rear camera stream attached to a <video>. */
+/**
+ * Rear camera stream attached to a <video>. When the stream ends (the OS reclaims the camera after
+ * the page was backgrounded) or the video stalls, it is acquired again once the page is visible.
+ */
 export function useCamera(videoRef: RefObject<HTMLVideoElement | null>, enabled: boolean) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let stream: MediaStream | undefined;
     let cancelled = false;
-    navigator.mediaDevices
-      .getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: false,
-      })
-      .then((s) => {
-        if (cancelled) return s.getTracks().forEach((t) => t.stop());
-        stream = s;
-        if (videoRef.current) {
-          videoRef.current.srcObject = s;
-          void videoRef.current.play();
-        }
-        setError(null);
-      })
-      .catch((err) => setError(errorMessage(err)));
+    let pending = false;
+    const release = () => {
+      stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+      stream = undefined;
+    };
+    const live = () => stream?.getVideoTracks().some((t) => t.readyState === 'live') ?? false;
+    const acquire = () => {
+      if (pending || cancelled) return;
+      pending = true;
+      navigator.mediaDevices
+        .getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false,
+        })
+        .then((s) => {
+          if (cancelled) return s.getTracks().forEach((t) => t.stop());
+          release();
+          stream = s;
+          s.getVideoTracks().forEach((t) => {
+            t.onended = () => { if (document.visibilityState === 'visible') acquire(); };
+          });
+          if (videoRef.current) {
+            videoRef.current.srcObject = s;
+            void videoRef.current.play().catch(() => undefined);
+          }
+          setError(null);
+        })
+        .catch((err) => setError(errorMessage(err)))
+        .finally(() => { pending = false; });
+    };
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || cancelled) return;
+      if (!live()) return acquire();
+      const v = videoRef.current;
+      if (v?.paused) void v.play().catch(() => undefined);
+    };
+    acquire();
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
-      stream?.getTracks().forEach((t) => t.stop());
+      document.removeEventListener('visibilitychange', onVisible);
+      release();
     };
   }, [enabled, videoRef]);
   return error;

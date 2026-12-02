@@ -15,6 +15,7 @@ import { GOTO_EVENT, setFloorRequest } from './lib/events';
 import { VENUES } from './lib/venues';
 import { AppIcon, type IconKey } from './ui/icons';
 import { authComponents } from './ui/AuthBrand';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 
 // Only the conversation tab is needed for first paint. Every other view loads when its tab opens
 // (MapLibre and the Astryx pieces used only there stay out of the initial download).
@@ -110,9 +111,11 @@ function Shell({ onSignOut, account }: { onSignOut?: () => void; account?: strin
       )}
       {/* Only the active view is mounted, so leaving a tab releases the mic/camera. */}
       <main className="view">
-        <Suspense fallback={<p className="empty"><Spinner label="読み込み中" /></p>}>
-          <View />
-        </Suspense>
+        <ErrorBoundary key={tab} canRetry>
+          <Suspense fallback={<p className="empty"><Spinner label="読み込み中" /></p>}>
+            <View />
+          </Suspense>
+        </ErrorBoundary>
       </main>
       <nav className="tabbar" aria-label="メインメニュー">
         {PRIMARY.map((t) => (
