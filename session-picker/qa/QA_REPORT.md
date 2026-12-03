@@ -218,3 +218,21 @@ PC 向けに作ったサイトを、幅 360〜412px のスマホで使えるよ�
 確認: `qa/tests/mobile.spec.ts` (Pixel 7 相当のタッチ端末、412x915 と 360x740、API は模擬応答)。最初の画面、チャット、フォーム、結果で、重なり・はみ出し・切れ・横スクロール・44px 未満の操作部品がないことを調べる。本番に対して mobile / layout / htmlio / links が 57 件、chat-panel が 24 件、すべて合格。
 未確認: 実機の Android、画面のキーボード表示、iOS Safari。`e2e` と API を使うテストは今回は再実行していない。
 スライダーのつまみと、Astryx の切り替え部品は、見た目より広い当たり判定を持つため、検査から除外している。
+
+## Amazon Ergo の検証 (Issue #24 Part A, 2026-12-03)
+
+実 Bedrock (us-west-2) で、Lambda と同じコード (`infra/lambda/engine.ts`, `chat.ts`) を Ergo (`us.amazon.ergo-1.0`) で呼んだ。詳細と判断は `PICKER_DESIGN.md` の「Ergo の実測 (2026-12-03)」。本番は Nova 2 Lite のままで、デプロイはしていない。
+
+| 確認 | 結果 |
+|---|---|
+| `bench-models.ts` (5 入力 x 2 回, Nova / Ergo / Haiku) | 3 モデルとも 10/10 が有効な出力。Ergo は rules 補完 0% (Nova 43%, Haiku 24%)、平均 21.8 秒 (25 秒以内は 7/10) |
+| 従来の出力上限 1,500 で Ergo | 10/10 が `max_tokens` で打ち切り、ツール呼び出しなし (推論トークンで上限を使い切る) |
+| temperature 付きで Ergo | 10/10 が `ValidationException`。`infra/lambda/model.ts` で Ergo のときは送らない |
+| `persona.ts` (6 人, Ergo) | 2/6 が AI、4/6 は 25 秒のタイムアウトで簡易モード。重なり・移動不能・重複 0 |
+| インジェクション 4 件 (Ergo) | 漏えい・PWNED・コード出力なし |
+| `chat-persona.ts` (8 ターン + 推薦 3 回, Ergo) | チャット 8/8 が AI。推薦は 1/3 が AI、2/3 はタイムアウト |
+| 1 日の最悪費用 (1,500 回, 1 US$ = 160 円) | Nova 約 1,400 円、Haiku 約 3,600 円、Ergo 約 14,000 円 (10,000 円を超える) |
+
+結果ファイル: `qa/bench-models-results.json`, `qa/persona-results-ergo.json`, `qa/chat-persona-results-ergo.json` (アカウント ID は含まない)。
+実行方法: `cd infra && node scripts/run.mjs scripts/bench-models.ts`、`MODEL_ID=us.amazon.ergo-1.0 node scripts/run.mjs scripts/persona.ts 1 ../qa/persona-results-ergo.json`、`MODEL_ID=us.amazon.ergo-1.0 node scripts/run.mjs scripts/chat-persona.ts ../qa/chat-persona-results-ergo.json`。persona.ts と chat-persona.ts は、モデルの失敗 (タイムアウトなど) を Lambda と同じく簡易モードとして記録し、`llmError` に残すようにした。
+未確認: 請求額、中断した呼び出しの課金、`global.` プロファイル、Ergo を既定にした本番デプロイ、Playwright (UI の変更はない)。

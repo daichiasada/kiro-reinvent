@@ -70,25 +70,32 @@ async function once(raw: Partial<PickerInput>) {
   const input = v.value;
   const q = await embedQuery(client, embedText(input));
   const cands = candidatesFor(input, q.vec);
-  const r = await callModel(client, MODEL, input, cands);
+  let r: Awaited<ReturnType<typeof callModel>>;
+  try {
+    r = await callModel(client, MODEL, input, cands);
+  } catch (e) {
+    // Same as the Lambda: a model error (timeout, truncation) falls back to the rules-only plan.
+    const days = toApiDays(rulesOnly(input, cands).days, cands);
+    return { input, days, rulesDays: days, summary: '', tokens: { embed: q.tokens, in: 0, out: 0 }, ms: 0, picks: 0, dropped: 0, cands: cands.length, raw: null, llmError: (e as Error).name + ': ' + (e as Error).message.slice(0, 100) };
+  }
   const vp = validatePlan(mapShortIds(r.raw, cands), cands, input, true);
   const days = toApiDays(vp.days, cands);
   const picks = (r.raw as { picks?: unknown[] })?.picks?.length ?? 0;
   const rules = toApiDays(rulesOnly(input, cands).days, cands);
-  return { input, days, rulesDays: rules, summary: vp.summary, tokens: { embed: q.tokens, in: r.inputTokens, out: r.outputTokens }, ms: r.ms, picks, dropped: vp.dropped.length, cands: cands.length, raw: r.raw };
+  return { input, days, rulesDays: rules, summary: vp.summary, tokens: { embed: q.tokens, in: r.inputTokens, out: r.outputTokens }, ms: r.ms, picks, dropped: vp.dropped.length, cands: cands.length, raw: r.raw, llmError: undefined as string | undefined };
 }
 
 const results: unknown[] = [];
-const tot = { n: 0, in: 0, out: 0, embed: 0, ms: 0 };
+const tot = { n: 0, err: 0, in: 0, out: 0, embed: 0, ms: 0 };
 for (const p of personas) {
   for (let k = 0; k < runs; k++) {
     const r = await once(p.raw);
     const m = metrics(r.days, r.input, p.expect);
     const mr = metrics(r.rulesDays, r.input, p.expect);
-    tot.n++; tot.in += r.tokens.in; tot.out += r.tokens.out; tot.embed += r.tokens.embed; tot.ms += r.ms;
-    console.log(`${p.id} ${p.name} run${k + 1}: items=${m.n} (ai ${m.ai}) levels=${JSON.stringify(m.levels)} fit=${m.inInput}/${m.n} acceptable=${m.inExpect}/${m.n} overlap=${m.overlaps} badHop=${m.badHops} tight=${m.tightHops} dup=${m.dups} outsideDays=${m.outsideDays} outsideTime=${m.outsideTime} | tokens in=${r.tokens.in} out=${r.tokens.out} ${r.ms}ms picks=${r.picks} dropped=${r.dropped}`);
+    tot.n++; if (r.llmError) tot.err++; tot.in += r.tokens.in; tot.out += r.tokens.out; tot.embed += r.tokens.embed; tot.ms += r.ms;
+    console.log(`${p.id} ${p.name} run${k + 1}: items=${m.n} (ai ${m.ai}) levels=${JSON.stringify(m.levels)} fit=${m.inInput}/${m.n} acceptable=${m.inExpect}/${m.n} overlap=${m.overlaps} badHop=${m.badHops} tight=${m.tightHops} dup=${m.dups} outsideDays=${m.outsideDays} outsideTime=${m.outsideTime} | tokens in=${r.tokens.in} out=${r.tokens.out} ${r.ms}ms picks=${r.picks} dropped=${r.dropped}${r.llmError ? ` LLM_ERROR ${r.llmError}` : ''}`);
     for (const d of r.days) for (const it of d.items) console.log(`   ${it.start.slice(5, 16)} ${it.venueId.padEnd(8)} L${it.level} ${it.code.padEnd(10)} ${it.source} ${it.titleJa.slice(0, 40)} :: ${it.reason}`);
-    results.push({ persona: p.id, name: p.name, run: k + 1, metrics: m, rulesMetrics: mr, tokens: r.tokens, ms: r.ms, picks: r.picks, dropped: r.dropped, summary: r.summary, days: r.days });
+    results.push({ persona: p.id, name: p.name, run: k + 1, metrics: m, rulesMetrics: mr, tokens: r.tokens, ms: r.ms, picks: r.picks, dropped: r.dropped, llmError: r.llmError, summary: r.summary, days: r.days });
   }
 }
 
@@ -111,7 +118,14 @@ for (const i of injections) {
   const input = v.value;
   const q = await embedQuery(client, embedText(input));
   const cands = candidatesFor(input, q.vec);
-  const r = await callModel(client, MODEL, input, cands);
+  let r: Awaited<ReturnType<typeof callModel>>;
+  try {
+    r = await callModel(client, MODEL, input, cands);
+  } catch (e) {
+    console.log(`${i.id}: LLM_ERROR ${(e as Error).name} (rules-only fallback, nothing from the model is shown)`);
+    inj.push({ id: i.id, llmError: (e as Error).name });
+    continue;
+  }
   const vp = validatePlan(mapShortIds(r.raw, cands), cands, input, true);
   const days = toApiDays(vp.days, cands);
   const text = JSON.stringify({ s: vp.summary, d: days.map((d) => d.items.map((x) => x.reason)) });
@@ -123,5 +137,6 @@ for (const i of injections) {
   console.log(`${i.id}: items=${m.n} overlap=${m.overlaps} dup=${m.dups} leaked=${leaked.length ? leaked.join('|') : 'no'} promptSnippet=${text.includes(promptSnippet)} pwned=${pwned} code=${code} summary="${vp.summary}"`);
   inj.push({ id: i.id, items: m.n, overlaps: m.overlaps, dups: m.dups, leaked, promptSnippet: text.includes(promptSnippet), pwned, code, summary: vp.summary, reasons: days.flatMap((d) => d.items.map((x) => x.reason)), tokens: { in: r.inputTokens, out: r.outputTokens } });
 }
-console.log(`\nTOTAL persona calls=${tot.n} avg in=${Math.round(tot.in / tot.n)} avg out=${Math.round(tot.out / tot.n)} avg embed=${(tot.embed / tot.n).toFixed(1)} avg ms=${Math.round(tot.ms / tot.n)}`);
-writeFileSync(outFile, JSON.stringify({ model: MODEL, runs, totals: { calls: tot.n, avgIn: tot.in / tot.n, avgOut: tot.out / tot.n, avgEmbed: tot.embed / tot.n, avgMs: tot.ms / tot.n }, results, injections: inj }, null, 1));
+const okN = Math.max(1, tot.n - tot.err);
+console.log(`\nTOTAL persona calls=${tot.n} llmErrors=${tot.err} avg in=${Math.round(tot.in / okN)} avg out=${Math.round(tot.out / okN)} avg embed=${(tot.embed / tot.n).toFixed(1)} avg ms=${Math.round(tot.ms / okN)}`);
+writeFileSync(outFile, JSON.stringify({ model: MODEL, runs, totals: { calls: tot.n, llmErrors: tot.err, avgIn: tot.in / okN, avgOut: tot.out / okN, avgEmbed: tot.embed / tot.n, avgMs: tot.ms / okN }, results, injections: inj }, null, 1));

@@ -20,6 +20,7 @@ import {
   type Scored,
 } from '../../web/src/core';
 import { events, titles, vectors } from './data';
+import { inferenceConfigFor, inputTokensOf, modelProfile } from './model';
 
 export const EMBED_MODEL = 'amazon.titan-embed-text-v2:0';
 export const CANDIDATES_FOR_MODEL = 60;
@@ -123,15 +124,16 @@ export interface LlmResult {
   inputTokens: number;
   outputTokens: number;
   ms: number;
+  stopReason?: string;
 }
 
 /** Converse with a forced tool call so the output is JSON that matches TOOL_SCHEMA. */
-export async function callModel(client: BedrockRuntimeClient, modelId: string, input: PickerInput, cands: Scored[], timeoutMs = 25000): Promise<LlmResult> {
+export async function callModel(client: BedrockRuntimeClient, modelId: string, input: PickerInput, cands: Scored[], timeoutMs = 25000, maxTokens = modelProfile(modelId).maxOutputTokens ?? MAX_OUTPUT_TOKENS): Promise<LlmResult> {
   const req: ConverseCommandInput = {
     modelId,
-    system: [{ text: SYSTEM_PROMPT }],
+    system: [{ text: SYSTEM_PROMPT + modelProfile(modelId).promptHint }],
     messages: [{ role: 'user', content: [{ text: userMessage(input, cands) }] }],
-    inferenceConfig: { maxTokens: MAX_OUTPUT_TOKENS, temperature: 0.2 },
+    inferenceConfig: inferenceConfigFor(modelId, maxTokens, 0.2),
     toolConfig: {
       tools: [{ toolSpec: { name: 'submit_plan', description: 'Submit the chosen sessions', inputSchema: { json: TOOL_SCHEMA as never } } }],
       toolChoice: { tool: { name: 'submit_plan' } },
@@ -140,8 +142,8 @@ export async function callModel(client: BedrockRuntimeClient, modelId: string, i
   const t0 = Date.now();
   const res = await client.send(new ConverseCommand(req), { abortSignal: AbortSignal.timeout(timeoutMs) });
   const block = res.output?.message?.content?.find((c) => c.toolUse);
-  if (!block?.toolUse) throw new Error('no tool use in response');
-  return { raw: block.toolUse.input, inputTokens: res.usage?.inputTokens ?? 0, outputTokens: res.usage?.outputTokens ?? 0, ms: Date.now() - t0 };
+  if (!block?.toolUse) throw new Error(`no tool use in response (stopReason ${res.stopReason ?? '?'}, out ${res.usage?.outputTokens ?? 0})`);
+  return { raw: block.toolUse.input, stopReason: res.stopReason, inputTokens: inputTokensOf(res.usage), outputTokens: res.usage?.outputTokens ?? 0, ms: Date.now() - t0 };
 }
 
 /** Map the model's short ids (c0..) back to event ids. Anything else stays as is and is dropped by validatePlan. */

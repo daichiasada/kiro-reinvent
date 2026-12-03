@@ -1,5 +1,6 @@
 import { BedrockRuntimeClient, ConverseCommand, type ConverseCommandInput } from '@aws-sdk/client-bedrock-runtime';
 import { CHAT_LIMITS, PATCH_KEYS, TRACKS, DAYS, FORMATS, VENUE_IDS, fallbackReply, validateChatRequest, validateModelReply, answeredTopics, dedupeQuestion, describeConditions, TOPIC_JA, type ChatReply, type ChatRequest } from '../../web/src/core';
+import { inferenceConfigFor, inputTokensOf, modelProfile } from './model';
 
 export const CHAT_MAX_TOKENS = 400;
 
@@ -65,9 +66,9 @@ export function chatUserMessage(req: ChatRequest): string {
 export async function callChatModel(client: BedrockRuntimeClient, modelId: string, req: ChatRequest, timeoutMs = 20000): Promise<{ raw: unknown; inputTokens: number; outputTokens: number }> {
   const cmd: ConverseCommandInput = {
     modelId,
-    system: [{ text: CHAT_SYSTEM_PROMPT }],
+    system: [{ text: CHAT_SYSTEM_PROMPT + modelProfile(modelId).promptHint }],
     messages: [{ role: 'user', content: [{ text: chatUserMessage(req) }] }],
-    inferenceConfig: { maxTokens: CHAT_MAX_TOKENS, temperature: 0.3 },
+    inferenceConfig: inferenceConfigFor(modelId, modelProfile(modelId).chatMaxTokens ?? CHAT_MAX_TOKENS, 0.3),
     toolConfig: {
       tools: [{ toolSpec: { name: 'submit_chat', description: 'Submit the reply, condition changes and memory', inputSchema: { json: CHAT_TOOL_SCHEMA as never } } }],
       toolChoice: { tool: { name: 'submit_chat' } },
@@ -75,8 +76,8 @@ export async function callChatModel(client: BedrockRuntimeClient, modelId: strin
   };
   const res = await client.send(new ConverseCommand(cmd), { abortSignal: AbortSignal.timeout(timeoutMs) });
   const block = res.output?.message?.content?.find((c) => c.toolUse);
-  if (!block?.toolUse) throw new Error('no tool use in response');
-  return { raw: block.toolUse.input, inputTokens: res.usage?.inputTokens ?? 0, outputTokens: res.usage?.outputTokens ?? 0 };
+  if (!block?.toolUse) throw new Error(`no tool use in response (stopReason ${res.stopReason ?? '?'}, out ${res.usage?.outputTokens ?? 0})`);
+  return { raw: block.toolUse.input, inputTokens: inputTokensOf(res.usage), outputTokens: res.usage?.outputTokens ?? 0 };
 }
 
 export interface ChatDeps {

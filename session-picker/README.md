@@ -34,7 +34,7 @@ npx tsc -p . && npx cdk synth -q
 npx cdk deploy --require-approval never --outputs-file outputs.json
 ```
 
-CDK コンテキスト (`-c key=value`): `modelId` (既定 `us.amazon.nova-2-lite-v1:0`), `dailyCap` (1500), `ipLimit10m` (10), `ipLimitDay` (60), `reservedConcurrency` (5), `budgetUsd` (100), `budgetEmail` (未設定)。
+CDK コンテキスト (`-c key=value`): `modelId` (既定 `us.amazon.nova-2-lite-v1:0`), `chatModelId` (既定は `modelId` と同じ), `dailyCap` (1500), `ipLimit10m` (10), `ipLimitDay` (60), `reservedConcurrency` (5), `budgetUsd` (100), `budgetEmail` (未設定)。
 
 **予算アラートのメール**: 宛先が不明なので `budgetEmail` は未設定です。未設定でも 80% と 100% の通知は SNS トピック (`BudgetTopicArn`) に届きます。メールを受け取るには `npx cdk deploy -c budgetEmail=you@example.com` を実行し、届く確認メールで購読を承認してください。
 
@@ -47,7 +47,20 @@ curl -s -X POST https://du49klbfqbxx7.cloudfront.net/api/recommend \
   -H "x-amz-content-sha256: $(printf '%s' "$B" | sha256sum | cut -d' ' -f1)" -d "$B"
 ```
 
-`x-amz-content-sha256` が必須です (CloudFront OAC が POST を署名するため)。モデル比較は `cd infra && node scripts/run.mjs scripts/bench-models.ts`。
+`x-amz-content-sha256` が必須です (CloudFront OAC が POST を署名するため)。モデル比較は `cd infra && node scripts/run.mjs scripts/bench-models.ts` (`BENCH_MODELS="nova=us.amazon.nova-2-lite-v1:0,ergo=us.amazon.ergo-1.0"`, `BENCH_RUNS=2`, `BENCH_MAX_TOKENS`, `BENCH_TIMEOUT_MS` で変更可。結果は `qa/bench-models-results.json`)。
+
+### Amazon Ergo を使う (2026-12-03)
+
+コードの変更なしで、再デプロイだけで切り替えられます。
+
+```
+npx cdk deploy -c modelId=us.amazon.ergo-1.0 -c chatModelId=us.amazon.ergo-1.0
+```
+
+- IAM はモデル ID から導出されます (推論プロファイル `us.amazon.ergo-1.0` と `bedrock:*::foundation-model/amazon.ergo-1.0`)。Ergo 用の追加設定は不要です。
+- `global.amazon.ergo-1.0` (グローバル推論プロファイル) も同じ IAM で呼べますが、米国外のリージョンに送られることがあります。データの所在を米国に限るなら `us.` を使ってください。
+- Ergo 向けの設定は `infra/lambda/model.ts` にあります (temperature を送らない、推論トークン用に出力上限 16,000、チャットは 4,000、短く考える指示を追加)。Nova など他のモデルの動作は変わりません。
+- **既定は Nova 2 Lite のままです。** 実測では Ergo の推薦は平均 22 秒 (最大 37 秒) かかり、Lambda の `callModel` のタイムアウト 25 秒で 3 割から 6 割が簡易モードになります。1 回の費用は約 14 倍 (約 US$0.034) で、日次上限 1,500 回の最悪ケースは約 US$87/日 (約 14,000 円) です。詳細と判断は `PICKER_DESIGN.md` の「Ergo の実測 (2026-12-03)」。
 
 ## UI (FEAT-003)
 

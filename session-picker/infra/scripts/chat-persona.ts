@@ -61,15 +61,24 @@ function metrics(days: ApiDay[], input: PickerInput, expect: string[]) {
 }
 
 
-const tot = { chatCalls: 0, chatIn: 0, chatOut: 0, recCalls: 0, recIn: 0, recOut: 0, embed: 0 };
+const tot = { chatCalls: 0, chatIn: 0, chatOut: 0, recCalls: 0, recErrors: 0, recIn: 0, recOut: 0, embed: 0 };
 async function recommend(input: PickerInput, expect: string[]) {
   const q = await embedQuery(client, embedText(input));
   const cands = candidatesFor(input, q.vec);
-  const r = await callModel(client, MODEL, input, cands);
+  tot.embed += q.tokens;
+  let r: Awaited<ReturnType<typeof callModel>>;
+  try {
+    r = await callModel(client, MODEL, input, cands);
+  } catch (e) {
+    // Same as the Lambda: a model error (timeout, truncation) falls back to the rules-only plan.
+    tot.recErrors++;
+    const days = toApiDays(validatePlan(null, cands, input, true).days, cands);
+    return { days, metrics: metrics(days, input, expect), tokens: { embed: q.tokens, in: 0, out: 0 }, summary: '', llmError: (e as Error).name };
+  }
   const vp = validatePlan(mapShortIds(r.raw, cands), cands, input, true);
   const days = toApiDays(vp.days, cands);
-  tot.recCalls++; tot.recIn += r.inputTokens; tot.recOut += r.outputTokens; tot.embed += q.tokens;
-  return { days, metrics: metrics(days, input, expect), tokens: { embed: q.tokens, in: r.inputTokens, out: r.outputTokens }, summary: vp.summary };
+  tot.recCalls++; tot.recIn += r.inputTokens; tot.recOut += r.outputTokens;
+  return { days, metrics: metrics(days, input, expect), tokens: { embed: q.tokens, in: r.inputTokens, out: r.outputTokens }, summary: vp.summary, llmError: undefined as string | undefined };
 }
 
 const results: unknown[] = [];
@@ -101,10 +110,10 @@ for (const p of personas) {
     await turn(p.adjust);
     second = await recommend(input, p.expect);
   }
-  const show = (label: string, r: typeof first) => console.log(`${p.id} ${label}: items=${r.metrics.n} levels=${JSON.stringify(r.metrics.levels)} fit=${r.metrics.inInput}/${r.metrics.n} acceptable=${r.metrics.inExpect}/${r.metrics.n} overlap=${r.metrics.overlaps} badHop=${r.metrics.badHops} tight=${r.metrics.tightHops} dup=${r.metrics.dups} outsideDays=${r.metrics.outsideDays} outsideTime=${r.metrics.outsideTime}`);
+  const show = (label: string, r: typeof first) => console.log(`${p.id} ${label}: items=${r.metrics.n} levels=${JSON.stringify(r.metrics.levels)} fit=${r.metrics.inInput}/${r.metrics.n} acceptable=${r.metrics.inExpect}/${r.metrics.n} overlap=${r.metrics.overlaps} badHop=${r.metrics.badHops} tight=${r.metrics.tightHops} dup=${r.metrics.dups} outsideDays=${r.metrics.outsideDays} outsideTime=${r.metrics.outsideTime}${r.llmError ? ` LLM_ERROR ${r.llmError}` : ''}`);
   show('first', first);
   if (second) show('after adjust', second);
-  results.push({ persona: p.id, name: p.name, finalInput: input, inputBeforeAdjust: inputBefore, transcript, first: { metrics: first.metrics, tokens: first.tokens, summary: first.summary }, second: second && { metrics: second.metrics, tokens: second.tokens, summary: second.summary } });
+  results.push({ persona: p.id, name: p.name, finalInput: input, inputBeforeAdjust: inputBefore, transcript, first: { metrics: first.metrics, tokens: first.tokens, summary: first.summary, llmError: first.llmError }, second: second && { metrics: second.metrics, tokens: second.tokens, summary: second.summary, llmError: second.llmError } });
 }
 console.log('TOTAL', JSON.stringify(tot));
 writeFileSync(outFile, JSON.stringify({ model: MODEL, totals: tot, results }, null, 1));

@@ -6,7 +6,8 @@ const ctx = (k: string) => app.node.tryGetContext(k) as string | undefined;
 
 new PickerStack(app, 'ReInventPicker', {
   env: { region: 'us-west-2', account: process.env.CDK_DEFAULT_ACCOUNT },
-  // Chosen in PICKER_DESIGN.md (model comparison). Override: -c modelId=us.anthropic.claude-haiku-4-5-20251001-v1:0
+  // Chosen in PICKER_DESIGN.md (model comparison, Ergo benchmark 2026-12-03). Override: -c modelId=us.anthropic.claude-haiku-4-5-20251001-v1:0
+  // or -c modelId=us.amazon.ergo-1.0 -c chatModelId=us.amazon.ergo-1.0 (see README: Ergo needs a longer timeout and costs about 14x per call).
   modelId: ctx('modelId') ?? 'us.amazon.nova-2-lite-v1:0',
   chatModelId: ctx('chatModelId'),
   dailyCap: Number(ctx('dailyCap') ?? 1500),
