@@ -1,3 +1,4 @@
+import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -26,6 +27,10 @@ export interface ChatProps {
   quickReplies: string[];
   ready: boolean;
   fallback: boolean;
+  /** The session is in ERGO mode: the label is shown and each turn may take longer. */
+  ergo: boolean;
+  /** Server notice when an ERGO chat turn was answered by the default model. */
+  ergoNotice: string | null;
   recommending: boolean;
   hasResult: boolean;
   conditions: Condition[];
@@ -240,6 +245,7 @@ export function Chat(p: ChatProps) {
       <header className="chat-head" inert={confirm}>
         <Heading level={2}>チャットで条件を決める</Heading>
         <Stack direction="horizontal" gap={1} align="center">
+          {p.ergo ? <Badge label="ERGO" variant="teal" data-testid="chat-ergo-label" /> : null}
           <Text type="supporting" data-testid="chat-count">
             発言 {p.turnCount} / {CHAT_LIMITS.maxTurnCount}
           </Text>
@@ -319,6 +325,7 @@ export function Chat(p: ChatProps) {
             <li className="msg assistant stage" data-testid="chat-pending">
               <Spinner size="sm" label="考えています" />
               <Text type="supporting" data-testid="chat-stage">{stage}</Text>
+              {p.ergo && p.pending ? <Text type="supporting" data-testid="chat-ergo-wait">ERGOで考え中… 20〜40秒かかることがあります。「停止」で取り消せます</Text> : null}
             </li>
           ) : null}
         {p.error ? (
@@ -328,6 +335,7 @@ export function Chat(p: ChatProps) {
           </Banner>
           </li>
         ) : null}
+        {p.ergoNotice && !p.error && !p.pending ? <li className="msg note"><Text type="supporting" data-testid="chat-ergo-notice">{p.ergoNotice}</Text></li> : null}
         {p.fallback && !p.error ? <li className="msg note"><Text type="supporting" data-testid="chat-fallback">簡易モードで答えています (AI を使えませんでした)。フォームの条件でおすすめは作れます。</Text></li> : null}
         {limit ? (
           <li className="msg note">

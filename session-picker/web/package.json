@@ -10,8 +10,9 @@
     "check:export": "node scripts/export-check.mjs",
     "check:state": "node scripts/state-check.mjs",
     "check:chat": "node scripts/chat-check.mjs",
+    "check:ergo": "node scripts/ergo-check.mjs",
     "check:layout": "node scripts/layout-check.mjs --self-test",
-    "build": "tsc -p . && node scripts/core-check.mjs && node scripts/export-check.mjs && node scripts/state-check.mjs && node scripts/chat-check.mjs && node scripts/layout-check.mjs --self-test && vite build",
+    "build": "tsc -p . && node scripts/core-check.mjs && node scripts/export-check.mjs && node scripts/state-check.mjs && node scripts/chat-check.mjs && node scripts/ergo-check.mjs && node scripts/layout-check.mjs --self-test && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

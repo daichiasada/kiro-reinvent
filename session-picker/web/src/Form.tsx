@@ -166,9 +166,12 @@ interface Props {
   onChange: (s: FormState) => void;
   onSubmit: () => void;
   isLoading: boolean;
+  /** ERGO mode switch (per request, default off). */
+  ergo: boolean;
+  onErgoChange: (v: boolean) => void;
 }
 
-export function Form({ value: s, onChange, onSubmit, isLoading }: Props) {
+export function Form({ value: s, onChange, onSubmit, isLoading, ergo, onErgoChange }: Props) {
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => onChange({ ...s, [k]: v });
   const problem = formProblem(s);
   const kwLen = keywordsLength(s);
@@ -243,6 +246,16 @@ export function Form({ value: s, onChange, onSubmit, isLoading }: Props) {
             {problem}
           </Text>
         ) : null}
+        <div className="ergo-row">
+        <Switch
+          label="ERGOモード"
+          description="じっくり考える高性能モデル。時間がかかります (通常 20〜40秒)。1日の回数に限りがあります"
+          value={ergo}
+          onChange={onErgoChange}
+          isDisabled={isLoading}
+          data-testid="ergo-switch"
+        />
+        </div>
         <Button type="submit" variant="primary" size="lg" width="100%" label="おすすめを作る" icon={iconEl('sparkles')} isLoading={isLoading} isDisabled={!!problem} data-testid="submit" />
       </Stack>
     </form>

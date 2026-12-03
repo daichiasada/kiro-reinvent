@@ -185,15 +185,19 @@ export function Results({ result, onCsv, onIcs, onHtml, htmlDisabled, onPrint, o
         />
       ) : null}
 
+      {result.ergo?.notice ? <Banner status="info" collapsible={false} title={result.ergo.notice} data-testid="ergo-notice" /> : null}
+
       <Card padding={4}>
         <Stack gap={3}>
           <Stack direction="horizontal" gap={2} align="center" wrap="wrap">
             <Heading level={2}>おすすめセッション</Heading>
             <Badge label={`${total} 件`} variant="teal" />
             {result.mode === 'ai' ? <Badge label="AI が選定" variant="neutral" icon={iconEl('sparkles')} /> : <Badge label="簡易" variant="warning" />}
+            {result.mode === 'ai' && result.model === 'ergo' ? <Badge label="ERGO" variant="teal" data-testid="ergo-badge" /> : null}
             {result.cached ? <Badge label="保存済みの結果" variant="neutral" /> : null}
           </Stack>
           {result.summary ? <Text data-testid="summary">{result.summary}</Text> : null}
+          {result.ergo?.used && typeof result.ergo.capLeft === 'number' ? <Text type="supporting" data-testid="ergo-left">ERGO の本日の残り枠 (全員共通): {result.ergo.capLeft} 回</Text> : null}
           <Stack direction="horizontal" gap={2} wrap="wrap" className="no-print">
             <Button label="CSV で保存" icon={iconEl('sheet')} onClick={onCsv} data-testid="export-csv" />
             <Button label="カレンダー (ICS) で保存" icon={iconEl('calendar')} onClick={onIcs} data-testid="export-ics" />

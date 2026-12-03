@@ -86,6 +86,7 @@ ${d.items.map((it) => `<div class="slot"><div class="time">${esc(hm(it.start))}<
 <main>
 <h1>re:Invent 2026 おすすめセッション</h1>
 <p class="note">作成: ${esc(state.createdAt)}。時刻はラスベガス現地時間 (PST) です。このファイルは「re:Invent 2026 セッションピッカー」に取り込むと、条件と結果を復元して続きから使えます。</p>
+${state.result?.model === 'ergo' ? '<p class="note">この結果は ERGO モード (Amazon Ergo) で作成しました。</p>' : ''}
 ${state.result?.summary ? `<p>${esc(state.result.summary)}</p>` : ''}
 ${chatBlock(state)}
 <dl>

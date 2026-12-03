@@ -51,6 +51,10 @@ export interface ChatReply {
   turnLimit?: boolean;
   /** Keys of the input that this reply changed. */
   changed: string[];
+  /** Which model answered (set by the server when ERGO was requested). */
+  model?: 'default' | 'ergo';
+  /** Present when ERGO was requested. notice is set when the server fell back to the default model. */
+  ergo?: { requested: boolean; used: boolean; capLeft?: number; notice?: string };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

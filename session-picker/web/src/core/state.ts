@@ -53,6 +53,8 @@ export interface StateResult {
   mode: 'ai' | 'fallback';
   /** 16 hex of the normalized input hash (share link key), or '' when unknown. */
   inputHash: string;
+  /** Optional (no version change): which model made the plan. Missing in older files (means default). */
+  model?: 'default' | 'ergo';
   days: StateDay[];
 }
 export interface PickerState {
@@ -73,6 +75,7 @@ export interface ResultLike {
   summary: string;
   mode: 'ai' | 'fallback';
   inputHash?: string;
+  model?: 'default' | 'ergo';
   days: { date: string; items: { id: string; code: string; reason: string; source: 'ai' | 'rule'; alt?: { id: string; code: string; reason: string; source: 'ai' | 'rule' } }[] }[];
 }
 
@@ -90,7 +93,7 @@ export function buildState(p: { input: PickerInput; form: FormExtras; result: Re
     input: p.input,
     form: p.form,
     chat: p.chat ?? emptyChat(),
-    result: p.result ? { summary: p.result.summary, mode: p.result.mode, inputHash: p.result.inputHash ?? '', days: p.result.days.map((d) => ({ date: d.date, items: items(d) })) } : null,
+    result: p.result ? { summary: p.result.summary, mode: p.result.mode, inputHash: p.result.inputHash ?? '', ...(p.result.model === 'ergo' || p.result.model === 'default' ? { model: p.result.model } : {}), days: p.result.days.map((d) => ({ date: d.date, items: items(d) })) } : null,
   };
 }
 
@@ -205,6 +208,7 @@ export function parseState(text: unknown): ParseResult {
       summary: sanitizeText(own(rRaw, 'summary'), STATE_LIMITS.summary),
       mode: mode === 'fallback' ? 'fallback' : 'ai',
       inputHash: typeof ih === 'string' && /^[0-9a-f]{16}$/.test(ih) ? ih : '',
+      ...(own(rRaw, 'model') === 'ergo' || own(rRaw, 'model') === 'default' ? { model: own(rRaw, 'model') as 'ergo' | 'default' } : {}),
       days,
     };
   }

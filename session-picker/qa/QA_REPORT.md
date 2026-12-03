@@ -251,3 +251,32 @@ PC 向けに作ったサイトを、幅 360〜412px のスマホで使えるよ�
 
 実行方法: `cd web && npm run build; cd ../qa && FONTCONFIG_FILE=/projects/sandbox/.scratch/fonts.conf LOCAL_PREVIEW=1 npx playwright test tests/multiselect.spec.ts tests/htmlio.spec.ts`。本番向けは `LOCAL_PREVIEW` なしで、最後のテストが 1 回だけ本番 API を呼ぶ。
 未確認: 本番での全項目が空の入力、Ergo と Nova での複数レベルの推薦の質、既存の本番 Playwright 全体の再実行。
+
+## ERGO モード クライアント (Issue #24 Part C-b, 2026-12-03)
+
+| 確認 | 結果 |
+|---|---|
+| `npm run build` (tsc と 6 つのチェック、vite build) | 通過。新しい `web/scripts/ergo-check.mjs`: mode は入力ハッシュに入らない、通常リクエストの本文に mode を付けない、ERGO の上限 65 秒 / チャット 50 秒、設定は URL から読まない、state の `result.model` の往復、model のない旧ファイルは JSON が同一、不明な model 値は捨てる |
+| `npx astryx doctor --built dist` | pass 26, warn 0, fail 0 |
+| `cdk diff` (デプロイ前、2 回) | `DeployWeb` の `SourceObjectKeys` (web バンドル) だけ。デプロイ後の diff は 0 |
+| `qa/tests/ergo.spec.ts` UI 11 件 (本番サイト, 390x844, API はモック) | 通過。スイッチの表示と既定オフ、タップ領域 44px、`?mode=ergo` で ON にならない、通常送信に mode なし、待ち表示と経過秒 (aria-live polite)、キャンセルで入力が残る、25 秒後の「通常モードで今すぐ作る」で mode なしの再送、上限の通知、ERGO バッジ、旧結果は変化なし、HTML 保存に ERGO の記録と再取り込み、チャットの ERGO ラベル・mode・通知、横スクロールなし |
+| `ergo.spec.ts` 本番 API 3 件 | 許可外の mode 5 種 (recommend) と chat の `mode:'x'` が 400、`x-picker-force: ergo-cap` で recommend と chat が 200 の Nova と通知、`RUN_LIVE_ERGO=1` で実 ERGO 1 回が有効な計画: 2 回目のデプロイ前に通過。デプロイ後の再実行は IP の 1 日 60 回の上限 (429, retry-after 3600) で失敗。サーバーは変わっていない |
+| 回帰 (本番): e2e, layout, mobile, chat-panel, htmlio, multiselect, abuse-chat, links | 109 通過。失敗 3 件は変更前のコード (6036a16 の web/src) でも同じく失敗する既存の問題: mobile 412x915 の「英語に自信がない」スイッチ 44x40 (2 件)、multiselect「全部空にして送信」の englishAnxiety のクリックが効かない。`multiselect` の本番 API 1 件は 1 回目の実行で通過、2 回目は上記の 429 |
+
+### ERGO のベンチマーク (最終設定)
+
+`BENCH_MODELS=ergo=us.amazon.ergo-1.0 BENCH_RUNS=2 BENCH_TIMEOUT_MS=40000 BENCH_OUT=../qa/bench-ergo-final-results.json node scripts/run.mjs scripts/bench-models.ts`。
+Lambda と同じ `engine.callModel` を Bedrock に直接呼んだ (サイト経由ではない)。設定は本番の ERGO と同じ: タイムアウト 40 秒、出力上限 16,000、temperature なし。5 入力 x 2 回 = 10 回。
+
+| 指標 | 値 |
+|---|---|
+| 完了時間 (10 回、失敗も含む) | 最小 11.7 秒、平均 22.1 秒、p50 20.3 秒、p95 38.0 秒、最大 38.0 秒 |
+| 60 秒 (CloudFront / Lambda) 以内 | 10/10。サーバーの ERGO タイムアウト 40 秒以内も 10/10 |
+| 25 秒以内 | 7/10 |
+| 有効な計画 | 9/10。1 件は出力 16,000 トークンで `max_tokens` 打ち切り (ツール呼び出しなし) |
+| 本番での Nova への切り替え率 (推定) | 10% (上の 1 件はサーバーでは「ERGOで作れなかったため、通常モードで作りました」の通知つきで Nova になる) |
+| 費用 | 有効 9 回で US$0.285、打ち切り 1 回を含めて約 US$0.34 (平均 約 US$0.03/回) |
+
+サイト経由の実測: Part C-a で ERGO 推薦 33.3 秒 (1 回)、本 Part の `RUN_LIVE_ERGO=1` で 1 回 (テスト全体 43.2 秒のうち 35 秒は pace の待ち)。上限は本番値のまま (ERGO 150/日、IP ごと 5/日、2/10 分) で、上げていない。
+
+未確認: 本物の busy (ERGO 2 件同時) と本物の上限到達を UI で確認すること (UI はモック、サーバーは `mode-check` と `ergo-cap` で確認済み)。ERGO チャットを実際に複数ターン回すこと (チャットの UI はモック)。

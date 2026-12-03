@@ -142,3 +142,7 @@ body { margin: 0; background: var(--color-background-body); color: var(--color-t
   .day { break-inside: auto; }
   .foot { border-top: 1px solid gray; font-size: var(--font-size-sm); }
 }
+
+/* ERGO switch: the label is the tap target, at least 44px tall on a phone (the Switch label alone is 20px). */
+.ergo-row label { min-block-size: 2.75rem; display: flex; align-items: center; }
+.ergo-row input[type=checkbox] { min-block-size: 2.75rem; min-inline-size: 2.75rem; }

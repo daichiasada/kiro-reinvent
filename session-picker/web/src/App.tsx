@@ -7,6 +7,7 @@ import { Stack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ApiError, chat, lookup, recommend, type RecommendResult } from './api';
+import { loadErgo, saveErgo } from './ergoPref';
 import { toCsv, toIcs } from './exports';
 import { loadCatalog, datasetOf, rebuild } from './catalog';
 import { CHAT_LIMITS, FORMATS, TRACKS, buildState, remember, emptyMemory, type Memory, type PickerInput } from './core';
@@ -18,6 +19,7 @@ import { iconEl } from './ui/icons';
 import { Button } from '@astryxdesign/core/Button';
 import { CERTS, Form, GOALS, INITIAL, formProblem, formTime, ROLES, SERVICES, YEARS, toInput, type FormState } from './Form';
 import { Results } from './Results';
+import { ErgoWait } from './ErgoWait';
 
 const SHARE_RE = /^#r=([0-9a-f]{16})$/;
 
@@ -100,6 +102,7 @@ function errorView(e: ApiError) {
   }
   if (e.kind === 'busy') return { title: '混み合っています', description: e.message };
   if (e.kind === 'not_found') return { title: '共有された結果が見つかりません', description: e.message };
+  if (e.kind === 'timeout') return { title: 'ERGOが時間内に終わりませんでした', description: e.message };
   if (e.kind === 'network') return { title: '通信できませんでした', description: e.message };
   return { title: 'おすすめを作れませんでした', description: e.message };
 }
@@ -129,6 +132,16 @@ export function App() {
   const [result, setResult] = useState<RecommendResult | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(false);
+  /** ERGO mode (per request; the choice is a single boolean kept in localStorage, never from the URL). */
+  const [ergo, setErgo] = useState(loadErgo);
+  const [waitErgo, setWaitErgo] = useState(false);
+  const ergoRef = useRef(ergo);
+  ergoRef.current = ergo;
+  const [chatErgoNotice, setChatErgoNotice] = useState<string | null>(null);
+  const changeErgo = (v: boolean) => {
+    setErgo(v);
+    saveErgo(v);
+  };
   const [share, setShare] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [note, setNote] = useState<{ kind: 'error' | 'warning' | 'success'; title: string; lines: string[] } | null>(null);
@@ -138,11 +151,12 @@ export function App() {
   const ctl = useRef<AbortController | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
 
-  const run = useCallback(async (job: (s: AbortSignal) => Promise<RecommendResult>) => {
+  const run = useCallback(async (job: (s: AbortSignal) => Promise<RecommendResult>, withErgo = false) => {
     ctl.current?.abort();
     const c = new AbortController();
     ctl.current = c;
     setLoading(true);
+    setWaitErgo(withErgo);
     setError(null);
     setShare('idle');
     try {
@@ -156,7 +170,10 @@ export function App() {
       setResult(null);
       setError(e instanceof ApiError ? e : new ApiError('server', 'おすすめを作れませんでした。'));
     } finally {
-      if (ctl.current === c) setLoading(false);
+      if (ctl.current === c) {
+        setLoading(false);
+        setWaitErgo(false);
+      }
     }
   }, []);
 
@@ -164,10 +181,23 @@ export function App() {
     saveSession({ memory, input: chatInputOf(form), extras: extrasOf(form) });
   }, [memory, form]);
 
-  const makeRecommend = (f: FormState) => {
+  /** `mode` is the model for this one request (the ERGO switch unless the caller says otherwise, e.g. the quick Nova button). */
+  const makeRecommend = (f: FormState, mode: 'default' | 'ergo' = ergoRef.current ? 'ergo' : 'default') => {
     snapRef.current = { input: toInput(f), form: f };
     setNote(null);
-    void run((s) => recommend(snapRef.current!.input, s));
+    void run((s) => recommend(snapRef.current!.input, { mode, signal: s }), mode === 'ergo');
+  };
+
+  /** Stop waiting for ERGO and go back to the form with the input intact. */
+  const cancelErgo = () => {
+    ctl.current?.abort();
+    setLoading(false);
+    setWaitErgo(false);
+    setFormOpen(true);
+  };
+  /** Abort the ERGO request and send the same input as a default request. */
+  const quickDefault = () => {
+    makeRecommend(snapRef.current?.form ?? formRef.current, 'default');
   };
 
   const sendChat = async (text: string): Promise<boolean> => {
@@ -179,8 +209,9 @@ export function App() {
     const f = formRef.current;
     const m = memRef.current;
     try {
-      const r = await chat({ state: { input: chatInputOf(f), summary: m.summary, turns: m.turns, turnCount: m.turnCount }, message: text }, c.signal);
+      const r = await chat({ state: { input: chatInputOf(f), summary: m.summary, turns: m.turns, turnCount: m.turnCount }, message: text }, { mode: ergoRef.current ? 'ergo' : 'default', signal: c.signal });
       if (c.signal.aborted) return true;
+      setChatErgoNotice(r.ergo?.notice ?? null);
       const nf = applyChatInput(f, r.input);
       setForm(nf);
       setMemory(remember(m, text, r.reply, r.summary));
@@ -258,6 +289,7 @@ export function App() {
     setQuick([]);
     setReady(false);
     setChatFallback(false);
+    setChatErgoNotice(null);
     setChatPending(false);
     setChatError(null);
     setResult(null);
@@ -322,7 +354,7 @@ export function App() {
     if (st.result) {
       const { days, skipped } = rebuild(cat, st.result);
       if (skipped) lines.push(`${skipped} 件のセッションは一覧に見つからず、除きました。`);
-      setResult({ ok: true, mode: st.result.mode, fallbackReason: null, congested: false, cached: false, summary: st.result.summary, days, dropped: 0, inputHash: st.result.inputHash });
+      setResult({ ok: true, mode: st.result.mode, fallbackReason: null, congested: false, cached: false, summary: st.result.summary, days, dropped: 0, inputHash: st.result.inputHash, ...(st.result.model ? { model: st.result.model } : {}) });
     } else setResult(null);
     window.history.replaceState(null, '', window.location.pathname);
     setNote({ kind: lines.length ? 'warning' : 'success', title: lines.length ? '取り込みました (確認事項があります)' : '取り込みました。条件と結果を元に戻しました', lines });
@@ -373,7 +405,7 @@ export function App() {
               aria-expanded={formOpen}
               data-testid="form-toggle"
             />
-            {formOpen ? <Form value={form} onChange={setForm} onSubmit={() => makeRecommend(form)} isLoading={loading} /> : null}
+            {formOpen ? <Form value={form} onChange={setForm} onSubmit={() => makeRecommend(form)} isLoading={loading} ergo={ergo} onErgoChange={changeErgo} /> : null}
           </Stack>
         </Card>
       </section>
@@ -382,7 +414,8 @@ export function App() {
         {note ? (
           <Banner status={note.kind === 'success' ? 'success' : note.kind} collapsible={false} title={note.title} description={note.lines.join(' ')} data-testid={`import-${note.kind}`} />
         ) : null}
-        {loading ? (
+        {loading && waitErgo ? <ErgoWait onCancel={cancelErgo} onQuick={quickDefault} /> : null}
+        {loading && !waitErgo ? (
           <Card padding={6}>
             <Stack align="center" gap={2}>
               <Spinner size="lg" label="おすすめを作っています (数秒かかります)" />
@@ -448,6 +481,8 @@ export function App() {
       quickReplies={quick}
       ready={ready}
       fallback={chatFallback}
+      ergo={ergo}
+      ergoNotice={chatErgoNotice}
       recommending={loading}
       hasResult={!!result}
       conditions={conditionsOf(form)}
