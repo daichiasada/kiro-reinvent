@@ -51,11 +51,11 @@ curl -s -X POST https://du49klbfqbxx7.cloudfront.net/api/recommend \
 
 ### ERGOモード (リクエストごとの任意)
 
-`/api/recommend` と `/api/chat` の本文に `"mode": "ergo"` を足すと、そのリクエストだけ Amazon Ergo (`us.amazon.ergo-1.0`) で作ります (遅く、20〜40 秒かかります)。省略または `"default"` は従来どおり Nova 2 Lite です。日次上限 (`ergoDailyCap`, 既定 150)、IP 別の上限、同時 2 件を超えるときは、エラーにせず Nova で作り、応答の `ergo.notice` に日本語の理由を入れます。設定は CDK context (`ergoDailyCap`, `ipLimitErgoDay`, `ipLimitErgo10m`, `ergoMaxConcurrent`)、根拠は PICKER_DESIGN.md の「ERGO モード」。チェック: `cd infra && node scripts/run.mjs scripts/mode-check.ts`。
+`/api/recommend` と `/api/chat` の本文に `"mode": "ergo"` を足すと、そのリクエストだけ Amazon Ergo (`us.amazon.ergo-1.0`) で作ります (遅く、20〜40 秒かかります)。省略または `"default"` は従来どおり Nova 2 Lite です。日次上限 (`ergoDailyCap`, 既定 150)、IP 別の上限、同時 2 件を超えるときは、エラーにせず Nova で作り、応答の `ergo.notice` に日本語の理由を入れます。画面では、条件フォームの送信ボタンの上の「ERGOモード」スイッチ (既定オフ) をオンにして送信します。チャットもスイッチがオンの間は ERGO で答えます。待ち中は経過秒とキャンセル、25 秒後に「通常モードで今すぐ作る」が出ます。設定は CDK context で、既定値は `ergoDailyCap` 150、`ipLimitErgoDay` 5、`ipLimitErgo10m` 2、`ergoMaxConcurrent` 2、`ergoModelId` / `ergoChatModelId` `us.amazon.ergo-1.0` です (例: `npx cdk deploy -c ergoDailyCap=100`)。チャットの IP 別上限 (10 分 6 回、1 日 20 回) は環境変数 `IP_LIMIT_ERGO_CHAT_10M` / `IP_LIMIT_ERGO_CHAT_DAY` のみです。ERGO は通常と同じ予約同時実行数 5 を共有します。Lambda と CloudFront `/api/*` のタイムアウトは 60 秒です。日次上限 150 回を 1 か月続けると、最悪で月 約 US$277 になり、月の予算アラート (`budgetUsd` 100) を超えます。根拠、フォールバックの表、未確認の事項、未決事項は PICKER_DESIGN.md の「ERGO モード 全体のまとめ」。チェック: `cd infra && node scripts/run.mjs scripts/mode-check.ts`。
 
-### Amazon Ergo を使う (2026-12-03)
+### Amazon Ergo を使う (デプロイ時の選択、2026-12-03)
 
-コードの変更なしで、再デプロイだけで切り替えられます。
+以前は「Ergo はデプロイ時にだけ選べる」としていましたが、今は上の「ERGOモード」でリクエストごとに選べます。ここで説明するデプロイ時の選択は、残してあるオプションです (全員のすべてのリクエストを Ergo にします。ERGOモードの日次上限や同時 2 件の制限は掛からず、通常の `dailyCap` 1,500 が適用されます)。コードの変更なしで、再デプロイだけで切り替えられます。
 
 ```
 npx cdk deploy -c modelId=us.amazon.ergo-1.0 -c chatModelId=us.amazon.ergo-1.0
@@ -64,7 +64,7 @@ npx cdk deploy -c modelId=us.amazon.ergo-1.0 -c chatModelId=us.amazon.ergo-1.0
 - IAM はモデル ID から導出されます (推論プロファイル `us.amazon.ergo-1.0` と `bedrock:*::foundation-model/amazon.ergo-1.0`)。Ergo 用の追加設定は不要です。
 - `global.amazon.ergo-1.0` (グローバル推論プロファイル) も同じ IAM で呼べますが、米国外のリージョンに送られることがあります。データの所在を米国に限るなら `us.` を使ってください。
 - Ergo 向けの設定は `infra/lambda/model.ts` にあります (temperature を送らない、推論トークン用に出力上限 16,000、チャットは 4,000、短く考える指示を追加)。Nova など他のモデルの動作は変わりません。
-- **既定は Nova 2 Lite のままです。** 実測では Ergo の推薦は平均 22 秒 (最大 37 秒) かかり、Lambda の `callModel` のタイムアウト 25 秒で 3 割から 6 割が簡易モードになります。1 回の費用は約 14 倍 (約 US$0.034) で、日次上限 1,500 回の最悪ケースは約 US$87/日 (約 14,000 円) です。詳細と判断は `PICKER_DESIGN.md` の「Ergo の実測 (2026-12-03)」。
+- **既定は Nova 2 Lite のままです。** 以下は、デプロイ時に Ergo を既定にした場合の話で、ERGOモード (40 秒のタイムアウト、150/日の上限) には当てはまりません。実測では Ergo の推薦は平均 22 秒 (最大 37 秒) かかり、Lambda の `callModel` のタイムアウト 25 秒で 3 割から 6 割が簡易モードになります。1 回の費用は約 14 倍 (約 US$0.034) で、日次上限 1,500 回の最悪ケースは約 US$87/日 (約 14,000 円) です。詳細と判断は `PICKER_DESIGN.md` の「Ergo の実測 (2026-12-03)」。
 
 ## UI (FEAT-003)
 
