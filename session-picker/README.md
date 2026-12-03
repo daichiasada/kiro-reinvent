@@ -49,6 +49,10 @@ curl -s -X POST https://du49klbfqbxx7.cloudfront.net/api/recommend \
 
 `x-amz-content-sha256` が必須です (CloudFront OAC が POST を署名するため)。モデル比較は `cd infra && node scripts/run.mjs scripts/bench-models.ts` (`BENCH_MODELS="nova=us.amazon.nova-2-lite-v1:0,ergo=us.amazon.ergo-1.0"`, `BENCH_RUNS=2`, `BENCH_MAX_TOKENS`, `BENCH_TIMEOUT_MS` で変更可。結果は `qa/bench-models-results.json`)。
 
+### ERGOモード (リクエストごとの任意)
+
+`/api/recommend` と `/api/chat` の本文に `"mode": "ergo"` を足すと、そのリクエストだけ Amazon Ergo (`us.amazon.ergo-1.0`) で作ります (遅く、20〜40 秒かかります)。省略または `"default"` は従来どおり Nova 2 Lite です。日次上限 (`ergoDailyCap`, 既定 150)、IP 別の上限、同時 2 件を超えるときは、エラーにせず Nova で作り、応答の `ergo.notice` に日本語の理由を入れます。設定は CDK context (`ergoDailyCap`, `ipLimitErgoDay`, `ipLimitErgo10m`, `ergoMaxConcurrent`)、根拠は PICKER_DESIGN.md の「ERGO モード」。チェック: `cd infra && node scripts/run.mjs scripts/mode-check.ts`。
+
 ### Amazon Ergo を使う (2026-12-03)
 
 コードの変更なしで、再デプロイだけで切り替えられます。

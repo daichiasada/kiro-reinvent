@@ -30,7 +30,7 @@ const trackName = (id: string) => TRACKS[id]?.en ?? id;
 export type FallbackReason = 'daily_cap' | 'embed_error' | 'llm_error' | 'llm_invalid' | 'llm_disabled';
 
 /** Titan Text Embeddings v2, 256 dims, normalized. Throws on failure. */
-export async function embedQuery(client: BedrockRuntimeClient, text: string): Promise<{ vec: number[]; tokens: number }> {
+export async function embedQuery(client: BedrockRuntimeClient, text: string, timeoutMs?: number): Promise<{ vec: number[]; tokens: number }> {
   const res = await client.send(
     new InvokeModelCommand({
       modelId: EMBED_MODEL,
@@ -38,6 +38,7 @@ export async function embedQuery(client: BedrockRuntimeClient, text: string): Pr
       accept: 'application/json',
       body: JSON.stringify({ inputText: text.slice(0, 500), dimensions: 256, normalize: true }),
     }),
+    timeoutMs ? { abortSignal: AbortSignal.timeout(timeoutMs) } : undefined,
   );
   const j = JSON.parse(new TextDecoder().decode(res.body)) as { embedding: number[]; inputTextTokenCount?: number };
   if (!Array.isArray(j.embedding) || j.embedding.length !== 256) throw new Error('bad embedding');

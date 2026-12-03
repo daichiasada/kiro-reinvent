@@ -1,5 +1,6 @@
 import { BedrockRuntimeClient, ConverseCommand, type ConverseCommandInput } from '@aws-sdk/client-bedrock-runtime';
 import { CHAT_LIMITS, PATCH_KEYS, TRACKS, DAYS, FORMATS, VENUE_IDS, fallbackReply, validateChatRequest, validateModelReply, answeredTopics, dedupeQuestion, describeConditions, TOPIC_JA, type ChatReply, type ChatRequest } from '../../web/src/core';
+import { DEFAULT_CHAT_TIMEOUT_MS, ERGO_CHAT_TIMEOUT_MS, ERGO_NOTICE, fallbackTimeoutMs, type ErgoInfo, type ErgoReason, type Gate } from './mode';
 import { inferenceConfigFor, inputTokensOf, modelProfile } from './model';
 
 export const CHAT_MAX_TOKENS = 400;
@@ -89,6 +90,14 @@ export interface ChatDeps {
   takeCap: () => Promise<boolean>;
   log: (o: Record<string, unknown>) => void;
   callModel?: typeof callChatModel;
+  /** ERGO mode (opt-in per request). Absent for default requests. */
+  ergo?: {
+    modelId: string;
+    /** Per-IP ERGO limits, in-flight slot and ERGO daily cap (mode.ts gateErgo). Never throws. */
+    gate: () => Promise<Gate>;
+    /** Time left in the handler budget, ms. */
+    remainingMs: () => number;
+  };
 }
 export interface ChatOutcome {
   status: number;
@@ -100,9 +109,12 @@ export async function handleChat(parsed: unknown, deps: ChatDeps): Promise<ChatO
   const v = validateChatRequest(parsed);
   if (!v.ok) return { status: 400, body: { error: 'invalid_input', errors: v.errors } };
   const req = v.value;
+  const ergoReq = deps.ergo;
+  let ergoInfo: ErgoInfo | undefined = ergoReq ? { requested: true, used: false } : undefined;
+  let usedModel: 'default' | 'ergo' = 'default';
   const done = (r: ChatReply, why: string, tokens = { in: 0, out: 0 }): ChatOutcome => {
-    deps.log({ ev: 'chat', mode: r.mode, why, turn: req.state.turnCount, changed: r.changed.length, ready: r.ready, tokens });
-    return { status: 200, body: r };
+    deps.log({ ev: 'chat', mode: r.mode, why, turn: req.state.turnCount, changed: r.changed.length, ready: r.ready, tokens, model: usedModel, ergo: ergoInfo ? (ergoInfo.used ? 'used' : ergoInfo.notice ? 'fallback' : 'none') : undefined });
+    return { status: 200, body: ergoInfo ? { ...r, model: usedModel, ergo: ergoInfo } : r };
   };
 
   if (req.state.turnCount >= CHAT_LIMITS.maxTurnCount) return done(fallbackReply(req, 'limit'), 'turn_limit');
@@ -110,6 +122,43 @@ export async function handleChat(parsed: unknown, deps: ChatDeps): Promise<ChatO
     const r = fallbackReply({ ...req, message: '' }, 'llm');
     return done({ ...r, reply: '今の条件でおすすめを作ります。', ready: true, quickReplies: [], mode: 'fallback', changed: [] }, 'action');
   }
+  const call = deps.callModel ?? callChatModel;
+  const aiReply = (raw: unknown) => {
+    const m = validateModelReply(raw, req.state.input, req.state.summary);
+    return m.ok ? { reply: { ok: true, ...dedupeQuestion(m.value, req), mode: 'ai' } as ChatReply } : { reason: m.reason };
+  };
+  const failErgo = (reason: ErgoReason) => {
+    ergoInfo = { requested: true, used: false, notice: ERGO_NOTICE[reason] };
+  };
+
+  // ERGO attempt: counted (per-IP, slot, ecap) before the call. Any failure falls through to the default model.
+  let defaultTimeout = DEFAULT_CHAT_TIMEOUT_MS;
+  if (ergoReq) {
+    const g = await ergoReq.gate();
+    if (!g.ok) failErgo(g.reason);
+    else {
+      try {
+        const r = await call(deps.bedrock, ergoReq.modelId, req, ERGO_CHAT_TIMEOUT_MS);
+        const a = aiReply(r.raw);
+        if (a.reply) {
+          usedModel = 'ergo';
+          ergoInfo = { requested: true, used: true };
+          return done(a.reply, 'ok', { in: r.inputTokens, out: r.outputTokens });
+        }
+        failErgo('error');
+        deps.log({ ev: 'ergo_chat_invalid', reason: a.reason });
+      } catch (e) {
+        failErgo('error');
+        deps.log({ ev: 'ergo_chat_error', err: (e as Error).name });
+      } finally {
+        await g.release();
+      }
+      const t = fallbackTimeoutMs(ergoReq.remainingMs(), DEFAULT_CHAT_TIMEOUT_MS);
+      if (t === null) return done(fallbackReply(req, 'llm'), 'ergo_no_time');
+      defaultTimeout = t;
+    }
+  }
+
   let allowed = false;
   try {
     allowed = deps.force === 'daily-cap' ? false : await deps.takeCap();
@@ -119,11 +168,10 @@ export async function handleChat(parsed: unknown, deps: ChatDeps): Promise<ChatO
   if (!allowed) return done(fallbackReply(req, 'cap'), 'daily_cap');
   try {
     if (deps.force === 'llm-fail') throw new Error('forced');
-    const r = await (deps.callModel ?? callChatModel)(deps.bedrock, deps.modelId, req);
-    const m = validateModelReply(r.raw, req.state.input, req.state.summary);
-    if (!m.ok) return done(fallbackReply(req, 'llm'), `invalid:${m.reason}`, { in: r.inputTokens, out: r.outputTokens });
-    const reply: ChatReply = { ok: true, ...dedupeQuestion(m.value, req), mode: 'ai' };
-    return done(reply, 'ok', { in: r.inputTokens, out: r.outputTokens });
+    const r = await call(deps.bedrock, deps.modelId, req, defaultTimeout);
+    const a = aiReply(r.raw);
+    if (!a.reply) return done(fallbackReply(req, 'llm'), `invalid:${a.reason}`, { in: r.inputTokens, out: r.outputTokens });
+    return done(a.reply, 'ok', { in: r.inputTokens, out: r.outputTokens });
   } catch (e) {
     return done(fallbackReply(req, 'llm'), `llm_error:${(e as Error).name}`);
   }

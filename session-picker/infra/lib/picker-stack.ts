@@ -32,6 +32,13 @@ export interface PickerStackProps extends StackProps {
   readonly dailyCap: number;
   readonly ipLimit10m: number;
   readonly ipLimitDay: number;
+  /** ERGO mode (opt-in per request): model ids, separate daily cap, per-IP limits, concurrent calls. See PICKER_DESIGN.md. */
+  readonly ergoModelId: string;
+  readonly ergoChatModelId?: string;
+  readonly ergoDailyCap: number;
+  readonly ipLimitErgoDay: number;
+  readonly ipLimitErgo10m: number;
+  readonly ergoMaxConcurrent: number;
   readonly reservedConcurrency: number;
   readonly budgetUsd: number;
   readonly budgetEmail?: string;
@@ -66,13 +73,19 @@ export class PickerStack extends Stack {
       runtime: lambda.Runtime.NODEJS_22_X,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 1024,
-      timeout: Duration.seconds(30),
+      timeout: Duration.seconds(60), // ERGO calls take up to 40 s; default model calls keep their own 25 s timeout
       reservedConcurrentExecutions: props.reservedConcurrency,
       logGroup,
       environment: {
         TABLE_NAME: table.tableName,
         MODEL_ID: props.modelId,
         CHAT_MODEL_ID: props.chatModelId ?? props.modelId,
+        ERGO_MODEL_ID: props.ergoModelId,
+        ERGO_CHAT_MODEL_ID: props.ergoChatModelId ?? props.ergoModelId,
+        ERGO_DAILY_CAP: String(props.ergoDailyCap),
+        IP_LIMIT_ERGO_DAY: String(props.ipLimitErgoDay),
+        IP_LIMIT_ERGO_10M: String(props.ipLimitErgo10m),
+        ERGO_MAX_CONCURRENT: String(props.ergoMaxConcurrent),
         DAILY_CAP: String(props.dailyCap),
         IP_LIMIT_10M: String(props.ipLimit10m),
         IP_LIMIT_DAY: String(props.ipLimitDay),
@@ -84,7 +97,7 @@ export class PickerStack extends Stack {
     table.grant(fn, 'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem');
 
     // Least privilege: Titan v2, and only the chosen model (inference profile + the foundation models behind it).
-    const modelIds = [...new Set([props.modelId, props.chatModelId ?? props.modelId])];
+    const modelIds = [...new Set([props.modelId, props.chatModelId ?? props.modelId, props.ergoModelId, props.ergoChatModelId ?? props.ergoModelId])];
     fn.addToRolePolicy(
       new iam.PolicyStatement({
         sid: 'InvokeTitanAndChosenModels',
@@ -150,7 +163,7 @@ export class PickerStack extends Stack {
       },
       additionalBehaviors: {
         '/api/*': {
-          origin: origins.FunctionUrlOrigin.withOriginAccessControl(fnUrl, { readTimeout: Duration.seconds(40) }),
+          origin: origins.FunctionUrlOrigin.withOriginAccessControl(fnUrl, { readTimeout: Duration.seconds(60) /* maximum without a quota increase */ }),
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,

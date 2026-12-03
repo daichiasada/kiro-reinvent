@@ -13,6 +13,13 @@ new PickerStack(app, 'ReInventPicker', {
   dailyCap: Number(ctx('dailyCap') ?? 1500),
   ipLimit10m: Number(ctx('ipLimit10m') ?? 10),
   ipLimitDay: Number(ctx('ipLimitDay') ?? 60),
+  // ERGO mode (opt-in per request). 150 calls/day: worst case ~US$9.3 (about 1,400 yen), see PICKER_DESIGN.md.
+  ergoModelId: ctx('ergoModelId') ?? 'us.amazon.ergo-1.0',
+  ergoChatModelId: ctx('ergoChatModelId'),
+  ergoDailyCap: Number(ctx('ergoDailyCap') ?? 150),
+  ipLimitErgoDay: Number(ctx('ipLimitErgoDay') ?? 5),
+  ipLimitErgo10m: Number(ctx('ipLimitErgo10m') ?? 2),
+  ergoMaxConcurrent: Number(ctx('ergoMaxConcurrent') ?? 2),
   reservedConcurrency: Number(ctx('reservedConcurrency') ?? 5),
   budgetUsd: Number(ctx('budgetUsd') ?? 100),
   // Unset by default. Without it the budget alerts go only to the SNS topic (see README).
