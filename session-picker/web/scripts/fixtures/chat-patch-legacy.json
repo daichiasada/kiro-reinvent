@@ -1,0 +1,19 @@
+{
+ "reply": "ハンズオンと講義のどちらが好みですか。",
+ "inputPatch": {
+  "tracks": [
+   "AIM"
+  ],
+  "goal": "deep",
+  "experience": "pro",
+  "days": [
+   "2026-12-02"
+  ]
+ },
+ "ready": false,
+ "quickReplies": [
+  "ハンズオン",
+  "講義"
+ ],
+ "summary": "Bedrock に関心"
+}

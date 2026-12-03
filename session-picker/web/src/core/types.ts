@@ -28,8 +28,10 @@ export type Goal = 'basics' | 'handson' | 'latest' | 'deep';
 
 /** Validated, sanitized user input (the only shape that reaches the model). */
 export interface PickerInput {
-  experience: Experience;
-  goal: Goal;
+  /** Empty means no level preference. Legacy payloads carry a single string (read by validateInput). */
+  experience: Experience[];
+  /** Empty means no goal preference. */
+  goal: Goal[];
   tracks: string[];
   keywords: string;
   formats: Format[];

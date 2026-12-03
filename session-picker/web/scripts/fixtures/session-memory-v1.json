@@ -1,0 +1,36 @@
+{
+ "memory": {
+  "summary": "",
+  "turns": [],
+  "turnCount": 0
+ },
+ "input": {
+  "experience": "pro",
+  "goal": "deep",
+  "tracks": [
+   "AIM"
+  ],
+  "keywords": "",
+  "formats": [],
+  "days": [
+   "2026-12-02"
+  ],
+  "timeFrom": "08:00",
+  "timeTo": "20:00",
+  "venues": [],
+  "avoid": "",
+  "englishAnxiety": false,
+  "perDay": 5
+ },
+ "extras": {
+  "keywords": "RAG",
+  "role": "security engineer",
+  "years": "1 to 3 years",
+  "certs": [
+   "Associate certified"
+  ],
+  "services": [
+   "Lambda"
+  ]
+ }
+}

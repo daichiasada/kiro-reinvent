@@ -31,7 +31,7 @@ function suite(validate, label) {
     const okShape = expectOk ? r.ok && (!pred || pred(r.value)) : !r.ok;
     if (!okShape) bad.push(name);
   };
-  t('good', good, true, (v) => v.input.tracks[0] === 'AIM' && v.input.goal === 'deep' && v.changed.length === 2 && v.quickReplies.length === 2);
+  t('good', good, true, (v) => v.input.tracks[0] === 'AIM' && [v.input.goal].flat().join() === 'deep' && v.changed.length === 2 && v.quickReplies.length === 2);
   t('null', null, false);
   t('array', [], false);
   t('string', 'x', false);
@@ -86,7 +86,7 @@ check(JSON.stringify(req({ state: { turns: Array(6).fill({ role: 'user', text: '
 
 // ---- fallback
 const fb = C.fallbackReply(vr(req({ message: 'ハンズオンでセキュリティを学びたい。12/2 と 12/3 に行きます', state: { turnCount: 1 } })).value);
-check(fb.ok && fb.mode === 'fallback' && fb.input.goal === 'handson' && fb.input.tracks.includes('SEC') && fb.input.days.join() === '2026-12-02,2026-12-03', 'fallback reads words');
+check(fb.ok && fb.mode === 'fallback' && fb.input.goal.join() === 'handson' && fb.input.tracks.includes('SEC') && fb.input.days.join() === '2026-12-02,2026-12-03', 'fallback reads words');
 check(fb.reply.includes('簡易モード') && fb.quickReplies.length <= 4 && C.validateModelReply(fb, C.DEFAULT_INPUT).ok, 'fallback reply is itself valid');
 check(C.fallbackReply(vr(req({ state: { turnCount: 20 } })).value, 'limit').turnLimit === true, 'limit reply');
 check(C.fallbackReply(vr(req({ state: { turnCount: 9 } })).value).ready === true, 'fallback ready after the fixed questions');
@@ -103,7 +103,7 @@ const deps = (over = {}) => ({ bedrock: {}, modelId: 'm', takeCap: async () => t
 let calls = 0;
 const counting = async () => { calls++; return { raw: good, inputTokens: 1, outputTokens: 1 }; };
 let r = await L.handleChat(req(), deps({ callModel: counting }));
-check(r.status === 200 && r.body.mode === 'ai' && r.body.input.goal === 'deep' && calls === 1, 'handler ok path');
+check(r.status === 200 && r.body.mode === 'ai' && r.body.input.goal.join() === 'deep' && calls === 1, 'handler ok path');
 r = await L.handleChat(req({ message: '' }), deps());
 check(r.status === 400, 'handler 400 on invalid');
 r = await L.handleChat(req({ state: { turnCount: 20 } }), deps({ callModel: counting }));
@@ -192,6 +192,24 @@ check(C.fixGlossary('チョークトーク') === 'チョークトーク', 'fixGl
   check(tt.includes('Chalk Talk') && tt.includes('チョークトーク'), 'title glossary maps Chalk Talk to チョークトーク');
   check(!/チャルトトーク|チャルクトーク/.test(tj), 'titlesJa.json has no チャルトトーク');
 }
+// ---- multi-select patches and the legacy patch fixture
+{
+  const { readFileSync } = await import('node:fs');
+  const legacy = JSON.parse(readFileSync(join(root, 'scripts/fixtures/chat-patch-legacy.json'), 'utf8'));
+  const lr = C.validateModelReply(legacy, C.DEFAULT_INPUT, '');
+  check(lr.ok && lr.value.input.goal.join() === 'deep' && lr.value.input.experience.join() === 'pro' && lr.value.input.days.join() === '2026-12-02' && lr.value.changed.length === 4, 'legacy scalar patch (goal, experience) applies');
+  const mr = C.validateModelReply({ ...good, inputPatch: { experience: ['saa', 'pro'], goal: ['basics', 'handson'] } }, C.DEFAULT_INPUT, '');
+  check(mr.ok && mr.value.input.experience.join() === 'saa,pro' && mr.value.input.goal.join() === 'basics,handson', 'array patch applies');
+  const er = C.validateModelReply({ ...good, inputPatch: { experience: [], goal: [], days: [] } }, C.DEFAULT_INPUT, '');
+  check(er.ok && er.value.input.experience.length === 0 && er.value.input.goal.length === 0 && er.value.input.days.length === 6 && er.value.changed.includes('goal'), 'empty array patch clears experience and goal, empty days means all days');
+  const br = C.validateModelReply({ ...good, inputPatch: { goal: ['deep', 'root'], experience: 'god' } }, C.DEFAULT_INPUT, '');
+  check(br.ok && br.value.input.goal.join() === 'handson' && br.value.input.experience.join() === 'saa' && br.value.changed.length === 0, 'bad values in the new patch shape are ignored');
+  const desc = C.describeConditions(C.validateInput({ experience: ['saa', 'expert'], goal: [] }).value);
+  check(desc.includes('経験: SAA レベル、エキスパート') && desc.includes('目的: 指定なし') && !/handson|saa\b/.test(desc), 'conditions in plain Japanese for multi and empty');
+  const um = L.chatUserMessage(C.validateChatRequest ? C.validateChatRequest({ state: { input: { ...C.DEFAULT_INPUT, experience: [], goal: [] }, summary: '', turns: [], turnCount: 0 }, message: 'x' }).value : base);
+  check(typeof um === 'string' && um.includes('目的: 指定なし'), 'chat user message handles empty experience and goal');
+}
+
 if (failures) {
   console.log(`chat-check: ${failures} failure(s)`);
   process.exit(1);

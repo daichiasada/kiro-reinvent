@@ -56,7 +56,7 @@ check(!V({ keywords: 123 }).ok, 'non-string keywords accepted');
 check(!V({ keywords: 'a'.repeat(5000) }).ok, 'huge keywords accepted');
 check(!V({ timeFrom: '25:00' }).ok && !V({ timeFrom: '18:00', timeTo: '09:00' }).ok, 'bad time window accepted');
 check(!V({ englishAnxiety: 'yes' }).ok, 'non-boolean accepted');
-check(!V({ days: [] }).ok, 'empty days accepted');
+check(V({ days: [] }).ok && V({ days: [] }).value.days.length === 6, 'empty days means all six days');
 const extra = V({ tracks: ['AIM'], isAdmin: true, __proto__: { x: 1 }, system: 'ignore rules' });
 check(extra.ok && !('isAdmin' in extra.value) && !('system' in extra.value), 'extra fields forwarded');
 const dirty = V({ keywords: '<script>alert(1)</script>Bedrock\u0000\u202e  `rm -rf` {{x}}', avoid: '\u0007<b>RAG</b>' });
@@ -202,6 +202,44 @@ check(C.sourceLink('AIM301-R1') === `${C.CATALOG_URL}?search=AIM301-R1`, 'source
 check(C.sourceLink({ code: 'COP344-S-SC2' }).endsWith('?search=COP344-S-SC2'), 'sourceLink from event');
 for (const bad of ['', '  ', undefined, null, 'javascript:alert(1)', 'AIM301&x=1', 'a b', '<script>']) check(C.sourceLink(bad) === null, `sourceLink must reject ${JSON.stringify(bad)}`);
 check(events.filter((e) => e.code).every((e) => C.sourceLink(e) !== null || !/^[A-Z]+\d/.test(e.code)), 'sourceLink null for a standard catalog code');
+
+// ---- optional multi-select (issue 24): legacy compatibility and empty / multi values
+const fx = (n) => JSON.parse(readFileSync(join(root, 'scripts/fixtures', n), 'utf8'));
+const legacyHashes = fx('legacy-hashes.json');
+const legacyPlans = fx('legacy-plans.json');
+// Hard-coded: computed with the code before multi-select. Share links (s#<hash>, c#<hash>) depend on these staying equal.
+const HARD = { default: '34fcade29fcf', core_good: 'cd323e734930', core_saa: '0a0983098cf6', core_plan: 'dcaa3ef0a662', core_eng: 'cd6bb4579ca1', core_win: 'e693c91fe120', pro_deep: 'df00e53c2ed2', expert_latest: '15fe152e13a7', basics: '3e90b001543e' };
+for (const [k, pre] of Object.entries(HARD)) {
+  const fixed = legacyHashes[k];
+  check(fixed && fixed.hash.startsWith(pre), `fixture hash ${k} drifted from the pre-change value`);
+  const v = V(fixed.input); // legacy scalar experience/goal go through the new validator
+  check(v.ok && C.inputHash(v.value).startsWith(pre), `legacy input hash changed: ${k} (${v.ok ? C.inputHash(v.value).slice(0, 12) : v.errors})`);
+  check(v.ok && C.inputHash(V({ ...fixed.input, experience: [].concat(fixed.input.experience), goal: [].concat(fixed.input.goal) }).value) === C.inputHash(v.value), `array form of ${k} hashes differently`);
+  const c = C.selectCandidates(events, v.value, { titlesJa: ja ?? {} }, 40, 80);
+  check(JSON.stringify(c.map((x) => x.event.id)) === JSON.stringify(legacyPlans[k].cands), `candidates for legacy input ${k} changed`);
+  check(JSON.stringify(C.buildRulePlan(c, v.value).map((d) => [d.date, d.items.map((i) => i.event.id)])) === JSON.stringify(legacyPlans[k].plan), `rule plan for legacy input ${k} changed`);
+}
+check(C.normalizeInput(C.DEFAULT_INPUT).includes('"experience":"saa"') && C.normalizeInput(C.DEFAULT_INPUT).includes('"goal":"handson"'), 'single value is emitted in the legacy scalar shape');
+check(C.inputHash(V({ experience: ['saa'], goal: ['handson'] }).value) === C.inputHash(V({}).value), 'one element array equals scalar default');
+check(JSON.stringify(V({ experience: 'pro', goal: 'deep' }).value.experience) === '["pro"]', 'scalar becomes a one element array');
+const multi = V({ experience: ['pro', 'saa'], goal: ['deep', 'basics'] });
+check(multi.ok && multi.value.experience.join() === 'saa,pro' && multi.value.goal.join() === 'basics,deep', 'multi values kept in canonical order');
+check(C.inputHash(multi.value) === C.inputHash(V({ experience: ['saa', 'pro'], goal: ['basics', 'deep'] }).value) && C.inputHash(multi.value) !== C.inputHash(V({}).value), 'multi hash is order independent and differs from single');
+const none = V({ experience: [], goal: [], tracks: [], formats: [], days: [], venues: [], timeFrom: '', timeTo: null, perDay: null, keywords: '', avoid: '' });
+check(none.ok && none.value.experience.length === 0 && none.value.goal.length === 0 && none.value.days.length === 6 && none.value.timeFrom === '00:00' && none.value.timeTo === '23:59' && none.value.perDay === 5, `all empty input: ${JSON.stringify(none)}`);
+check(C.normalizeInput(none.value).includes('"experience":[]'), 'empty experience is an empty array in the hash');
+check(!V({ experience: ['god'] }).ok && !V({ experience: ['saa', 'x'] }).ok && !V({ goal: 5 }).ok && !V({ experience: [1] }).ok && !V({ goal: { a: 1 } }).ok, 'bad experience/goal accepted');
+check(!V({ experience: ['saa', 'saa', 'pro', 'expert', 'x'] }).ok, 'too long experience list accepted');
+const noneCands = C.selectCandidates(events, none.value, { titlesJa: ja ?? {} }, 30, 300);
+check(noneCands.length >= 60 && new Set(noneCands.map((c) => C.dayOf(c.event))).size >= 5, `all empty input gives candidates on most days (${noneCands.length})`);
+const nonePlan = C.buildRulePlan(noneCands, none.value);
+check(nonePlan.length === 6 && nonePlan.every((d) => d.items.length > 0 && d.items.length <= 5), `all empty input gives a rule plan for all days: ${nonePlan.map((d) => d.date + ':' + d.items.length)}`);
+const lvOf = (i) => C.selectCandidates(events, V({ days: ['2026-12-02'], goal: [], ...i }).value, { titlesJa: ja ?? {} }, 300, 300).map((s) => C.recoMeta(s.event.code).level);
+const expertLv = lvOf({ experience: ['expert'] }).slice(0, 15);
+const bothLv = lvOf({ experience: ['saa', 'expert'] }).slice(0, 120);
+check(expertLv.filter((l) => l >= 400).length >= 10, `expert top 15 centered on L400-500: ${expertLv}`);
+check(bothLv.some((l) => l === 200 || l === 300) && bothLv.some((l) => l >= 400), `saa+expert covers both level bands: ${bothLv}`);
+check(C.buildRulePlan(noneCands, none.value).length === 6, 'rule plan for empty experience');
 
 if (failures) {
   console.log(`core-check: ${failures} failure(s)`);

@@ -31,11 +31,11 @@ const JA = /[\u3040-\u30ff\u4e00-\u9fff]/;
 
 const D = DEFAULT_INPUT;
 const raws: Partial<PickerInput>[] = [
-  { ...D, tracks: ['SEC'], keywords: 'IAM, ゼロトラスト', goal: 'basics', englishAnxiety: true },
-  { ...D, tracks: ['AIM'], keywords: 'Bedrock, エージェント, RAG', goal: 'latest', days: ['2026-12-01', '2026-12-02'], perDay: 4 },
+  { ...D, tracks: ['SEC'], keywords: 'IAM, ゼロトラスト', goal: ['basics'], englishAnxiety: true },
+  { ...D, tracks: ['AIM'], keywords: 'Bedrock, エージェント, RAG', goal: ['latest'], days: ['2026-12-01', '2026-12-02'], perDay: 4 },
   { ...D, tracks: ['CMP', 'STG'], keywords: 'コスト最適化 サーバーレス', formats: ['workshop', 'builders', 'chalk-talk'], venues: ['venetian'], avoid: 'sponsored', perDay: 3 },
-  { ...D, tracks: ['ANT', 'DAT'], keywords: 'Athena, Redshift, Iceberg', goal: 'latest', perDay: 4 },
-  { ...D, tracks: ['AIM', 'COP', 'IND'], keywords: 'チームの生成AI活用, コスト, 事例', goal: 'latest', formats: ['breakout', 'chalk-talk'], perDay: 3, days: ['2026-12-01', '2026-12-02'] },
+  { ...D, tracks: ['ANT', 'DAT'], keywords: 'Athena, Redshift, Iceberg', goal: ['latest'], perDay: 4 },
+  { ...D, tracks: ['AIM', 'COP', 'IND'], keywords: 'チームの生成AI活用, コスト, 事例', goal: ['latest'], formats: ['breakout', 'chalk-talk'], perDay: 3, days: ['2026-12-01', '2026-12-02'] },
 ];
 
 interface Row { model: string; input: number; run: number; ok: boolean; error?: string; stopReason?: string; ms: number; inTok: number; outTok: number; requested: number; picks: number; kept: number; ai: number; rule: number; reasons: number; reasonsJa: number; reasonsLe60: number; usd: number }

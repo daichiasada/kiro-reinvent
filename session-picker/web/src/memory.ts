@@ -1,4 +1,4 @@
-import { emptyMemory, parseMemory, validateInput, sanitizeText, type Memory, type PickerInput } from './core';
+import { emptyMemory, labelList, parseMemory, validateInput, sanitizeText, type Memory, type PickerInput } from './core';
 
 /**
  * Session memory of the chat, kept only in this tab's sessionStorage.
@@ -10,8 +10,8 @@ export const SESSION_KEY = 'reinvent-picker:session:v1';
 
 export interface Extras {
   keywords: string;
-  role: string;
-  years: string;
+  role: string[];
+  years: string[];
   certs: string[];
   services: string[];
 }
@@ -34,8 +34,8 @@ export function loadSession(): SessionData | null {
     const x = (o.extras && typeof o.extras === 'object' ? o.extras : {}) as Record<string, unknown>;
     const extras: Extras = {
       keywords: sanitizeText(x.keywords, 200),
-      role: sanitizeText(x.role, 60),
-      years: sanitizeText(x.years, 60),
+      role: labelList(x.role),
+      years: labelList(x.years),
       certs: strs(x.certs),
       services: strs(x.services),
     };

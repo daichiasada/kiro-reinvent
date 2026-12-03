@@ -16,7 +16,7 @@ import { toHtml } from './exportHtml';
 import { readStateFile } from './importHtml';
 import { iconEl } from './ui/icons';
 import { Button } from '@astryxdesign/core/Button';
-import { CERTS, Form, GOALS, INITIAL, formProblem, ROLES, SERVICES, YEARS, toInput, type FormState } from './Form';
+import { CERTS, Form, GOALS, INITIAL, formProblem, formTime, ROLES, SERVICES, YEARS, toInput, type FormState } from './Form';
 import { Results } from './Results';
 
 const SHARE_RE = /^#r=([0-9a-f]{16})$/;
@@ -39,10 +39,10 @@ interface Snapshot {
 
 /** Form values from a validated input and the extras that live outside it (profile words, typed keywords). */
 function formFromParts(i: PickerInput, ex: Extras): FormState {
-  const ok = (list: { id: string }[], v: string) => (list.some((x) => x.id === v) ? v : '');
+  const ok = (list: { id: string }[], v: string[]) => v.filter((y) => list.some((x) => x.id === y));
   return {
     ...INITIAL,
-    experience: i.experience, goal: i.goal, tracks: i.tracks, formats: i.formats, days: i.days, timeFrom: i.timeFrom, timeTo: i.timeTo,
+    experience: i.experience, goal: i.goal, tracks: i.tracks, formats: i.formats, days: i.days, timeFrom: formTime(i.timeFrom), timeTo: formTime(i.timeTo),
     venues: i.venues, avoid: i.avoid, englishAnxiety: i.englishAnxiety, perDay: i.perDay,
     keywords: ex.keywords,
     role: ok(ROLES, ex.role), years: ok(YEARS, ex.years),
@@ -55,7 +55,7 @@ const extrasOf = (f: FormState): Extras => ({ keywords: f.keywords, role: f.role
 const chatInputOf = (f: FormState): PickerInput => ({ ...toInput(f), keywords: [...f.keywords].slice(0, 200).join('') });
 /** Apply the conditions returned by the chat to the form (same state, so both views stay in sync). */
 const applyChatInput = (f: FormState, i: PickerInput): FormState => ({
-  ...f, experience: i.experience, goal: i.goal, tracks: i.tracks, keywords: i.keywords, formats: i.formats, days: i.days, timeFrom: i.timeFrom, timeTo: i.timeTo,
+  ...f, experience: i.experience, goal: i.goal, tracks: i.tracks, keywords: i.keywords, formats: i.formats, days: i.days, timeFrom: formTime(i.timeFrom), timeTo: formTime(i.timeTo),
   venues: i.venues, avoid: i.avoid, englishAnxiety: i.englishAnxiety, perDay: i.perDay,
 });
 
@@ -78,16 +78,16 @@ function conditionsOf(f: FormState): Condition[] {
   for (const t of f.tracks) out.push({ id: `track:${t}`, label: TRACKS[t]?.ja ?? t });
   for (const x of f.formats) out.push({ id: `format:${x}`, label: FORMATS.find((y) => y.id === x)?.ja ?? x });
   if (f.keywords.trim()) out.push({ id: 'keywords', label: `キーワード: ${[...f.keywords].slice(0, 20).join('')}` });
-  if (f.goal !== INITIAL.goal) out.push({ id: 'goal', label: `目的: ${GOALS.find((g) => g.id === f.goal)?.ja ?? f.goal}` });
+  if (f.goal.join() !== INITIAL.goal.join()) out.push({ id: 'goal', label: f.goal.length ? `目的: ${f.goal.map((x) => GOALS.find((g) => g.id === x)?.ja ?? x).join('、')}` : '目的: 指定なし' });
   if (f.avoid.trim()) out.push({ id: 'avoid', label: `避ける: ${[...f.avoid].slice(0, 20).join('')}` });
-  if (f.days.join() !== INITIAL.days.join()) out.push({ id: 'days', label: `日程: ${f.days.length} 日` });
+  if (f.days.join() !== INITIAL.days.join()) out.push({ id: 'days', label: f.days.length ? `日程: ${f.days.length} 日` : '日程: 指定なし' });
   return out;
 }
 const clearCondition = (f: FormState, id: string): FormState => {
   if (id.startsWith('track:')) return { ...f, tracks: f.tracks.filter((t) => t !== id.slice(6)) };
   if (id.startsWith('format:')) return { ...f, formats: f.formats.filter((t) => t !== id.slice(7)) };
   if (id === 'keywords') return { ...f, keywords: '' };
-  if (id === 'goal') return { ...f, goal: INITIAL.goal };
+  if (id === 'goal') return { ...f, goal: [...INITIAL.goal] };
   if (id === 'avoid') return { ...f, avoid: '' };
   if (id === 'days') return { ...f, days: [...INITIAL.days] };
   return f;

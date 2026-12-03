@@ -15,7 +15,7 @@ Rules:
 - Write the session format chalk talk as チョークトーク in Japanese text (never チャルトトーク).
 - Always put the services or topics the user names (for example Lambda, Athena) into keywords, and into tracks when a track clearly fits.
 - When the user says they prefer hands-on over lecture, set both goal handson and formats [workshop, builders]. When they prefer lecture, set formats [breakout, chalk-talk].
-- When the user states a preference, put it in inputPatch (only the keys that change). Allowed keys: ${PATCH_KEYS.join(', ')}. Values: experience saa|pro|expert; goal basics|handson|latest|deep; tracks from [${Object.keys(TRACKS).join(', ')}] (max 6); formats from [${FORMATS.map((f) => f.id).join(', ')}]; days from [${DAYS.join(', ')}]; venues from [${VENUE_IDS.join(', ')}]; timeFrom/timeTo HH:MM; keywords and avoid are short English or Japanese keywords (keywords at most 150 characters, avoid at most 80); englishAnxiety true|false; perDay 2 to 8. Never put long text there.
+- When the user states a preference, put it in inputPatch (only the keys that change). Allowed keys: ${PATCH_KEYS.join(', ')}. Values: experience and goal are lists (an empty list means no preference) (experience from saa|pro|expert; goal from basics|handson|latest|deep); tracks from [${Object.keys(TRACKS).join(', ')}] (max 6); formats from [${FORMATS.map((f) => f.id).join(', ')}]; days from [${DAYS.join(', ')}]; venues from [${VENUE_IDS.join(', ')}]; timeFrom/timeTo HH:MM; keywords and avoid are short English or Japanese keywords (keywords at most 150 characters, avoid at most 80); englishAnxiety true|false; perDay 2 to 8. Never put long text there.
 - Set ready to true when the conditions are enough to recommend (at least a topic or a track is set). After results the user may ask for changes such as more hands-on: change inputPatch and set ready true.
 - quickReplies: up to 4 short answer candidates (each at most 30 characters) for your question, in Japanese.
 - reply: at most 150 characters. summary: update the memory of the whole conversation so far (what the user wants, decisions made), at most 250 characters.
@@ -29,8 +29,8 @@ export const CHAT_TOOL_SCHEMA = {
     inputPatch: {
       type: 'object',
       properties: {
-        experience: { type: 'string', enum: ['saa', 'pro', 'expert'] },
-        goal: { type: 'string', enum: ['basics', 'handson', 'latest', 'deep'] },
+        experience: { type: 'array', items: { type: 'string', enum: ['saa', 'pro', 'expert'] }, maxItems: 3 },
+        goal: { type: 'array', items: { type: 'string', enum: ['basics', 'handson', 'latest', 'deep'] }, maxItems: 4 },
         tracks: { type: 'array', items: { type: 'string' }, maxItems: 6 },
         keywords: { type: 'string', maxLength: 200 },
         formats: { type: 'array', items: { type: 'string' }, maxItems: 6 },

@@ -24,7 +24,7 @@ const check = (ok, msg) => { if (!ok) { failures++; if (!quiet && failures <= 25
 
 const dataset = { eventsHash: C.sha256Hex(events.map((e) => e.id).join('\n')).slice(0, 16), count: events.length };
 const input = { ...C.DEFAULT_INPUT, tracks: ['AIM', 'SEC'], keywords: 'Bedrock 社内文書検索 role', avoid: 'sponsored', formats: ['workshop'] };
-const form = { keywords: 'Bedrock 社内文書検索', role: 'security engineer', years: '1 to 3 years', certs: ['Associate certified'], services: ['Lambda', 'S3'] };
+const form = { keywords: 'Bedrock 社内文書検索', role: ['security engineer'], years: ['1 to 3 years'], certs: ['Associate certified'], services: ['Lambda', 'S3'] };
 const pick = (n) => events.filter((e) => e.code && e.start?.startsWith('2026-12-01')).slice(n, n + 1)[0];
 const mk = (e, reason, source = 'ai') => ({ id: e.id, code: e.code, reason, source });
 const result = {
@@ -129,6 +129,48 @@ const prettyNull = C.parseState(JSON.stringify({ ...state, result: null }, null,
 check(prettyNull.ok && prettyNull.state.result === null, 'JSON file without result round trip');
 check(!C.parseState(JSON.stringify({ ...state, schema: 'other' }, null, 2)).ok, 'JSON file with wrong schema rejected');
 check(!C.parseState('{"a":').ok, 'broken JSON file rejected');
+
+// ---- legacy files (version 1, written before multi-select) still load; new files round trip
+const fxd = join(root, 'scripts/fixtures');
+const v1 = C.parseState(readFileSync(join(fxd, 'state-v1.json'), 'utf8'));
+check(v1.ok && v1.warnings.length === 0, 'v1 state JSON parses without warnings');
+check(v1.ok && v1.state.version === C.STATE_VERSION && C.STATE_VERSION === 2, 'parsed state is upgraded to the current version');
+check(v1.ok && v1.state.input.experience.join() === 'saa' && v1.state.input.goal.join() === 'handson', 'v1 scalar experience/goal read as one element lists');
+check(v1.ok && v1.state.form.role.join() === 'security engineer' && v1.state.form.years.join() === '1 to 3 years', 'v1 role/years strings promoted to lists');
+check(v1.ok && C.inputHash(v1.state.input).slice(0, 16) === v1.state.result.inputHash, 'v1 result hash still matches the input hash (#r= links keep working)');
+check(v1.ok && v1.state.result.days[0].items.length === 3, 'v1 result items kept');
+const v1html = readFileSync(join(fxd, 'export-v1.html'), 'utf8');
+const v1json = /<script type="application\/json" id="picker-state">([\s\S]*?)<\/script>/.exec(v1html)?.[1] ?? '';
+const v1h = C.parseState(v1json);
+check(v1h.ok && v1h.state.input.goal.join() === 'handson' && v1h.state.form.role.join() === 'security engineer', 'v1 exported HTML state loads');
+const v1Empty = C.parseState(JSON.stringify({ ...JSON.parse(readFileSync(join(fxd, 'state-v1.json'), 'utf8')), form: { keywords: '', role: '', years: '', certs: [], services: [] } }));
+check(v1Empty.ok && v1Empty.state.form.role.length === 0 && v1Empty.state.form.years.length === 0, 'v1 empty role/years string is an empty list');
+// v2 with multi values and with everything empty
+const multiIn = C.validateInput({ experience: ['saa', 'pro'], goal: ['handson', 'deep'], tracks: [], days: [] }).value;
+const st2 = C.buildState({ input: multiIn, form: { ...form, role: ['security engineer', 'architect'], years: [] }, result: null, dataset, now: new Date('2026-12-07T00:00:00Z') });
+const back2 = C.parseState(JSON.stringify(st2));
+check(back2.ok && JSON.stringify(back2.state) === JSON.stringify(st2) && back2.state.version === 2, 'v2 multi value state round trips');
+const html2 = H.toHtml(st2, []);
+check(html2.includes('<dt>レベル</dt><dd>SAA 取得レベル, 実務経験が豊富</dd>') && html2.includes('<dd>全日程</dd>') && html2.includes('<dt>分野</dt><dd>指定なし</dd>'), 'HTML export shows multi values and 指定なし for empty groups');
+const emptyIn = C.validateInput({ experience: [], goal: [] }).value;
+const html3 = H.toHtml(C.buildState({ input: emptyIn, form, result: null, dataset }), []);
+check(html3.includes('<dt>レベル</dt><dd>指定なし</dd>') && html3.includes('<dt>目的</dt><dd>指定なし</dd>'), 'HTML export shows 指定なし for empty experience and goal');
+check(C.parseState(/id="picker-state">([\s\S]*?)<\/script>/.exec(html3)[1]).ok, 'empty groups state re-imports');
+check(C.parseState(JSON.stringify({ ...st2, version: 3 })).warnings.length === 1, 'newer version still warns');
+
+// ---- legacy sessionStorage memory (memory.ts) and chat memory
+const store = new Map();
+globalThis.window = { sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) } };
+const M = await bundle(join(root, 'src/memory.ts'), 'memory.mjs');
+store.set(M.SESSION_KEY, readFileSync(join(fxd, 'session-memory-v1.json'), 'utf8'));
+const ls = M.loadSession();
+check(ls && ls.input.experience.join() === 'pro' && ls.input.goal.join() === 'deep' && ls.extras.role.join() === 'security engineer' && ls.extras.years.join() === '1 to 3 years' && ls.extras.certs.length === 1, 'legacy sessionStorage memory loads (scalar and string shapes)');
+M.saveSession({ memory: C.emptyMemory(), input: multiIn, extras: { keywords: '', role: ['a', 'b'], years: [], certs: [], services: [] } });
+const ls2 = M.loadSession();
+check(ls2 && ls2.input.goal.join() === 'handson,deep' && ls2.extras.role.join() === 'a,b', 'new sessionStorage memory round trips');
+store.set(M.SESSION_KEY, '{"input":{"experience":"god"}}');
+check(M.loadSession() === null, 'corrupt memory gives a fresh start');
+delete globalThis.window;
 
 // ---- negative control: a validator that accepts anything must make these checks fail
 const before = failures;

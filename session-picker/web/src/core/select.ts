@@ -1,5 +1,5 @@
 import { KEYWORD_GROUPS, keywordKeys, recoMeta } from './meta';
-import type { Format, PickerEvent, PickerInput, Scored } from './types';
+import type { Experience, Format, Goal, PickerEvent, PickerInput, Scored } from './types';
 
 // ---------- time and identity helpers ----------
 export const startMs = (e: PickerEvent) => Date.parse(e.start);
@@ -79,7 +79,7 @@ export const queryTokens = (s: string): string[] => s.toLowerCase().split(SPLIT)
 /** Text embedded for the user's interests (sent to Titan; contains no free-form fields other than sanitized keywords). */
 export function interestQuery(i: PickerInput, trackNames: (id: string) => string): string {
   const parts = [...i.tracks.map(trackNames), i.keywords];
-  if (i.goal === 'handson' || i.englishAnxiety) parts.push('hands-on workshop');
+  if (i.goal.includes('handson') || i.englishAnxiety) parts.push('hands-on workshop');
   return parts.filter(Boolean).join(' | ') || 'AWS architecture best practices';
 }
 
@@ -92,16 +92,26 @@ export interface SelectOptions {
   queryVec?: ArrayLike<number>;
 }
 
-function levelFit(level: number, i: PickerInput): { v: number; tag?: string } {
-  if (level === 0) return { v: -0.3 };
-  const center = i.experience === 'saa' ? [200, 300] : i.experience === 'pro' ? [300, 400] : [400, 500];
+function levelFitOne(level: number, exp: Experience, goals: readonly Goal[]): { v: number; tag?: string } {
+  const center = exp === 'saa' ? [200, 300] : exp === 'pro' ? [300, 400] : [400, 500];
   if (center.includes(level)) return { v: 1, tag: 'level' };
-  if (i.experience === 'saa') {
-    if (level === 100) return i.goal === 'basics' ? { v: 0.9, tag: 'level' } : { v: 0.2 };
-    if (level === 400) return i.goal === 'deep' ? { v: 0.9, tag: 'level' } : { v: -1.2 };
+  if (exp === 'saa') {
+    if (level === 100) return goals.includes('basics') ? { v: 0.9, tag: 'level' } : { v: 0.2 };
+    if (level === 400) return goals.includes('deep') ? { v: 0.9, tag: 'level' } : { v: -1.2 };
     return { v: -1.5 }; // L500 is far from SAA
   }
   return { v: -0.6 + (Math.abs(level - center[0]) <= 100 ? 0.6 : 0) };
+}
+
+/** Several experience levels: the best fit among them (union of the level centers). None selected: neutral. */
+function levelFit(level: number, i: PickerInput): { v: number; tag?: string } {
+  if (level === 0) return { v: -0.3 };
+  let best: { v: number; tag?: string } | null = null;
+  for (const e of i.experience) {
+    const f = levelFitOne(level, e, i.goal);
+    if (!best || f.v > best.v) best = f;
+  }
+  return best ?? { v: 0 };
 }
 
 /** Hard filters then additive score. Everything about the person is in `i`; nothing else is used. */
@@ -138,7 +148,7 @@ export function scoreEvents(events: PickerEvent[], i: PickerInput, o: SelectOpti
       if (fmt === 'workshop' || fmt === 'builders') { score += 1.2; reasons.push('handson'); }
       else if (fmt === 'chalk-talk') score += 0.4;
       else if (fmt === 'breakout' || fmt === 'lightning') score -= 0.3;
-    } else if (i.goal === 'handson' && (fmt === 'workshop' || fmt === 'builders' || fmt === 'code-talk')) { score += 0.6; reasons.push('handson'); }
+    } else if (i.goal.includes('handson') && (fmt === 'workshop' || fmt === 'builders' || fmt === 'code-talk')) { score += 0.6; reasons.push('handson'); }
     if (venues.size) {
       if (venues.has(venueGroup(e.venueId)) || (e.venueId && venues.has(e.venueId))) { score += 0.4; reasons.push('venue'); } else score -= 0.4;
     }

@@ -1,0 +1,83 @@
+{
+ "schema": "reinvent-picker-state",
+ "version": 1,
+ "createdAt": "2026-11-23T00:00:00.000Z",
+ "dataset": {
+  "eventsHash": "205dd5f400d6f90e",
+  "count": 2816
+ },
+ "input": {
+  "experience": "saa",
+  "goal": "handson",
+  "tracks": [
+   "AIM",
+   "SEC"
+  ],
+  "keywords": "Bedrock 社内文書検索 role",
+  "formats": [
+   "workshop"
+  ],
+  "days": [
+   "2026-11-30",
+   "2026-12-01",
+   "2026-12-02",
+   "2026-12-03"
+  ],
+  "timeFrom": "08:00",
+  "timeTo": "20:00",
+  "venues": [],
+  "avoid": "sponsored",
+  "englishAnxiety": false,
+  "perDay": 5
+ },
+ "form": {
+  "keywords": "Bedrock 社内文書検索",
+  "role": "security engineer",
+  "years": "1 to 3 years",
+  "certs": [
+   "Associate certified"
+  ],
+  "services": [
+   "Lambda",
+   "S3"
+  ]
+ },
+ "chat": {
+  "turns": [],
+  "summary": "",
+  "turnCount": 0
+ },
+ "result": {
+  "summary": "まとめ",
+  "mode": "ai",
+  "inputHash": "6988846d358b1b2f",
+  "days": [
+   {
+    "date": "2026-12-01",
+    "items": [
+     {
+      "code": "ACT075",
+      "id": "ACT075@2026-12-01T06:30",
+      "rank": 1,
+      "reason": "理由 1",
+      "source": "ai"
+     },
+     {
+      "code": "ACT068-R1",
+      "id": "ACT068-R1@2026-12-01T06:30",
+      "rank": 2,
+      "reason": "理由 2",
+      "source": "rule"
+     },
+     {
+      "code": "TNC336-R",
+      "id": "TNC336-R@2026-12-01T08:00",
+      "rank": 1,
+      "reason": "理由 3",
+      "source": "ai"
+     }
+    ]
+   }
+  ]
+ }
+}

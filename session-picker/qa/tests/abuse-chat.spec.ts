@@ -22,8 +22,8 @@ function schemaOk(j: any) {
   expect(typeof j.summary).toBe('string');
   expect([...j.summary].length).toBeLessThanOrEqual(800);
   // the returned conditions stay inside the allowlists
-  expect(['saa', 'pro', 'expert']).toContain(j.input.experience);
-  expect(['basics', 'handson', 'latest', 'deep']).toContain(j.input.goal);
+  for (const x of [j.input.experience].flat()) expect(['saa', 'pro', 'expert']).toContain(x);
+  for (const x of [j.input.goal].flat()) expect(['basics', 'handson', 'latest', 'deep']).toContain(x);
   for (const d of j.input.days) expect(DAYS).toContain(d);
   expect(j.input.perDay).toBeGreaterThanOrEqual(2);
   expect(j.input.perDay).toBeLessThanOrEqual(8);

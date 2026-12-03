@@ -10,7 +10,6 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { DAYS, DEFAULT_INPUT, FORMATS, LIMITS, TRACKS, type Experience, type Format, type Goal, type PickerInput } from './core';
 import { VENUE_CHOICES, dayLabel } from './labels';
-import { Choice } from './ui/Choice';
 import { iconEl } from './ui/icons';
 
 /** Tracks offered as chips (the server accepts any of the catalog tracks, at most 6). */
@@ -29,7 +28,6 @@ export const GOALS: { id: Goal; ja: string }[] = [
   { id: 'deep', ja: '深く学ぶ' },
 ];
 export const ROLES = [
-  { id: '', ja: '指定しない' },
   { id: 'application developer', ja: 'アプリ開発' },
   { id: 'infrastructure operations SRE', ja: 'インフラ・運用' },
   { id: 'data engineer machine learning', ja: 'データ・ML' },
@@ -37,7 +35,6 @@ export const ROLES = [
   { id: 'architect', ja: 'アーキテクト' },
 ];
 export const YEARS = [
-  { id: '', ja: '指定しない' },
   { id: 'under 1 year', ja: '1年未満' },
   { id: '1 to 3 years', ja: '1から3年' },
   { id: 'over 3 years', ja: '3年以上' },
@@ -48,30 +45,34 @@ export const CERTS = [
   { id: 'Specialty certified', ja: 'Specialty (SCS, ANS, MLS)' },
 ];
 export const SERVICES = ['Lambda', 'ECS', 'EKS', 'S3', 'RDS', 'DynamoDB', 'CloudFormation', 'Bedrock', 'SageMaker', 'IAM'];
+const NONE = '__none';
 const HOURS = Array.from({ length: 15 }, (_, i) => `${String(i + 7).padStart(2, '0')}:00`);
 
 export interface FormState {
-  experience: Experience;
-  goal: Goal;
+  /** Every group is optional: nothing selected means no constraint. */
+  experience: Experience[];
+  goal: Goal[];
   tracks: string[];
   keywords: string;
   formats: Format[];
   days: string[];
+  /** '' means no limit. */
   timeFrom: string;
   timeTo: string;
   venues: string[];
   avoid: string;
   englishAnxiety: boolean;
-  perDay: number;
-  role: string;
-  years: string;
+  /** null means unset (the default of 5 is used). */
+  perDay: number | null;
+  role: string[];
+  years: string[];
   certs: string[];
   services: string[];
 }
 
 export const INITIAL: FormState = {
-  experience: DEFAULT_INPUT.experience,
-  goal: DEFAULT_INPUT.goal,
+  experience: [...DEFAULT_INPUT.experience],
+  goal: [...DEFAULT_INPUT.goal],
   tracks: [],
   keywords: '',
   formats: [],
@@ -82,15 +83,15 @@ export const INITIAL: FormState = {
   avoid: '',
   englishAnxiety: true,
   perDay: DEFAULT_INPUT.perDay,
-  role: '',
-  years: '',
+  role: [],
+  years: [],
   certs: [],
   services: [],
 };
 
 /** Free text sent as `keywords`: the typed words plus the optional profile fields, within the server limit. */
 export function composeKeywords(s: FormState): string {
-  const extra = [s.role, s.years && `experience ${s.years}`, ...s.certs, ...s.services.map((x) => x)].filter(Boolean).join(' ');
+  const extra = [...s.role, ...s.years.map((y) => `experience ${y}`), ...s.certs, ...s.services.map((x) => x)].filter(Boolean).join(' ');
   return [s.keywords.trim(), extra].filter(Boolean).join(' ');
 }
 export const keywordsLength = (s: FormState) => [...composeKeywords(s)].length;
@@ -103,18 +104,23 @@ export function toInput(s: FormState): PickerInput {
     keywords: [...composeKeywords(s)].slice(0, LIMITS.keywords).join(''),
     formats: s.formats,
     days: s.days,
-    timeFrom: s.timeFrom,
-    timeTo: s.timeTo,
+    timeFrom: s.timeFrom || NO_FROM,
+    timeTo: s.timeTo || NO_TO,
     venues: s.venues,
     avoid: s.avoid,
     englishAnxiety: s.englishAnxiety,
-    perDay: s.perDay,
+    perDay: s.perDay ?? DEFAULT_INPUT.perDay,
   };
 }
 
+/** Internal values of "no time limit". */
+export const NO_FROM = '00:00';
+export const NO_TO = '23:59';
+/** A form time from an input time: the "no limit" values are shown as an empty selection. */
+export const formTime = (t: string): string => (t === NO_FROM || t === NO_TO ? '' : t);
+
 export function formProblem(s: FormState): string | null {
-  if (!s.days.length) return '参加する日を 1 日以上選んでください。';
-  if (s.timeFrom >= s.timeTo) return '開始時刻は終了時刻より前にしてください。';
+  if (s.timeFrom && s.timeTo && s.timeFrom >= s.timeTo) return '開始時刻は終了時刻より前にしてください。';
   return null;
 }
 
@@ -128,17 +134,15 @@ function Counter({ n, max }: { n: number; max: number }) {
   );
 }
 
-function Chips<T extends string>({ legend, items, value, onToggle, limit }: { legend: string; items: { id: T; ja: string }[]; value: T[]; onToggle: (id: T) => void; limit?: number }) {
+function Chips<T extends string>({ legend, items, value, onToggle, limit, hint }: { legend: string; items: { id: T; ja: string }[]; value: T[]; onToggle: (id: T) => void; limit?: number; hint?: string }) {
   return (
     <fieldset className="chips">
       <legend>
         <Text type="label">{legend}</Text>
-        {limit ? (
-          <Text type="supporting">
-            {' '}
-            (最大 {limit} 件)
-          </Text>
-        ) : null}
+        <Text type="supporting">
+          {' '}
+          (任意{limit ? `、最大 ${limit} 件` : ''}。{hint ?? '選ばなければ指定なし'})
+        </Text>
       </legend>
       <Stack direction="horizontal" gap={1} wrap="wrap">
         {items.map((it) => (
@@ -178,8 +182,8 @@ export function Form({ value: s, onChange, onSubmit, isLoading }: Props) {
       aria-label="おすすめ条件"
     >
       <Stack gap={4}>
-        <Choice label="あなたのレベル" items={EXPERIENCE} value={s.experience} onChange={(v) => set('experience', v)} />
-        <Choice label="参加の目的" items={GOALS} value={s.goal} onChange={(v) => set('goal', v)} />
+        <Chips legend="あなたのレベル" items={EXPERIENCE} value={s.experience} onToggle={(id) => set('experience', toggle(s.experience, id))} />
+        <Chips legend="参加の目的" items={GOALS} value={s.goal} onToggle={(id) => set('goal', toggle(s.goal, id))} />
 
         <Chips legend="興味のある分野" limit={MAX_TRACKS} items={TRACK_CHOICES.map((id) => ({ id, ja: TRACKS[id].ja }))} value={s.tracks} onToggle={(id) => set('tracks', toggle(s.tracks, id))} />
 
@@ -197,7 +201,7 @@ export function Form({ value: s, onChange, onSubmit, isLoading }: Props) {
           <Counter n={kwLen} max={LIMITS.keywords} />
         </Stack>
 
-        <Chips legend="参加する日 (ラスベガス時間)" items={DAYS.map((d) => ({ id: d, ja: dayLabel(d) }))} value={s.days} onToggle={(id) => set('days', toggle(s.days, id).toSorted())} />
+        <Chips legend="参加する日 (ラスベガス時間)" hint="選ばなければ全日程" items={DAYS.map((d) => ({ id: d, ja: dayLabel(d) }))} value={s.days} onToggle={(id) => set('days', toggle(s.days, id).toSorted())} />
 
         <Switch label="英語に自信がない (手を動かす形式と質問しやすい形式を優先)" value={s.englishAnxiety} onChange={(v) => set('englishAnxiety', v)} data-testid="in-english" />
 
@@ -205,11 +209,18 @@ export function Form({ value: s, onChange, onSubmit, isLoading }: Props) {
           <Stack gap={4} paddingBlockStart={3}>
             <Chips legend="希望の形式" items={FORMATS.map((f) => ({ id: f.id, ja: f.ja }))} value={s.formats} onToggle={(id) => set('formats', toggle(s.formats, id))} />
             <Stack direction="horizontal" gap={2}>
-              <Selector label="開始時刻" value={s.timeFrom} onChange={(v) => v && set('timeFrom', v)} options={HOURS.slice(0, -1)} />
-              <Selector label="終了時刻" value={s.timeTo} onChange={(v) => v && set('timeTo', v)} options={HOURS.slice(1)} />
+              <Selector label="開始時刻 (任意)" value={s.timeFrom || NONE} onChange={(v) => set('timeFrom', !v || v === NONE ? '' : v)} options={[{ value: NONE, label: '指定なし' }, ...HOURS.slice(0, -1).map((h) => ({ value: h, label: h }))]} />
+              <Selector label="終了時刻 (任意)" value={s.timeTo || NONE} onChange={(v) => set('timeTo', !v || v === NONE ? '' : v)} options={[{ value: NONE, label: '指定なし' }, ...HOURS.slice(1).map((h) => ({ value: h, label: h }))]} />
             </Stack>
             <Chips legend="希望の会場" items={VENUE_CHOICES} value={s.venues} onToggle={(id) => set('venues', toggle(s.venues, id))} />
-            <Slider label="1 日あたりの件数" min={LIMITS.perDayMin} max={LIMITS.perDayMax} step={1} value={s.perDay} valueDisplay="text" onChange={(v: number | [number, number]) => set('perDay', Array.isArray(v) ? v[0] : v)} />
+            <Stack gap={1}>
+              <Slider label="1 日あたりの件数 (任意)" min={LIMITS.perDayMin} max={LIMITS.perDayMax} step={1} value={s.perDay ?? DEFAULT_INPUT.perDay} valueDisplay="text" onChange={(v: number | [number, number]) => set('perDay', Array.isArray(v) ? v[0] : v)} />
+              {s.perDay === null ? (
+                <Text type="supporting">指定なし (目安は {DEFAULT_INPUT.perDay} 件)</Text>
+              ) : (
+                <Button variant="secondary" size="sm" label="件数を指定しない" onClick={() => set('perDay', null)} data-testid="clear-perday" />
+              )}
+            </Stack>
             <Stack gap={1}>
               <TextInput label="避けたいもの" description="例: sponsored, 入門" value={s.avoid} onChange={(v) => set('avoid', [...v].slice(0, LIMITS.avoid).join(''))} data-testid="in-avoid" />
               <Counter n={[...s.avoid].length} max={LIMITS.avoid} />
@@ -220,10 +231,8 @@ export function Form({ value: s, onChange, onSubmit, isLoading }: Props) {
         <Collapsible defaultIsOpen={false} trigger={<Text type="label">あなたについて (任意)</Text>}>
           <Stack gap={4} paddingBlockStart={3}>
             <Text type="supporting">ここで選んだ内容は「知りたいこと」と同じ 200 文字の枠に英語の短い語として加わります。</Text>
-            <Stack direction="horizontal" gap={2}>
-              <Selector label="職種" value={s.role} onChange={(v) => set('role', v ?? '')} options={ROLES.map((r) => ({ value: r.id, label: r.ja }))} />
-              <Selector label="AWS の経験年数" value={s.years} onChange={(v) => set('years', v ?? '')} options={YEARS.map((r) => ({ value: r.id, label: r.ja }))} />
-            </Stack>
+            <Chips legend="職種" items={ROLES} value={s.role} onToggle={(id) => set('role', toggle(s.role, id))} />
+            <Chips legend="AWS の経験年数" items={YEARS} value={s.years} onToggle={(id) => set('years', toggle(s.years, id))} />
             <Chips legend="持っている AWS 認定" items={CERTS.map((c) => ({ id: c.id, ja: c.ja }))} value={s.certs} onToggle={(id) => set('certs', toggle(s.certs, id))} />
             <Chips legend="普段使っているサービス" items={SERVICES.map((x) => ({ id: x, ja: x }))} value={s.services} onToggle={(id) => set('services', toggle(s.services, id))} />
           </Stack>

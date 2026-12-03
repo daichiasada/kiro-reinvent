@@ -20,12 +20,12 @@ interface Persona {
 }
 const D = DEFAULT_INPUT;
 const personas: Persona[] = [
-  { id: 'P1', name: '新卒インフラエンジニア', expect: ['CMP', 'STG', 'NET', 'SEC', 'COP', 'ARC'], raw: { ...D, goal: 'basics', tracks: ['CMP', 'STG', 'NET'], keywords: 'VPC, EC2, S3 の基礎, 手を動かしたい', englishAnxiety: true, formats: ['workshop', 'builders', 'chalk-talk'] } },
-  { id: 'P2', name: 'オンプレ移行の運用担当', expect: ['MAM', 'HMC', 'COP', 'STG', 'NET', 'CMP'], raw: { ...D, goal: 'handson', tracks: ['MAM', 'HMC', 'COP'], keywords: 'VMware 移行, ハイブリッド, 監視, バックアップ', englishAnxiety: true } },
-  { id: 'P3', name: 'クラウド初心者のアプリ開発者', expect: ['SVS', 'DVT', 'CON', 'AIM', 'API'], raw: { ...D, goal: 'handson', tracks: ['SVS', 'DVT', 'AIM'], keywords: 'Lambda, API, 生成AI アプリ, CI/CD', formats: ['workshop', 'builders', 'code-talk'] } },
-  { id: 'P4', name: 'データアナリスト', expect: ['ANT', 'DAT', 'AIM', 'STG'], raw: { ...D, goal: 'latest', tracks: ['ANT', 'DAT'], keywords: 'Athena, Redshift, Glue, Iceberg, BI', perDay: 4 } },
-  { id: 'P5', name: 'セキュリティ重視のエンジニア', expect: ['SEC', 'COP', 'NET', 'ARC'], raw: { ...D, goal: 'deep', tracks: ['SEC'], keywords: 'IAM, ゼロトラスト, GuardDuty, コンプライアンス', avoid: 'sponsored', days: ['2026-12-01', '2026-12-02', '2026-12-03'] } },
-  { id: 'P6', name: 'マネージャー (全体像を知りたい)', expect: ['AIM', 'ARC', 'COP', 'MAM', 'IND', 'SEC', 'INV', 'AWS', 'KEY', 'SNR'], raw: { ...D, goal: 'latest', tracks: ['AIM', 'COP', 'IND'], keywords: 'チームの生成AI活用, コスト, 組織, 事例', formats: ['breakout', 'chalk-talk'], perDay: 3, days: ['2026-12-01', '2026-12-02'] } },
+  { id: 'P1', name: '新卒インフラエンジニア', expect: ['CMP', 'STG', 'NET', 'SEC', 'COP', 'ARC'], raw: { ...D, goal: ['basics'], tracks: ['CMP', 'STG', 'NET'], keywords: 'VPC, EC2, S3 の基礎, 手を動かしたい', englishAnxiety: true, formats: ['workshop', 'builders', 'chalk-talk'] } },
+  { id: 'P2', name: 'オンプレ移行の運用担当', expect: ['MAM', 'HMC', 'COP', 'STG', 'NET', 'CMP'], raw: { ...D, goal: ['handson'], tracks: ['MAM', 'HMC', 'COP'], keywords: 'VMware 移行, ハイブリッド, 監視, バックアップ', englishAnxiety: true } },
+  { id: 'P3', name: 'クラウド初心者のアプリ開発者', expect: ['SVS', 'DVT', 'CON', 'AIM', 'API'], raw: { ...D, goal: ['handson'], tracks: ['SVS', 'DVT', 'AIM'], keywords: 'Lambda, API, 生成AI アプリ, CI/CD', formats: ['workshop', 'builders', 'code-talk'] } },
+  { id: 'P4', name: 'データアナリスト', expect: ['ANT', 'DAT', 'AIM', 'STG'], raw: { ...D, goal: ['latest'], tracks: ['ANT', 'DAT'], keywords: 'Athena, Redshift, Glue, Iceberg, BI', perDay: 4 } },
+  { id: 'P5', name: 'セキュリティ重視のエンジニア', expect: ['SEC', 'COP', 'NET', 'ARC'], raw: { ...D, goal: ['deep'], tracks: ['SEC'], keywords: 'IAM, ゼロトラスト, GuardDuty, コンプライアンス', avoid: 'sponsored', days: ['2026-12-01', '2026-12-02', '2026-12-03'] } },
+  { id: 'P6', name: 'マネージャー (全体像を知りたい)', expect: ['AIM', 'ARC', 'COP', 'MAM', 'IND', 'SEC', 'INV', 'AWS', 'KEY', 'SNR'], raw: { ...D, goal: ['latest'], tracks: ['AIM', 'COP', 'IND'], keywords: 'チームの生成AI活用, コスト, 組織, 事例', formats: ['breakout', 'chalk-talk'], perDay: 3, days: ['2026-12-01', '2026-12-02'] } },
 ];
 
 const ms = (iso: string) => new Date(iso).getTime();

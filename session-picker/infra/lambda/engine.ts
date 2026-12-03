@@ -61,7 +61,8 @@ Task: choose sessions for a daily plan. Rules:
 - Use only candidate ids exactly as written (c0, c1, ...). Never invent ids.
 - For EACH day in profile.days pick perDay sessions, so the total is about perDay times the number of days. Pick fewer only when nothing fits well on that day.
 - Sessions on the same day must not overlap in time. Moving between different venues needs at least 30 minutes, so avoid venue changes with tight gaps.
-- Prefer a fit with the user's level (SAA: Level 200 to 300). Choose Level 400 only when the goal is deep or too few Level 200 to 300 sessions fit a day, and keep Level 400 to at most one in five picks. Also match the goal, interests and formats. If englishAnxiety is true, prefer workshops, builders sessions and chalk talks.
+- profile.experience and profile.goal are lists. An empty list means the user has no preference for it: then do not favor any level or goal. With several values, a fit with any of them is good.
+- Prefer a fit with the user's level (SAA: Level 200 to 300; with no level given, do not prefer one). Choose Level 400 only when the goal includes deep or too few Level 200 to 300 sessions fit a day, and keep Level 400 to at most one in five picks. Also match the goal, interests and formats. If englishAnxiety is true, prefer workshops, builders sessions and chalk talks.
 - Give each pick a reason in Japanese, at most 60 characters, that explains why it fits this user. Do not repeat the title.
 - Write summary in Japanese, at most 150 characters, describing the overall plan.
 Respond only by calling the submit_plan tool.`;

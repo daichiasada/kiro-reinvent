@@ -1,4 +1,4 @@
-import { sha256Hex, type ChatReply, type ChatRequest, type PickerInput } from './core';
+import { sha256Hex, validateInput, type ChatReply, type ChatRequest, type PickerInput } from './core';
 
 export interface ApiItem {
   id: string;
@@ -95,7 +95,11 @@ async function post(body: unknown, signal?: AbortSignal): Promise<RecommendResul
 /** One chat turn. The server is stateless: the request carries the whole memory (state). */
 export async function chat(req: ChatRequest, signal?: AbortSignal): Promise<ChatReply> {
   const { res, j } = await send('/api/chat', req, signal);
-  if (res.ok && j && j.ok === true && typeof j.reply === 'string' && j.input && typeof j.input === 'object') return j as unknown as ChatReply;
+  if (res.ok && j && j.ok === true && typeof j.reply === 'string' && j.input && typeof j.input === 'object') {
+    // An older server (or a test double) may answer with scalar experience/goal: read it through the same validator.
+    const v = validateInput(j.input);
+    return (v.ok && v.value ? { ...j, input: v.value } : j) as unknown as ChatReply;
+  }
   return fail(res, j);
 }
 

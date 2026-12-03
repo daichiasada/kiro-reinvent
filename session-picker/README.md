@@ -65,6 +65,7 @@ npx cdk deploy -c modelId=us.amazon.ergo-1.0 -c chatModelId=us.amazon.ergo-1.0
 ## UI (FEAT-003)
 
 - 画面: `web/src/App.tsx` (条件フォーム + 結果)。サイトは <https://du49klbfqbxx7.cloudfront.net>。
+- 条件はすべて任意で、レベル、目的、分野、日、形式、会場、職種、経験年数は複数選択です。何も選ばない項目は「指定なし」(日は全日程、時間帯は制限なし、件数は 5 件) として扱います。古い共有リンク、JSON / HTML の書き出し、API の入力はそのまま使えます (状態は v2、v1 も読む)。詳細は PICKER_DESIGN.md の「すべての項目を任意・複数選択に」と `docs/HTML_EXPORT_SPEC.md`。
 - 書き出し: CSV / ICS (re:Translate のイベント取り込み形式。`npm run build` で `scripts/export-check.mjs` が検証)、印刷、共有リンク (`#r=<ハッシュ>`、入力は含まない)。
 - ローカル開発 (AWS 呼び出しなし): `cd infra && node scripts/run.mjs scripts/mock-api.ts` と `cd web && npx vite`。
 - 詳細は PICKER_DESIGN.md の「UI (FEAT-003)」。

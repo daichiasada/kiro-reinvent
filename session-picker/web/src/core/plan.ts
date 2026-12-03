@@ -38,7 +38,11 @@ function bestChain(pool: Scored[], perDay: number): Scored[] {
 /** Rules-only plan (also the fallback when the model fails). Candidates must already be deduped by session code. */
 export function buildRulePlan(cands: Scored[], input: PickerInput): DayPlan[] {
   return input.days.map((date) => {
-    const pool = cands.filter((s) => dayOf(s.event) === date && s.score >= MIN_SCORE);
+    const day = cands.filter((s) => dayOf(s.event) === date);
+    let pool = day.filter((s) => s.score >= MIN_SCORE);
+    // No level selected: nothing earns the level bonus, so few sessions reach MIN_SCORE. Lift the day's candidates (order is
+    // kept) so that an input with few or no preferences still gets a plan. Inputs with a level are never changed by this.
+    if (!pool.length && input.experience.length === 0) pool = day.map((s) => ({ ...s, score: s.score + MIN_SCORE + PICK_COST + 0.5 }));
     const items: PlanItem[] = bestChain(pool, input.perDay).map((s) => ({ event: s.event, reason: reasonText(s) || '条件に合う', source: 'rule' as const }));
     return { date, items };
   });

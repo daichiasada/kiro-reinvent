@@ -1,0 +1,222 @@
+{
+ "default": {
+  "input": {
+   "experience": "saa",
+   "goal": "handson",
+   "tracks": [],
+   "keywords": "",
+   "formats": [],
+   "days": [
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03"
+   ],
+   "timeFrom": "08:00",
+   "timeTo": "20:00",
+   "venues": [],
+   "avoid": "",
+   "englishAnxiety": false,
+   "perDay": 5
+  },
+  "hash": "34fcade29fcf2884673395f4b00e88ebe4d060dc7e39627f01d0449b46ce624a"
+ },
+ "empty": {
+  "input": {
+   "experience": "saa",
+   "goal": "handson",
+   "tracks": [],
+   "keywords": "",
+   "formats": [],
+   "days": [
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03"
+   ],
+   "timeFrom": "08:00",
+   "timeTo": "20:00",
+   "venues": [],
+   "avoid": "",
+   "englishAnxiety": false,
+   "perDay": 5
+  },
+  "hash": "34fcade29fcf2884673395f4b00e88ebe4d060dc7e39627f01d0449b46ce624a"
+ },
+ "core_good": {
+  "input": {
+   "experience": "saa",
+   "goal": "handson",
+   "tracks": [
+    "AIM",
+    "SEC"
+   ],
+   "keywords": "Bedrock, エージェント",
+   "formats": [
+    "workshop"
+   ],
+   "days": [
+    "2026-12-01"
+   ],
+   "timeFrom": "08:00",
+   "timeTo": "20:00",
+   "venues": [],
+   "avoid": "",
+   "englishAnxiety": false,
+   "perDay": 4
+  },
+  "hash": "cd323e7349305ea5bc299c7d31aaeca7e43a7959caaadb43fdbd7b2821539cf4"
+ },
+ "core_saa": {
+  "input": {
+   "experience": "saa",
+   "goal": "handson",
+   "tracks": [
+    "SEC"
+   ],
+   "keywords": "IAM",
+   "formats": [],
+   "days": [
+    "2026-12-01",
+    "2026-12-02"
+   ],
+   "timeFrom": "08:00",
+   "timeTo": "20:00",
+   "venues": [],
+   "avoid": "",
+   "englishAnxiety": false,
+   "perDay": 5
+  },
+  "hash": "0a0983098cf6982352cad8e2e80986b06b29b225184601888fbec133662c3620"
+ },
+ "core_plan": {
+  "input": {
+   "experience": "saa",
+   "goal": "handson",
+   "tracks": [],
+   "keywords": "",
+   "formats": [],
+   "days": [
+    "2026-12-01",
+    "2026-12-02"
+   ],
+   "timeFrom": "08:00",
+   "timeTo": "20:00",
+   "venues": [],
+   "avoid": "",
+   "englishAnxiety": false,
+   "perDay": 4
+  },
+  "hash": "dcaa3ef0a662e30114a0e0215e72f234855dae3050a3582836a5171d1a230b92"
+ },
+ "core_eng": {
+  "input": {
+   "experience": "saa",
+   "goal": "handson",
+   "tracks": [
+    "AIM"
+   ],
+   "keywords": "",
+   "formats": [],
+   "days": [
+    "2026-12-02"
+   ],
+   "timeFrom": "08:00",
+   "timeTo": "20:00",
+   "venues": [],
+   "avoid": "",
+   "englishAnxiety": true,
+   "perDay": 5
+  },
+  "hash": "cd6bb4579ca160cc6ab5e9e423eefc79b0b42a8638972a0963d5aaf978236162"
+ },
+ "core_win": {
+  "input": {
+   "experience": "saa",
+   "goal": "handson",
+   "tracks": [],
+   "keywords": "",
+   "formats": [],
+   "days": [
+    "2026-12-02"
+   ],
+   "timeFrom": "13:00",
+   "timeTo": "17:00",
+   "venues": [],
+   "avoid": "",
+   "englishAnxiety": false,
+   "perDay": 5
+  },
+  "hash": "e693c91fe120659ba224d9d1f282f478988aed34a02601fa3a45da9787764762"
+ },
+ "pro_deep": {
+  "input": {
+   "experience": "pro",
+   "goal": "deep",
+   "tracks": [
+    "AIM"
+   ],
+   "keywords": "",
+   "formats": [],
+   "days": [
+    "2026-12-03"
+   ],
+   "timeFrom": "08:00",
+   "timeTo": "20:00",
+   "venues": [
+    "venetian"
+   ],
+   "avoid": "",
+   "englishAnxiety": false,
+   "perDay": 5
+  },
+  "hash": "df00e53c2ed25b921ee9c78d663463f9731516542c909c608f6453dec1a6bc08"
+ },
+ "expert_latest": {
+  "input": {
+   "experience": "expert",
+   "goal": "latest",
+   "tracks": [],
+   "keywords": "",
+   "formats": [],
+   "days": [
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03"
+   ],
+   "timeFrom": "08:00",
+   "timeTo": "20:00",
+   "venues": [],
+   "avoid": "sponsored",
+   "englishAnxiety": false,
+   "perDay": 8
+  },
+  "hash": "15fe152e13a73b67dfff7c9a0698486469b3187e4d777225e5320030365f3ca7"
+ },
+ "basics": {
+  "input": {
+   "experience": "saa",
+   "goal": "basics",
+   "tracks": [],
+   "keywords": "RAG",
+   "formats": [
+    "breakout",
+    "lightning"
+   ],
+   "days": [
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03"
+   ],
+   "timeFrom": "08:00",
+   "timeTo": "20:00",
+   "venues": [],
+   "avoid": "",
+   "englishAnxiety": false,
+   "perDay": 5
+  },
+  "hash": "3e90b001543e1c534b8a20c85a13bbe02555f4a2319c9a404c1d825e57b53fa5"
+ }
+}

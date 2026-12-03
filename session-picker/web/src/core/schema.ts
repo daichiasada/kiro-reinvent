@@ -10,8 +10,8 @@ export const GOALS: Goal[] = ['basics', 'handson', 'latest', 'deep'];
 export const LIMITS = { keywords: 200, avoid: 100, perDayMin: 2, perDayMax: 8, maxBody: 4000 } as const;
 
 export const DEFAULT_INPUT: PickerInput = {
-  experience: 'saa',
-  goal: 'handson',
+  experience: ['saa'],
+  goal: ['handson'],
   tracks: [],
   keywords: '',
   formats: [],
@@ -55,11 +55,25 @@ export function validateInput(raw: unknown): ValidationResult {
   const o = raw as Record<string, unknown>;
   const d = DEFAULT_INPUT;
 
-  const oneOf = <T extends string>(k: string, list: readonly T[], def: T): T => {
-    if (o[k] === undefined) return def;
-    if (typeof o[k] === 'string' && (list as readonly string[]).includes(o[k] as string)) return o[k] as T;
-    errors.push(`${k}: 許可されていない値です`);
-    return def;
+  /** Scalar (legacy) or array. Absent keeps the default, null or [] means no preference. */
+  const manyOf = <T extends string>(k: string, list: readonly T[], def: T[]): T[] => {
+    const v = o[k];
+    if (v === undefined) return [...def];
+    if (v === null) return [];
+    const arr = typeof v === 'string' ? [v] : v;
+    if (!Array.isArray(arr) || arr.length > list.length) {
+      errors.push(`${k}: 許可されていない値です`);
+      return [...def];
+    }
+    const out: T[] = [];
+    for (const x of arr) {
+      if (typeof x !== 'string' || !(list as readonly string[]).includes(x)) {
+        errors.push(`${k}: 許可されていない値です`);
+        continue;
+      }
+      if (!out.includes(x as T)) out.push(x as T);
+    }
+    return list.filter((x) => out.includes(x));
   };
   const listOf = <T extends string>(k: string, allow: readonly T[], max: number): T[] => {
     if (o[k] === undefined) return [];
@@ -86,8 +100,10 @@ export function validateInput(raw: unknown): ValidationResult {
     if ((o[k] as string).length > max * 4) errors.push(`${k}: 長すぎます (最大 ${max} 文字)`);
     return sanitizeText(o[k], max);
   };
-  const time = (k: string, def: string): string => {
+  /** Absent keeps the legacy default; null or '' means no limit (00:00 / 23:59). */
+  const time = (k: string, def: string, open: string): string => {
     if (o[k] === undefined) return def;
+    if (o[k] === null || o[k] === '') return open;
     if (typeof o[k] === 'string' && HHMM.test(o[k] as string)) return o[k] as string;
     errors.push(`${k}: HH:MM 形式で指定してください`);
     return def;
@@ -100,21 +116,22 @@ export function validateInput(raw: unknown): ValidationResult {
   };
 
   let perDay = d.perDay;
-  if (o.perDay !== undefined) {
+  if (o.perDay !== undefined && o.perDay !== null) {
     if (typeof o.perDay === 'number' && Number.isInteger(o.perDay) && o.perDay >= LIMITS.perDayMin && o.perDay <= LIMITS.perDayMax) perDay = o.perDay;
     else errors.push(`perDay: ${LIMITS.perDayMin} から ${LIMITS.perDayMax} の整数で指定してください`);
   }
-  const days = o.days === undefined ? [...d.days] : listOf('days', DAYS, DAYS.length);
-  if (o.days !== undefined && days.length === 0 && errors.length === 0) errors.push('days: 1 日以上選んでください');
+  // Absent keeps the legacy default (4 days). An explicit empty list (or null) means no constraint: all conference days.
+  let days = o.days === undefined ? [...d.days] : o.days === null ? [] : listOf('days', DAYS, DAYS.length);
+  if (o.days !== undefined && days.length === 0) days = [...DAYS];
   const value: PickerInput = {
-    experience: oneOf('experience', EXPERIENCES, d.experience),
-    goal: oneOf('goal', GOALS, d.goal),
+    experience: manyOf('experience', EXPERIENCES, d.experience),
+    goal: manyOf('goal', GOALS, d.goal),
     tracks: listOf('tracks', Object.keys(TRACKS), 6),
     keywords: text('keywords', LIMITS.keywords),
     formats: listOf('formats', FORMATS.map((f) => f.id) as Format[], FORMATS.length),
     days: days.toSorted(),
-    timeFrom: time('timeFrom', d.timeFrom),
-    timeTo: time('timeTo', d.timeTo),
+    timeFrom: time('timeFrom', d.timeFrom, '00:00'),
+    timeTo: time('timeTo', d.timeTo, '23:59'),
     venues: listOf('venues', VENUE_IDS, VENUE_IDS.length),
     avoid: text('avoid', LIMITS.avoid),
     englishAnxiety: bool('englishAnxiety'),
@@ -126,8 +143,15 @@ export function validateInput(raw: unknown): ValidationResult {
 
 /** Canonical JSON (sorted keys and sets) so equal inputs give equal hashes. */
 export function normalizeInput(i: PickerInput): string {
+  // Legacy shape: exactly one experience/goal is a plain string, so every hash computed before multi-select is unchanged.
+  const one = <T extends string>(a: readonly T[] | T): T | T[] => {
+    const l = (Array.isArray(a) ? [...a] : [a]) as T[];
+    return l.length === 1 ? l[0] : l.toSorted();
+  };
   const norm = {
     ...i,
+    experience: one(i.experience),
+    goal: one(i.goal),
     tracks: i.tracks.toSorted(),
     formats: i.formats.toSorted(),
     days: i.days.toSorted(),

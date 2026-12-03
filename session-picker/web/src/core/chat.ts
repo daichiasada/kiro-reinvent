@@ -1,4 +1,4 @@
-import { DEFAULT_INPUT, sanitizeText, validateInput } from './schema';
+import { DAYS, DEFAULT_INPUT, sanitizeText, validateInput } from './schema';
 import { TRACKS } from './meta';
 import { FORMATS } from './types';
 import type { PickerInput } from './types';
@@ -226,15 +226,15 @@ export function dedupeQuestion(r: ModelReply, req: ChatRequest): ModelReply {
 export function describeConditions(i: PickerInput): string {
   const jaDay = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
   const fmt = i.formats.map((f) => FORMATS.find((x) => x.id === f)?.ja ?? '').filter(Boolean);
-  const goal = { basics: '基礎固め', handson: 'ハンズオンで手を動かす', latest: '最新情報', deep: '深掘り' }[i.goal];
-  const exp = { saa: 'SAA レベル', pro: 'プロフェッショナル レベル', expert: 'エキスパート' }[i.experience];
+  const goal = i.goal.map((g) => ({ basics: '基礎固め', handson: 'ハンズオンで手を動かす', latest: '最新情報', deep: '深掘り' })[g]).join('、') || '指定なし';
+  const exp = i.experience.map((e) => ({ saa: 'SAA レベル', pro: 'プロフェッショナル レベル', expert: 'エキスパート' })[e]).join('、') || '指定なし';
   return [
     `経験: ${exp}`,
     `目的: ${goal}`,
     `分野: ${i.tracks.length ? i.tracks.map((t) => TRACKS[t]?.ja ?? '').filter(Boolean).join('、') : '未設定'}`,
     `キーワード: ${i.keywords || '未設定'}`,
     `形式: ${fmt.length ? fmt.join('、') : '未設定'}`,
-    `参加日: ${i.days.map(jaDay).join('、')}${JSON.stringify(i.days) === JSON.stringify(DEFAULT_INPUT.days) ? ' (初期値のまま)' : ''}`,
+    `参加日: ${i.days.length >= DAYS.length ? '全日程' : i.days.map(jaDay).join('、')}${JSON.stringify(i.days) === JSON.stringify(DEFAULT_INPUT.days) ? ' (初期値のまま)' : ''}`,
     `時間帯: ${i.timeFrom} から ${i.timeTo}`,
     `避けたいもの: ${i.avoid || '未設定'}`,
     `英語に不安: ${i.englishAnxiety ? 'あり' : 'なし'}`,

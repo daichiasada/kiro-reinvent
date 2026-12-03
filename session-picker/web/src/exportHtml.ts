@@ -1,4 +1,4 @@
-import { LEVEL_LABEL, sourceLink, STATE_SCHEMA, type PickerState, type RebuiltDay, type RebuiltItem } from './core';
+import { DAYS, LEVEL_LABEL, sourceLink, STATE_SCHEMA, type PickerState, type RebuiltDay, type RebuiltItem } from './core';
 import { dayLabel, hm, placeText } from './labels';
 
 /**
@@ -50,10 +50,15 @@ const row = (k: string, v: string) => (v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>
 
 export function toHtml(state: PickerState, days: RebuiltDay[]): string {
   const i = state.input;
+  const none = '指定なし';
+  const exp = { saa: 'SAA 取得レベル', pro: '実務経験が豊富', expert: 'エキスパート' } as const;
+  const goal = { basics: '基礎', handson: '手を動かす', latest: '最新情報', deep: '深く学ぶ' } as const;
   const conds = [
-    row('参加する日', i.days.map(dayLabel).join(', ')),
-    row('時間帯', `${i.timeFrom} - ${i.timeTo}`),
-    row('分野', i.tracks.join(', ')),
+    row('レベル', i.experience.map((x) => exp[x]).join(', ') || none),
+    row('目的', i.goal.map((x) => goal[x]).join(', ') || none),
+    row('参加する日', i.days.length >= DAYS.length ? '全日程' : i.days.map(dayLabel).join(', ')),
+    row('時間帯', i.timeFrom === '00:00' && i.timeTo === '23:59' ? none : `${i.timeFrom} - ${i.timeTo}`),
+    row('分野', i.tracks.join(', ') || none),
     row('知りたいこと', state.form.keywords),
     row('避けたいもの', i.avoid),
     row('1 日あたり', `${i.perDay} 件`),

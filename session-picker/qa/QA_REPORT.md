@@ -236,3 +236,18 @@ PC 向けに作ったサイトを、幅 360〜412px のスマホで使えるよ�
 結果ファイル: `qa/bench-models-results.json`, `qa/persona-results-ergo.json`, `qa/chat-persona-results-ergo.json` (アカウント ID は含まない)。
 実行方法: `cd infra && node scripts/run.mjs scripts/bench-models.ts`、`MODEL_ID=us.amazon.ergo-1.0 node scripts/run.mjs scripts/persona.ts 1 ../qa/persona-results-ergo.json`、`MODEL_ID=us.amazon.ergo-1.0 node scripts/run.mjs scripts/chat-persona.ts ../qa/chat-persona-results-ergo.json`。persona.ts と chat-persona.ts は、モデルの失敗 (タイムアウトなど) を Lambda と同じく簡易モードとして記録し、`llmError` に残すようにした。
 未確認: 請求額、中断した呼び出しの課金、`global.` プロファイル、Ergo を既定にした本番デプロイ、Playwright (UI の変更はない)。
+
+
+## すべて任意・複数選択 (Issue #24 Part B, 2026-12-03)
+
+| 確認 | 結果 |
+|---|---|
+| `npm run build` (tsc と 5 つのチェック、vite build) | 通過。`core-check.mjs` に旧入力 9 件のハッシュ (値を直書き) と候補・計画 id の一致、空と複数の入力、`state-check.mjs` に v1 JSON / v1 HTML / 旧 sessionStorage / v2 往復、`chat-check.mjs` に旧 patch と配列 patch を追加 |
+| `npx astryx doctor --built dist` | pass 26, warn 0, fail 0 |
+| `cd infra && npx tsc -p .` | 通過 |
+| `qa/tests/multiselect.spec.ts` (ローカル, API はモック) | 全部空にして送信、レベルと目的の複数選択、旧共有リンク、v1 HTML / JSON の取り込み、旧 sessionStorage、390x844 でチップと Selector が 40px 以上: 通過 |
+| `qa/tests/htmlio.spec.ts` (ローカル) | 4/4 通過 |
+| 本番 API で全項目が空の入力 (`multiselect.spec.ts` の最後のテスト、1 リクエスト) | デプロイ後にオーケストレーターが実行 |
+
+実行方法: `cd web && npm run build; cd ../qa && FONTCONFIG_FILE=/projects/sandbox/.scratch/fonts.conf LOCAL_PREVIEW=1 npx playwright test tests/multiselect.spec.ts tests/htmlio.spec.ts`。本番向けは `LOCAL_PREVIEW` なしで、最後のテストが 1 回だけ本番 API を呼ぶ。
+未確認: 本番での全項目が空の入力、Ergo と Nova での複数レベルの推薦の質、既存の本番 Playwright 全体の再実行。

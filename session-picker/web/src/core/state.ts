@@ -9,7 +9,8 @@ import type { PickerEvent, PickerInput } from './types';
  * Results keep only ids, ranks and reasons. Titles, times and rooms are rebuilt from the bundled catalog on import.
  */
 export const STATE_SCHEMA = 'reinvent-picker-state';
-export const STATE_VERSION = 1;
+/** v2: input.experience/goal may be arrays and form.role/years are lists. Version 1 files are still read (see parseState). */
+export const STATE_VERSION = 2;
 /** Upper bound for a state file (bytes). Larger files are refused before parsing. */
 export const MAX_STATE_BYTES = 512 * 1024;
 
@@ -18,8 +19,9 @@ export const STATE_LIMITS = { turns: 40, turnText: 2000, chatSummary: 2000, reas
 export interface FormExtras {
   /** Text typed in the free text box, without the profile words that are appended to input.keywords. */
   keywords: string;
-  role: string;
-  years: string;
+  /** Multi-select lists. Version 1 stored a single string (read as a one element list). */
+  role: string[];
+  years: string[];
   certs: string[];
   services: string[];
 }
@@ -103,6 +105,12 @@ const ISO_RE = /^\d{4}-\d\d-\d\dT[\d:.]{5,12}(Z|[+-]\d\d:\d\d)?$/;
 /** Short label (role, years, cert, service): sanitized, bounded. */
 const label = (v: unknown): string => sanitizeText(v, STATE_LIMITS.label);
 
+/** A label list from a version 2 array or a version 1 string ('' is an empty list). */
+export function labelList(v: unknown): string[] {
+  const a = Array.isArray(v) ? v.slice(0, STATE_LIMITS.list) : typeof v === 'string' ? [v] : [];
+  return a.map(label).filter(Boolean);
+}
+
 /**
  * Strict, allowlist based reader. Never throws. Unknown fields are dropped, wrong types are errors, an unknown (newer)
  * version is read as far as the v1 fields allow and reported in warnings.
@@ -135,8 +143,8 @@ export function parseState(text: unknown): ParseResult {
   };
   const form: FormExtras = {
     keywords: sanitizeText(own(formRaw, 'keywords'), 200),
-    role: label(own(formRaw, 'role')),
-    years: label(own(formRaw, 'years')),
+    role: labelList(own(formRaw, 'role')),
+    years: labelList(own(formRaw, 'years')),
     certs: list('certs'),
     services: list('services'),
   };
