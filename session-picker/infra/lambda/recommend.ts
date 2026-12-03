@@ -23,6 +23,7 @@ import {
   HANDLER_BUDGET_MS,
   fallbackTimeoutMs,
   gateErgo,
+  withRulesOnly,
   parseMode,
   type ErgoInfo,
   type ErgoLimits,
@@ -350,7 +351,9 @@ export async function handler(event: FnUrlEvent): Promise<FnUrlResult> {
       log({ ev: 'cache_write_error', err: (e as Error).name });
     }
   }
-  const body = ergoInfo ? { ...base, ergo: ergoInfo } : base;
+  // A rules-only result (no model output at all) must not claim "通常モードで作りました".
+  const finalErgo: ErgoInfo | undefined = ergoInfo && reason ? withRulesOnly(ergoInfo, ergoLive) : ergoInfo;
+  const body = finalErgo ? { ...base, ergo: finalErgo } : base;
   log({ ev: 'recommend', ip: ip.slice(0, 8), input: hash.slice(0, 12), mode: base.mode, reason, congested, model, cands: cands.length, tokens, ergo: ergoInfo ? (usedErgo ? 'used' : 'fallback') : undefined, ms: Date.now() - t0 });
   return reply(200, body);
 }

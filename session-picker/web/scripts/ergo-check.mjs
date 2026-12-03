@@ -28,7 +28,14 @@ check(C.inputHash(v1.value) === C.inputHash(v2.value), 'input hash does not depe
 const api = readFileSync(join(root, 'src/api.ts'), 'utf8');
 check(/o\.mode === 'ergo' \? post\(\{ \.\.\.input, mode: 'ergo' \}, o\.signal, ERGO_TIMEOUT_MS\) : post\(input, o\.signal\)/.test(api), 'recommend: default body is the bare input, ergo adds only mode');
 check(/ergo \? \{ \.\.\.req, mode: 'ergo' \} : req/.test(api), 'chat: default body is the bare request');
-check(/ERGO_TIMEOUT_MS = 65_000/.test(api) && /ERGO_CHAT_TIMEOUT_MS = 50_000/.test(api), 'ERGO client ceilings (65 s / 50 s)');
+check(/ERGO_TIMEOUT_MS = 65_000/.test(api) && /ERGO_CHAT_TIMEOUT_MS = 62_000/.test(api), 'ERGO client ceilings (65 s / 62 s)');
+const ms = (n) => Number(new RegExp(`${n} = ([0-9_]+)`).exec(api)?.[1].replace(/_/g, ''));
+check(ms('ERGO_CHAT_TIMEOUT_MS') >= 58_000 + 4_000 && ms('ERGO_TIMEOUT_MS') >= 58_000 + 4_000, 'client ERGO ceilings are at least 4 s above the 58 s server budget');
+check(ms('ERGO_CHAT_TIMEOUT_MS') > 60_000, 'client chat ceiling is above the 60 s CloudFront/Lambda limit');
+const wait = readFileSync(join(root, 'src/ErgoWait.tsx'), 'utf8');
+check(/LONG_AFTER_S = 40/.test(wait) && /QUICK_AFTER_S = 25/.test(wait), 'waiting view: quick button after 25 s, long-wait text after 40 s');
+const results = readFileSync(join(root, 'src/Results.tsx'), 'utf8');
+check(/result\.ergo\?\.notice \? <Banner[^>]*title=\{result\.ergo\.notice\}/.test(results), 'results show the server notice text as is (the server words rules-only notices)');
 const pref = readFileSync(join(root, 'src/ergoPref.ts'), 'utf8');
 check(!/location|URLSearchParams|hash/.test(pref), 'ERGO preference never reads the URL');
 check(/=== '1'/.test(pref), 'ERGO preference is a boolean flag, default off');

@@ -303,3 +303,21 @@ PICKER_DESIGN.md の「ERGO モード 全体のまとめ」を、スタックと
 
 未決事項 (ERGO の日次上限の数字、価格の前提、チャットの既定、CloudFront のクォータ引き上げ、チャットの IP 別上限 10 分 6 回・1 日 20 回) は PICKER_DESIGN.md の末尾。150 回/日を 1 か月続けると、最悪で月の予算アラート US$100 を超える。
 
+
+## ERGO モード 修正: クライアントのタイムアウトとルールだけの通知 (Issue #24 follow-up, 2026-12-03 UTC)
+
+変更: チャットの ERGO クライアント上限を 50 秒から 62 秒に変更 (サーバーの予算 58 秒、Lambda と CloudFront の 60 秒より後。推薦は 65 秒のまま)。結果がルールだけのとき、通知を「時間内に作れなかったため、ルールだけで作りました」(ERGO を呼んだ後) または「ERGOモードを使えず、通常モードでも作れなかったため、ルールだけで作りました」(ERGO を呼べなかった) にし、`ergo.rulesOnly: true` を足した (追加のフィールドのみ)。待ち表示は 40 秒を過ぎると「時間がかかっています (最長 約1分)」、チャットは「20秒〜1分ほど」。上限、同時実行、モデル、IAM は変更なし。
+
+デプロイ: `cdk diff` は Lambda のコード (S3Key) と Web の配信アセット (SourceObjectKeys) のみ。モデル、IAM、環境変数の差分なし。`cdk deploy ReInventPicker` (us-west-2) 成功。Lambda の LastModified 2026-12-03T19:21:53Z、`MODEL_ID` は `us.amazon.nova-2-lite-v1:0` のまま。公開中のバンドルに 62e3 と新しい文言があることを確認。
+
+| 対象 | 結果 |
+|---|---|
+| `infra` `mode-check.ts` (新規 9 検査: 最悪 55 秒、クライアント >= 予算 + 4 秒、58 < 60 < 62 <= 65、通知の文言、`rulesOnly`、chat の ルールだけ) | 通過 |
+| `web` `npm run build` (`ergo-check.mjs` に上限 62 秒、予算 + 4 秒、待ち表示の秒数を追加) | 通過 |
+| `ergo.spec.ts` UI (モック) 15 件 (新規 4: ルールだけの通知、52 秒の推薦と 40 秒後の文言、53 秒のチャットが成功、チャットのルールだけの通知) | 15 pass |
+| `ergo.spec.ts` 本番 API (live) | 2 fail: 429 (この IP の 1 日の上限、retry-after 3600)。コードの問題ではない |
+| `layout` `mobile` `chat-panel` `multiselect` | 78 pass / 4 fail。既知の 3 件 (`mobile` 412x915 の 2 件はスイッチが 44x40、`multiselect` 'clear every chip and submit' はスイッチが切り替わらない) は修正前と同じで、今回は直していない。残り 1 件は `multiselect` の live API 'all empty input' で 429 |
+| `e2e` | 2 pass / 3 fail。3 件は live の推薦が 429 で結果が出ないため (IP の上限) |
+| `abuse-chat` | 実行せず (live のみで、IP の上限により 429 になるため) |
+
+検証していないこと: 本番での実際の ERGO の推薦 1 回とチャット 1 回 (この IP が 00:00 UTC まで 429 で、ERGO を呼べなかった)。サーバー側の rules-only の通知は、`withRulesOnly` と `handleChat` の単体検査で確認し、`recommend.ts` のハンドラー自体 (DynamoDB と Bedrock が必要) は実行していない。58 秒を超えるサーバーの応答や、CloudFront が 60 秒で切る実際の挙動は実測していない。

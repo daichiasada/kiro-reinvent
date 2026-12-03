@@ -1,6 +1,6 @@
 import { BedrockRuntimeClient, ConverseCommand, type ConverseCommandInput } from '@aws-sdk/client-bedrock-runtime';
 import { CHAT_LIMITS, PATCH_KEYS, TRACKS, DAYS, FORMATS, VENUE_IDS, fallbackReply, validateChatRequest, validateModelReply, answeredTopics, dedupeQuestion, describeConditions, TOPIC_JA, type ChatReply, type ChatRequest } from '../../web/src/core';
-import { DEFAULT_CHAT_TIMEOUT_MS, ERGO_CHAT_TIMEOUT_MS, ERGO_NOTICE, fallbackTimeoutMs, type ErgoInfo, type ErgoReason, type Gate } from './mode';
+import { DEFAULT_CHAT_TIMEOUT_MS, ERGO_CHAT_TIMEOUT_MS, ERGO_NOTICE, fallbackTimeoutMs, withRulesOnly, type ErgoInfo, type ErgoReason, type Gate } from './mode';
 import { inferenceConfigFor, inputTokensOf, modelProfile } from './model';
 
 export const CHAT_MAX_TOKENS = 400;
@@ -112,9 +112,12 @@ export async function handleChat(parsed: unknown, deps: ChatDeps): Promise<ChatO
   const ergoReq = deps.ergo;
   let ergoInfo: ErgoInfo | undefined = ergoReq ? { requested: true, used: false } : undefined;
   let usedModel: 'default' | 'ergo' = 'default';
+  let ergoTried = false;
   const done = (r: ChatReply, why: string, tokens = { in: 0, out: 0 }): ChatOutcome => {
     deps.log({ ev: 'chat', mode: r.mode, why, turn: req.state.turnCount, changed: r.changed.length, ready: r.ready, tokens, model: usedModel, ergo: ergoInfo ? (ergoInfo.used ? 'used' : ergoInfo.notice ? 'fallback' : 'none') : undefined });
-    return { status: 200, body: ergoInfo ? { ...r, model: usedModel, ergo: ergoInfo } : r };
+    // A rules-only reply (mode 'fallback') must not claim "通常モードで作りました".
+    const info = ergoInfo && r.mode === 'fallback' ? withRulesOnly(ergoInfo, ergoTried) : ergoInfo;
+    return { status: 200, body: info ? { ...r, model: usedModel, ergo: info } : r };
   };
 
   if (req.state.turnCount >= CHAT_LIMITS.maxTurnCount) return done(fallbackReply(req, 'limit'), 'turn_limit');
@@ -137,6 +140,7 @@ export async function handleChat(parsed: unknown, deps: ChatDeps): Promise<ChatO
     const g = await ergoReq.gate();
     if (!g.ok) failErgo(g.reason);
     else {
+      ergoTried = true;
       try {
         const r = await call(deps.bedrock, ergoReq.modelId, req, ERGO_CHAT_TIMEOUT_MS);
         const a = aiReply(r.raw);

@@ -42,15 +42,22 @@ export interface ErgoInfo {
   used: boolean;
   capLeft?: number;
   notice?: string;
+  /** The result is rules-only (no model made it); the notice says so. Absent in older servers. */
+  rulesOnly?: boolean;
 }
 /** Per-request model choice. 'ergo' adds the top-level field mode; the default request carries no extra field. */
 export interface CallOptions {
   mode?: 'default' | 'ergo';
   signal?: AbortSignal;
 }
-/** Client ceilings for ERGO requests (ms). The default requests keep no extra timeout. The server works to 58 s. */
+/**
+ * Client ceilings for ERGO requests (ms). The default requests keep no extra timeout.
+ * Chain: server handler budget 58 s < Lambda / CloudFront origin read timeout 60 s < ERGO_CHAT_TIMEOUT_MS 62 s < ERGO_TIMEOUT_MS 65 s.
+ * The client must not give up before the server's last possible answer (the server may legitimately answer after about
+ * 55 s: ERGO 40 s, then a Nova fallback; if CloudFront cuts at 60 s the client sees that 504 first, which is still an error).
+ */
 export const ERGO_TIMEOUT_MS = 65_000;
-export const ERGO_CHAT_TIMEOUT_MS = 50_000;
+export const ERGO_CHAT_TIMEOUT_MS = 62_000;
 
 export type ErrorKind = 'timeout' | 'invalid' | 'too_large' | 'rate_limited' | 'not_found' | 'busy' | 'network' | 'server';
 export class ApiError extends Error {

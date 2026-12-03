@@ -23,6 +23,8 @@ const plan = (extra: Record<string, unknown> = {}) => ({
 });
 const ERGO_PLAN = plan({ model: 'ergo', ergo: { requested: true, used: true, capLeft: 120 } });
 const NOTICE = 'ERGOモードは本日の上限に達したため、通常モードで作りました';
+const RULES_NOTICE = '時間内に作れなかったため、ルールだけで作りました';
+const RULES_PLAN = plan({ mode: 'fallback', fallbackReason: 'llm_error', model: 'default', ergo: { requested: true, used: false, notice: RULES_NOTICE, rulesOnly: true } });
 const FALLBACK_PLAN = plan({ model: 'default', ergo: { requested: true, used: false, notice: NOTICE } });
 
 interface Call { body: any; headers: Record<string, string> }
@@ -174,6 +176,56 @@ test.describe('ERGO UI', () => {
     await page.reload();
     await page.getByTestId('import-file').setInputFiles(path!);
     await expect(page.getByTestId('ergo-badge')).toBeVisible();
+  });
+
+  test('rules-only result: the notice says rules only, not that the default mode made it', async ({ page }) => {
+    await mockReco(page, () => ({ body: RULES_PLAN }));
+    await page.goto('/');
+    await turnOn(page);
+    await page.getByTestId('submit').click();
+    await expect(page.getByTestId('ergo-notice')).toContainText(RULES_NOTICE);
+    await expect(page.getByTestId('ergo-notice')).not.toContainText('通常モードで作りました');
+    await expect(page.getByTestId('ergo-badge')).toHaveCount(0);
+  });
+
+  test('long wait: the text changes after 40 s and the client does not time out before the server answers (50 s)', async ({ page }) => {
+    test.setTimeout(120_000);
+    await mockReco(page, () => ({ body: ERGO_PLAN, delay: 52_000 }));
+    await page.goto('/');
+    await turnOn(page);
+    await page.getByTestId('submit').click();
+    await expect(page.getByTestId('ergo-wait-text')).toHaveText('ERGOで考え中… 通常 20〜40秒かかります');
+    await expect(page.getByTestId('ergo-wait-text')).toHaveText('ERGOで考え中… 時間がかかっています (最長 約1分)', { timeout: 45_000 });
+    await expect(page.getByTestId('ergo-quick')).toBeVisible();
+    // 50 s used to be the client ceiling for chat; a 52 s answer must now arrive as a result, not as an error
+    await expect(page.getByTestId('ergo-badge')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('error')).toHaveCount(0);
+  });
+
+  test('chat turn that takes 53 s still gets its answer (client ceiling is 62 s)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const calls = await mockChat(page, () => ({ body: chatReply({ model: 'ergo', ergo: { requested: true, used: true } }), delay: 53_000 }));
+    await page.goto('/');
+    await openForm(page);
+    await page.getByText('ERGOモード', { exact: true }).click();
+    await page.getByTestId('chat-toggle').click().catch(() => {});
+    await page.getByTestId('chat-input').fill('Bedrock が知りたい');
+    await page.getByTestId('chat-send').click();
+    await expect(page.getByTestId('chat-ergo-wait')).toContainText('1分');
+    await expect(page.getByTestId('chat-pending')).toHaveCount(0, { timeout: 70_000 });
+    await expect(page.getByTestId('chat-error')).toHaveCount(0);
+    expect(calls).toHaveLength(1);
+  });
+
+  test('chat rules-only reply shows the rules-only notice', async ({ page }) => {
+    await mockChat(page, () => ({ body: chatReply({ mode: 'fallback', model: 'default', ergo: { requested: true, used: false, notice: RULES_NOTICE, rulesOnly: true } }) }));
+    await page.goto('/');
+    await openForm(page);
+    await page.getByText('ERGOモード', { exact: true }).click();
+    await page.getByTestId('chat-toggle').click().catch(() => {});
+    await page.getByTestId('chat-input').fill('Bedrock が知りたい');
+    await page.getByTestId('chat-send').click();
+    await expect(page.getByTestId('chat-ergo-notice')).toContainText(RULES_NOTICE);
   });
 
   test('chat follows the mode: ERGO label, mode ergo sent, notice shown; default chat sends no mode', async ({ page }) => {

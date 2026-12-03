@@ -1,9 +1,10 @@
 // ERGO mode checks, no AWS calls: cd infra && node scripts/run.mjs scripts/mode-check.ts
+import { readFileSync } from 'node:fs';
 import { inputHash, validateInput } from '../../web/src/core';
 import { handleChat } from '../lambda/chat';
 import {
   DEFAULT_REC_TIMEOUT_MS, ERGO_CHAT_TIMEOUT_MS, ERGO_NOTICE, ERGO_REC_TIMEOUT_MS, ERGO_EMBED_TIMEOUT_MS, FALLBACK_MIN_REMAINING_MS, HANDLER_BUDGET_MS, SLOT_TTL_S,
-  ergoWorstCaseUsd, fallbackTimeoutMs, gateErgo, parseMode, type ErgoLimits, type ErgoStore,
+  DEFAULT_CHAT_TIMEOUT_MS, ergoWorstCaseUsd, ERGO_RULES_NOTICE, withRulesOnly, fallbackTimeoutMs, gateErgo, parseMode, type ErgoLimits, type ErgoStore,
 } from '../lambda/mode';
 
 let failed = 0;
@@ -106,6 +107,27 @@ ok(fallbackTimeoutMs(remainingAfterErgoFail, DEFAULT_REC_TIMEOUT_MS) === remaini
 ok(fallbackTimeoutMs(40000, DEFAULT_REC_TIMEOUT_MS) === 25000, 'plenty of time: default 25 s');
 ok(fallbackTimeoutMs(12000, DEFAULT_REC_TIMEOUT_MS) === null && fallbackTimeoutMs(5000, 20000) === null, 'no fallback model call when <= 12 s remain');
 ok(HANDLER_BUDGET_MS - ERGO_CHAT_TIMEOUT_MS > FALLBACK_MIN_REMAINING_MS, 'chat: ERGO 40 s leaves time for the Nova fallback');
+// Worst case of the server's last answer: chat = ERGO 40 s + Nova min(20, 18 - 3) s; recommend = embed 5 + ERGO 40 + Nova 10 s.
+const chatWorst = ERGO_CHAT_TIMEOUT_MS + (fallbackTimeoutMs(HANDLER_BUDGET_MS - ERGO_CHAT_TIMEOUT_MS, DEFAULT_CHAT_TIMEOUT_MS) ?? 0);
+const recWorst = ERGO_EMBED_TIMEOUT_MS + ERGO_REC_TIMEOUT_MS + (fallbackTimeoutMs(remainingAfterErgoFail, DEFAULT_REC_TIMEOUT_MS) ?? 0);
+ok(chatWorst === 55000 && recWorst === 55000, `server worst case answers by ${chatWorst} / ${recWorst} ms, within the 58 s budget`);
+// The client (web/src/api.ts) must not give up before the server's guaranteed response time, and the chain must be ordered.
+const apiSrc = readFileSync(new URL('../../web/src/api.ts', import.meta.url), 'utf8');
+const clientMs = (n: string) => Number(new RegExp(`${n} = ([0-9_]+)`).exec(apiSrc)?.[1].replace(/_/g, ''));
+const clientChat = clientMs('ERGO_CHAT_TIMEOUT_MS');
+const clientRec = clientMs('ERGO_TIMEOUT_MS');
+ok(clientChat >= HANDLER_BUDGET_MS + 4000 && clientRec >= HANDLER_BUDGET_MS + 4000, `client ceilings ${clientChat} / ${clientRec} ms are >= 4 s above the ${HANDLER_BUDGET_MS} ms handler budget`);
+ok(HANDLER_BUDGET_MS < 60000 && 60000 < clientChat && clientChat <= clientRec, 'chain: handler budget < Lambda/CloudFront 60 s < client chat <= client recommend');
+
+// ---- rules-only notices
+ok(ERGO_RULES_NOTICE.tried === '時間内に作れなかったため、ルールだけで作りました', 'rules-only notice (ERGO was tried)');
+ok(!ERGO_RULES_NOTICE.tried.includes('通常モードで作りました') && !ERGO_RULES_NOTICE.untried.includes('通常モードで作りました'), 'rules-only notices never claim the default model made the result');
+ok(withRulesOnly({ requested: true, used: false }, true).notice === undefined, 'no notice stays no notice');
+{
+  const w = withRulesOnly({ requested: true, used: false, notice: ERGO_NOTICE.error }, true);
+  ok(w.rulesOnly === true && w.notice === ERGO_RULES_NOTICE.tried && w.requested && !w.used, 'withRulesOnly: additive flag, new wording');
+  ok(withRulesOnly({ requested: true, used: false, notice: ERGO_NOTICE.cap }, false).notice === ERGO_RULES_NOTICE.untried, 'rules-only without an ERGO call');
+}
 
 // ---- cost arithmetic
 const worst = ergoWorstCaseUsd();
@@ -150,13 +172,26 @@ const mk = (over: Record<string, unknown>) => {
   const { deps, used } = mk({ ergoFails: true, ergo: { modelId: 'ergo', gate: async () => ({ ok: true, capUsed: 1, release: async () => undefined }), remainingMs: () => 9000 } });
   const o = await handleChat(reqBody('ergo'), deps as never);
   const b = o.body as { mode: string; ergo: { notice: string } };
-  ok(used.join() === 'ergo' && b.mode === 'fallback' && !!b.ergo.notice, 'chat: no time left, rules reply with notice');
+  ok(used.join() === 'ergo' && b.mode === 'fallback' && b.ergo.notice === ERGO_RULES_NOTICE.tried && (b.ergo as { rulesOnly?: boolean }).rulesOnly === true, 'chat: no time left, rules reply with the rules-only notice');
 }
 {
   const { deps, used } = mk({ ergo: { modelId: 'ergo', gate: async () => ({ ok: false, reason: 'cap' }), remainingMs: () => 58000 } });
   const o = await handleChat(reqBody('ergo'), deps as never);
   const b = o.body as { model: string; ergo: { notice: string } };
   ok(o.status === 200 && used.join() === 'nova' && b.model === 'default' && b.ergo.notice === ERGO_NOTICE.cap, 'chat cap exhausted: HTTP 200, Nova, cap notice');
+}
+{
+  // Nova answers after the gate said no: notice unchanged, no rulesOnly flag. Nova fails too: rules-only wording.
+  const { deps } = mk({ ergo: { modelId: 'ergo', gate: async () => ({ ok: false, reason: 'cap' }), remainingMs: () => 58000 } });
+  const o = await handleChat({ ...reqBody('ergo') }, { ...deps, force: 'llm-fail' } as never);
+  const b = o.body as { mode: string; ergo: { notice: string; rulesOnly?: boolean } };
+  ok(b.mode === 'fallback' && b.ergo.notice === ERGO_RULES_NOTICE.untried && b.ergo.rulesOnly === true, 'chat: gate denied and Nova failed: rules-only notice');
+}
+{
+  const { deps } = mk({ ergo: { modelId: 'ergo', gate: async () => ({ ok: false, reason: 'cap' }), remainingMs: () => 58000 } });
+  const o = await handleChat(reqBody('ergo'), deps as never);
+  const b = o.body as { ergo: { rulesOnly?: boolean } };
+  ok(!('rulesOnly' in b.ergo), 'chat: a Nova answer keeps the plain notice without rulesOnly');
 }
 
 if (failed) { console.error(`${failed} check(s) failed`); process.exit(1); }

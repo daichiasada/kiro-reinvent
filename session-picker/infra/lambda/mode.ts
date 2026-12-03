@@ -20,17 +20,37 @@ export const ERGO_NOTICE: Record<ErgoReason, string> = {
   error: 'ERGOで作れなかったため、通常モードで作りました',
 };
 
+/**
+ * Notice for a result that is rules-only (`mode:'fallback'`): no model made it, so "通常モードで作りました" would be wrong.
+ * `ergoTried` is true when an ERGO call was made and failed (so the time ran out), false when ERGO was never called.
+ */
+export const ERGO_RULES_NOTICE = {
+  tried: '時間内に作れなかったため、ルールだけで作りました',
+  untried: 'ERGOモードを使えず、通常モードでも作れなかったため、ルールだけで作りました',
+} as const;
+
 export interface ErgoInfo {
   requested: boolean;
   used: boolean;
   capLeft?: number;
   notice?: string;
+  /** Additive: true when the result is rules-only. The notice then says so instead of claiming the default model. */
+  rulesOnly?: boolean;
+}
+
+/** Turns a model-fallback notice into the rules-only one when the final result has no model output. Pure. */
+export function withRulesOnly(info: ErgoInfo, ergoTried: boolean): ErgoInfo {
+  if (!info.notice) return info;
+  return { ...info, notice: ergoTried ? ERGO_RULES_NOTICE.tried : ERGO_RULES_NOTICE.untried, rulesOnly: true };
 }
 
 // ---------- timeouts ----------
 // Lambda 60 s, CloudFront origin read timeout 60 s (the maximum without a quota increase). The handler works to a
 // 58 s budget. ERGO gets 40 s (benchmark: avg 21.8 s, p95 37 s). After an ERGO failure at most 40 s plus the embedding
 // (<= 5 s) are spent, so >= 13 s remain; the Nova fallback runs only when > 12 s remain and gets min(default, remaining - 3 s).
+// Chain: handler budget 58 s < Lambda/CloudFront 60 s < client 62 s (chat) / 65 s (recommend). The client must never give
+// up before the server's last possible answer (about 55 s worst case, 58 s budget), so web/src/api.ts keeps >= 4 s margin
+// over HANDLER_BUDGET_MS (checked by scripts/mode-check.ts).
 export const HANDLER_BUDGET_MS = 58_000;
 export const ERGO_REC_TIMEOUT_MS = 40_000;
 export const ERGO_CHAT_TIMEOUT_MS = 40_000;

@@ -325,7 +325,7 @@ export function Chat(p: ChatProps) {
             <li className="msg assistant stage" data-testid="chat-pending">
               <Spinner size="sm" label="考えています" />
               <Text type="supporting" data-testid="chat-stage">{stage}</Text>
-              {p.ergo && p.pending ? <Text type="supporting" data-testid="chat-ergo-wait">ERGOで考え中… 20〜40秒かかることがあります。「停止」で取り消せます</Text> : null}
+              {p.ergo && p.pending ? <Text type="supporting" data-testid="chat-ergo-wait">ERGOで考え中… 20秒〜1分ほどかかることがあります。「停止」で取り消せます</Text> : null}
             </li>
           ) : null}
         {p.error ? (
