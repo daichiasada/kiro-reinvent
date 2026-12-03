@@ -90,8 +90,8 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     const lines = () => page.locator('.sub-line').count();
     const before = await lines();
 
-    // Issue #25: a landscape viewport turns sideways on by itself; this test is about the right-hand column, so turn it off first.
-    if (((await page.getByTestId('cap-root').getAttribute('class')) ?? '').includes('sideways')) await page.getByTestId('cap-rotate').click();
+    // Issue #27: a landscape viewport turns sideways on by itself in the normal screen, but focus mode must still give the right-hand column (no tap needed).
+    const landscape = vp.width > vp.height;
     const normalJa = await page.locator('.sub-line .ja').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     await page.getByTestId('cap-focus').click();
     // Hidden: mode switch, the rest of the toolbar, photo/clear, bottom tab bar.
@@ -112,8 +112,14 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     const colJa = await page.locator('.sub-line .ja').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     const colEn = await page.locator('.sub-line .en').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(colJa).toBeLessThan(normalJa);
-    expect(colJa / colEn).toBeCloseTo(1.3, 2);
+    // Issue #18: ja is 30% larger than en; Issue #27: 10% larger in the landscape column.
+    expect(colJa / colEn).toBeCloseTo(landscape ? 1.1 : 1.3, 2);
     expect(colEn).toBeGreaterThanOrEqual(10);
+    expect(await page.getByTestId('cap-root').getAttribute('class')).not.toContain('sideways');
+    expect(await page.locator('.subs').evaluate((el) => getComputedStyle(el).transform), 'column is not rotated').toBe('none');
+    // Reads top to bottom: later lines are lower on the screen.
+    const ys = await page.locator('.sub-line').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThan(ys[i - 1]);
     // Every subtitle line stays inside the column; the newest line is the bottom one and in view.
     for (const l of await page.locator('.sub-line').all()) {
       const b = (await l.boundingBox())!;
@@ -235,6 +241,12 @@ for (const vp of [{ width: 412, height: 915 }, { width: 915, height: 412 }]) {
     await page.getByTestId('cap-toggle').click();
     await expect(page.locator('.sub-line .ja').first()).toBeVisible({ timeout: 30_000 });
     const root = page.getByTestId('cap-root');
+    // Issue #27: in landscape the automatic sideways must not rotate focus mode; only a manual tap does (off, then on again).
+    if (vp.width > vp.height) {
+      await expect(root).toHaveClass(/sideways/);
+      await page.getByTestId('cap-rotate').click();
+      await expect(root).not.toHaveClass(/sideways/);
+    }
     if (!(((await root.getAttribute('class')) ?? '').includes('sideways'))) await page.getByTestId('cap-rotate').click();
     await expect(root).toHaveClass(/sideways/);
     await page.getByTestId('cap-focus').click();
@@ -258,5 +270,68 @@ for (const vp of [{ width: 412, height: 915 }, { width: 915, height: 412 }]) {
     await page.screenshot({ path: `${shotDir}/focus-sideways-${vp.width}x${vp.height}.png` });
     await page.getByTestId('cap-focus-exit').click();
     await expect(root).not.toHaveClass(/focus/);
+  });
+}
+
+// Issue #27: 横向き (OS) の集中表示は、自動では字幕を回さず右端の欄 (上から下) に出す。手動の「画面の向き」だけが回した表示にする。
+for (const vp of [{ width: 915, height: 412 }, { width: 740, height: 360 }]) {
+  test(`US185 captions: landscape focus mode shows an unrotated right-edge column, manual rotate overrides (${vp.width}x${vp.height})`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await trackMedia(page);
+    await page.goto('/');
+    await goTab(page, 'subs');
+    await page.getByTestId('cap-toggle').click();
+    await expect(page.locator('.sub-line .ja').first()).toBeVisible({ timeout: 30_000 });
+    const root = page.getByTestId('cap-root');
+    // Normal screen (Issue #18, unchanged): landscape rotates the subtitles by itself.
+    await expect(root).toHaveClass(/sideways/);
+    await page.getByTestId('cap-focus').click();
+    await expect(root).toHaveClass(/focus/);
+    await expect(root).not.toHaveClass(/sideways/);
+    const subs = (await page.locator('.subs').boundingBox())!;
+    expect(subs.width / vp.width).toBeGreaterThan(0.3);
+    expect(subs.width / vp.width).toBeLessThan(0.4);
+    expect(Math.abs(subs.x + subs.width - vp.width)).toBeLessThanOrEqual(1);
+    expect(subs.height).toBeGreaterThan(vp.height * 0.9);
+    expect(await page.locator('.subs').evaluate((el) => getComputedStyle(el).transform)).toBe('none');
+    const ja = await page.locator('.sub-line .ja').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    const en = await page.locator('.sub-line .en').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(ja / en).toBeCloseTo(1.1, 2);
+    expect(en).toBeGreaterThanOrEqual(10);
+    for (const id of ['cap-toggle', 'cap-ar', 'cap-photo']) {
+      const loc = page.getByTestId(id);
+      await expect(loc, id).toBeVisible();
+      const b = (await loc.boundingBox())!;
+      expect(b.width, id).toBeGreaterThanOrEqual(40);
+      expect(b.height, id).toBeGreaterThanOrEqual(40);
+      expect(b.y + b.height, id).toBeLessThanOrEqual(vp.height + 1);
+      expect(b.x + b.width, `${id} overlaps the column`).toBeLessThanOrEqual(subs.x + 1);
+    }
+    await page.getByTestId('cap-photo').click();
+    await expect(page.getByTestId('cap-toast')).toContainText('写真を保存しました');
+    const t = (await page.getByTestId('cap-toast').boundingBox())!;
+    expect(t.x + t.width).toBeLessThanOrEqual(subs.x + 1);
+    expect(t.y).toBeGreaterThanOrEqual(0);
+    for (const id of ['cap-toast-crop', 'cap-toast-restore']) {
+      const l = page.getByTestId(id);
+      if (await l.count()) { const b = (await l.boundingBox())!; expect(b.x + b.width).toBeLessThanOrEqual(subs.x + 1); expect(b.y + b.height).toBeLessThanOrEqual(vp.height + 1); }
+    }
+    await page.screenshot({ path: `${shotDir}/focus-landscape-column-${vp.width}x${vp.height}.png` });
+    await page.getByTestId('cap-focus-exit').click();
+    await expect(root).toHaveClass(/sideways/);
+    // A manual tap (off, on) before focus mode keeps the rotated layout in focus mode.
+    await page.getByTestId('cap-rotate').click();
+    await page.getByTestId('cap-rotate').click();
+    await page.getByTestId('cap-focus').click();
+    await expect(root).toHaveClass(/sideways/);
+    expect((await page.locator('.subs').boundingBox())!.width).toBeGreaterThan(vp.width * 0.8);
+    await page.getByTestId('cap-focus-exit').click();
+    // Turning the phone back to portrait and landscape again drops the manual override.
+    await page.setViewportSize({ width: vp.height, height: vp.width });
+    await page.setViewportSize(vp);
+    await page.getByTestId('cap-focus').click();
+    await expect(root).not.toHaveClass(/sideways/);
+    await page.getByTestId('cap-focus-exit').click();
+    await page.getByTestId('cap-toggle').click();
   });
 }

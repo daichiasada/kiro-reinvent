@@ -326,6 +326,8 @@ html[data-crop-open] .tabbar { display: none; }
   gap: var(--spacing-2);
   background: color-mix(in oklab, var(--color-background-body) 68%, transparent);
 }
+/* Issue #27: 横向き (OS) の集中表示の欄は、日本語が英語より 1 割大きい (ja = en x 1.1)。 */
+.captions.lscol .sub-line .en { font-size: calc(1em / 1.1); }
 .captions.focus:not(.sideways) .subs > .sub-line:first-child { margin-block-start: auto; }
 .captions.focus:not(.sideways) .subs.history { max-height: none; }
 .captions.focus:not(.sideways) .subs .empty-note { margin-block-start: auto; }

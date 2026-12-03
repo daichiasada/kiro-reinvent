@@ -32,7 +32,10 @@ export function CaptionsView() {
   // Issue #18: 字幕を横向き (90度) で表示。端末の向きが変わったときはそれに合わせ、ボタンで手動でも切り替えられる。
   // ボタンは次に端末の向きが変わるまで自動追従を止める (向きが変わらない限り上書きされない)。
   const [sideways, setSideways] = useState(isLandscapeNow);
-  useLandscape(setSideways);
+  // Issue #27: 集中表示で端末が横向き (OS の横向き) のときは、自動の横向き表示 (字幕を90度回す) を使わず、右端の欄に出す。
+  // 画面の向きボタンを手動で押した場合 (manual) だけ、集中表示でも回した表示にする。端末の向きが変わると manual は解除される。
+  const [manual, setManual] = useState(false);
+  const landscape = useLandscape((now) => { setSideways(now); setManual(false); });
   const [camera, setCamera] = useState(true);
   const [size, setSize] = useState(26);
   const [history, setHistory] = useState(false);
@@ -83,7 +86,8 @@ export function CaptionsView() {
   }, [toast]);
 
   // Issue #25: 集中表示 (縦向き) では右側の細い欄に、チャットのように長めの履歴を出す。横向き表示では従来どおり。
-  const column = focus && !sideways;
+  const rotated = sideways && !(focus && landscape && !manual);
+  const column = focus && !rotated;
   const visible = history ? live.items : live.items.slice(column ? -30 : -3);
   useEffect(() => {
     if (column && !stick.current) return;
@@ -200,7 +204,7 @@ export function CaptionsView() {
 
   return (
     <div
-      className={`captions has-mode ${sideways ? 'sideways' : ''} ${focus ? 'focus' : ''}`}
+      className={`captions has-mode ${rotated ? 'sideways' : ''} ${focus ? 'focus' : ''} ${column && landscape ? 'lscol' : ''}`}
       data-testid="cap-root"
     >
       {modeBar}
@@ -210,7 +214,7 @@ export function CaptionsView() {
         <ToggleButton label="AR" icon={iconEl('camera')} isPressed={camera} onPressedChange={setCamera} data-testid="cap-ar" />
         <IconButton label="文字を小さく" icon={iconEl('textSmaller')} onClick={() => setSize((s) => Math.max(16, s - 4))} data-testid="cap-smaller" />
         <IconButton label="文字を大きく" icon={iconEl('textLarger')} onClick={() => setSize((s) => Math.min(48, s + 4))} data-testid="cap-larger" />
-        <ToggleButton label="画面の向き" icon={iconEl('rotate')} isPressed={sideways} onPressedChange={setSideways} data-testid="cap-rotate" />
+        <ToggleButton label="画面の向き" icon={iconEl('rotate')} isPressed={sideways} onPressedChange={(v) => { setSideways(v); setManual(true); }} data-testid="cap-rotate" />
         <ToggleButton label="集中表示" icon={iconEl('maximize')} isPressed={focus} onPressedChange={setFocus} data-testid="cap-focus" />
         <ToggleButton label="履歴" icon={iconEl('history')} isPressed={history} onPressedChange={setHistory} data-testid="cap-history" />
         <Button label={copied ? 'コピー済' : 'コピー'} icon={iconEl(copied ? 'check' : 'copy')} onClick={copy} isDisabled={!live.items.length} data-testid="cap-copy" />
