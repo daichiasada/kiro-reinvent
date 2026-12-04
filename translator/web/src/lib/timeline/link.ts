@@ -14,11 +14,13 @@ export const MAP_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const MAP_WINDOW_MARGIN_MS = 5 * 60 * 1000;
 
 export interface MapRequest { place: string; at?: number }
-export interface TimelineRequest { day?: string; placeId?: string }
+/** `itemId` is a timeline item id (`entry:<id>` or `cam:<id>`) to scroll into view; it is only a hint. */
+export interface TimelineRequest { day?: string; placeId?: string; itemId?: string }
 
 const MAP_KEY = 'openMapAt';
 const TIMELINE_KEY = 'openTimelineAt';
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ITEM_RE = /^(entry|cam):[A-Za-z0-9_-]{1,80}$/;
 
 /** Validates untrusted input (sessionStorage text). Returns null when the place is unknown. */
 export function parseMapRequest(raw: unknown): MapRequest | null {
@@ -37,7 +39,8 @@ export function parseTimelineRequest(raw: unknown): TimelineRequest | null {
   const out: TimelineRequest = {};
   if (typeof r.day === 'string' && DAY_RE.test(r.day)) out.day = r.day;
   if (typeof r.placeId === 'string' && placeById(r.placeId)) out.placeId = r.placeId;
-  return out.day || out.placeId ? out : null;
+  if (typeof r.itemId === 'string' && ITEM_RE.test(r.itemId)) out.itemId = r.itemId;
+  return out.day || out.placeId || out.itemId ? out : null;
 }
 
 /** Where to open the map for an item. `at` is set only while the map can still replay that moment. */
@@ -77,8 +80,18 @@ export function openMapAt(req: MapRequest) {
   put(MAP_KEY, req);
   openTab('map');
 }
+// A first mount can be thrown away before it commits (a child suspends while its chunk loads) and React then runs
+// the state initializer again. The request is kept in memory for a moment so that second run still sees it.
+const REMOUNT_MS = 3000;
+let lastMap: { req: MapRequest; at: number } | null = null;
+/** Called by MapView once its first mount has committed, so the request cannot be replayed on a later visit. */
+export const settleMapRequest = () => { lastMap = null; };
 /** Read once by MapView on mount. */
-export const takeMapRequest = (): MapRequest | null => parseMapRequest(take(MAP_KEY));
+export function takeMapRequest(): MapRequest | null {
+  const req = parseMapRequest(take(MAP_KEY));
+  if (req) { lastMap = { req, at: Date.now() }; return req; }
+  return lastMap && Date.now() - lastMap.at < REMOUNT_MS ? lastMap.req : null;
+}
 
 export function openTimelineAt(req: TimelineRequest) {
   put(TIMELINE_KEY, req);

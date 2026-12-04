@@ -5,8 +5,8 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { takeFloorRequest, noteCheckin } from '../lib/events';
 import { laDate } from '../lib/eventsParse';
-import { openTimelineAt, takeMapRequest } from '../lib/timeline/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { openTimelineAt, settleMapRequest, takeMapRequest } from '../lib/timeline/link';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { getConfig } from '../config';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -14,7 +14,9 @@ import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { List, ListItem } from '@astryxdesign/core/List';
+import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Stack } from '@astryxdesign/core/Stack';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
@@ -27,6 +29,9 @@ import {
   DAY_MS, ago, defaultName, deleteMyHistory, floorLabel, floorMapUrl, historyText, listEvents, listFloorMaps, listProfiles, postEvent, saveProfile, sortFloors,
   transitions, uploadFloorMap, walkedMeters, type FloorMap, type PosEvent, type Profile,
 } from '../lib/team';
+import { usePhotoLayer, type PhotoDay } from './photomap/PhotoLayer';
+import { PhotoSheet, clearGroupCache } from './photomap/PhotoSheet';
+import { clearThumbs } from '../lib/photomap/thumbs';
 import { createRoot } from 'react-dom/client';
 import { CAMPUS_ID, HOTELS, VENUES, circle, placeById, placeOfEvent, venueById } from '../lib/venues';
 
@@ -78,6 +83,9 @@ export function MapView() {
   const [playing, setPlaying] = useState(false);
   const [focus, setFocus] = useState<string | null>(null);
   const [flyTo] = useState(() => (fromTimeline ? { place: fromTimeline.place, nonce: 1 } : null));
+  // Photos are switched on only for the first map shown after arriving from the timeline; a floor round trip must not re-apply it.
+  const arrival = useRef(fromTimeline !== null);
+  useEffect(() => settleMapRequest(), []);
   const lastTs = useRef(0);
 
   // ---- data sync (polling; tiny team, so a GSI Query every 10 s is cheap) ----
@@ -161,7 +169,7 @@ export function MapView() {
       {error && <div className="map-note"><Banner status="error" title="位置を同期できません" description={error} collapsible={false} /></div>}
 
       {mode === 'map' ? (
-        <MapCanvas flyTo={flyTo} events={visible} at={at} me={me} focus={focus} nameOf={nameOf} colorOf={colorOf} onVenue={(v) => openFloor(v)} />
+        <MapCanvas flyTo={flyTo} arrival={arrival} events={visible} at={at} me={me} focus={focus} nameOf={nameOf} colorOf={colorOf} onVenue={(v) => openFloor(v)} />
       ) : (
         <FloorPanel maps={floorMaps} events={visible} at={at} me={me} nameOf={nameOf} colorOf={colorOf}
           venue={floorVenue} mapId={floorId} onOpen={openFloor}
@@ -199,7 +207,7 @@ function latestGps(events: PosEvent[]) {
   return m;
 }
 
-function MapCanvas(props: { flyTo: { place: string; nonce: number } | null; events: PosEvent[]; at: number; me?: string; focus: string | null; nameOf: (id: string) => string; colorOf: (id: string) => string; onVenue: (id: string) => void }) {
+function MapCanvas(props: { flyTo: { place: string; nonce: number } | null; arrival: MutableRefObject<boolean>; events: PosEvent[]; at: number; me?: string; focus: string | null; nameOf: (id: string) => string; colorOf: (id: string) => string; onVenue: (id: string) => void }) {
   const onVenue = useRef(props.onVenue);
   onVenue.current = props.onVenue;
   const el = useRef<HTMLDivElement>(null);
@@ -207,6 +215,11 @@ function MapCanvas(props: { flyTo: { place: string; nonce: number } | null; even
   const markers = useRef(new Map<string, maplibregl.Marker>());
   const [ready, setReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  // Photo layer (Issue #26): default OFF, both choices persist.
+  const [photosOn, setPhotosOn] = useState(() => props.arrival.current || localStorage.getItem('photoMapOn') === '1'); // arriving from the timeline turns it on for this visit only
+  const [photoDay, setPhotoDay] = useState<PhotoDay>(() => (props.arrival.current || localStorage.getItem('photoMapDay') === 'all' ? 'all' : 'today'));
+  const photos = usePhotoLayer(map, ready, photosOn, photoDay, () => ({ cluster: tokenColor('--color-info'), point: tokenColor('--color-info'), ring: tokenColor('--color-background-surface') }));
+  useEffect(() => { props.arrival.current = false; return () => { clearThumbs(); clearGroupCache(); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let m: maplibregl.Map;
@@ -234,6 +247,8 @@ function MapCanvas(props: { flyTo: { place: string; nonce: number } | null; even
       m.addLayer({ id: 'venues-line', type: 'line', source: 'venues', paint: { 'line-color': accent, 'line-width': 2 } });
       m.on('click', 'venues-fill', (e) => {
         if (m.queryRenderedFeatures(e.point, { layers: ['hotels-fill'] }).length) return; // a hotel on top wins
+        const photoLayers = ['photos-cluster', 'photos-point'].filter((l) => m.getLayer(l));
+        if (photoLayers.length && m.queryRenderedFeatures(e.point, { layers: photoLayers }).length) return; // a photo pin on top wins
         const id = e.features?.[0]?.properties?.id;
         if (id) onVenue.current(id);
       });
@@ -259,7 +274,10 @@ function MapCanvas(props: { flyTo: { place: string; nonce: number } | null; even
         card.append(title, addr, note);
         new maplibregl.Popup({ offset: 12, maxWidth: '16rem' }).setLngLat([h.lng, h.lat]).setDOMContent(card).addTo(m);
       };
-      m.on('click', 'hotels-fill', (e) => { const id = e.features?.[0]?.properties?.id; if (id) showHotel(id); });
+      m.on('click', 'hotels-fill', (e) => {
+        const photoLayers = ['photos-cluster', 'photos-point'].filter((l) => m.getLayer(l));
+        if (photoLayers.length && m.queryRenderedFeatures(e.point, { layers: photoLayers }).length) return; // a photo pin on top wins
+        const id = e.features?.[0]?.properties?.id; if (id) showHotel(id); });
       m.on('mouseenter', 'hotels-fill', () => (m.getCanvas().style.cursor = 'pointer'));
       m.on('mouseleave', 'hotels-fill', () => (m.getCanvas().style.cursor = ''));
       for (const h of HOTELS) {
@@ -351,10 +369,30 @@ function MapCanvas(props: { flyTo: { place: string; nonce: number } | null; even
   }, [props.focus, props.events]);
 
   return (
+    <>
+      <Stack direction="horizontal" align="center" gap={2} className="map-photo-bar">
+        <ToggleButton label="写真" icon={iconEl('image')} isPressed={photosOn} data-testid="photo-toggle"
+          onPressedChange={(v) => { setPhotosOn(v); localStorage.setItem('photoMapOn', v ? '1' : '0'); }} />
+        {photosOn && (
+          <SegmentedControl label="写真の期間" value={photoDay} onChange={(v) => { setPhotoDay(v as PhotoDay); localStorage.setItem('photoMapDay', v); }}>
+            <SegmentedControlItem value="today" label="今日だけ" data-testid="photo-day-today" />
+            <SegmentedControlItem value="all" label="すべて" data-testid="photo-day-all" />
+          </SegmentedControl>
+        )}
+      </Stack>
     <div className="map-wrap">
       <div ref={el} className="map" data-testid="map" />
+      {photosOn && photos.stats.loaded && (photos.stats.located === 0 || photos.stats.capped) && (
+        <Stack className="map-photo-note" data-testid="photo-note">
+          <Text size="xsm" color="secondary" textWrap="pretty">
+            {photos.stats.located === 0 ? '位置情報つきの写真がありません。タイムラインの位置記録をオンにすると、写真が地図に表示されます' : `${photos.stats.located}枚のうち最新の${photos.stats.shown}枚を表示`}
+          </Text>
+        </Stack>
+      )}
+      <PhotoSheet source={photos.sheet} onClose={photos.closeSheet} />
       {mapError && <div className="map-note"><Banner status="error" title="地図を表示できません" description={mapError} collapsible={false} /></div>}
     </div>
+    </>
   );
 }
 

@@ -261,3 +261,10 @@
 .reco-ai-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2); }
 .reco-ai-head > :first-child { margin: 0; }
 .map-timeline-link { display: flex; justify-content: flex-end; padding: var(--spacing-1) var(--spacing-3); background: var(--color-background-surface); border-block-start: var(--border-width, 1px) solid var(--color-border); }
+
+/* Photo layer on the map (Issue #26). */
+.map-photo-bar { padding: var(--spacing-2) var(--spacing-3); background: var(--color-background-surface); border-block-end: var(--border-width, 1px) solid var(--color-border); }
+.map-photo-note { position: absolute; inset-inline: var(--spacing-2); inset-block-end: var(--spacing-2); z-index: 3; padding: var(--spacing-2) var(--spacing-3); background: var(--color-background-surface); border: var(--border-width, 1px) solid var(--color-border); border-radius: var(--radius-md, 0.5rem); }
+/* Tap targets of the 写真 toggle and the period control stay >= 40px at 360px. */
+.map-photo-bar button { min-height: 2.5rem; }
+.photo-selected { outline: 2px solid var(--color-info); outline-offset: 2px; }

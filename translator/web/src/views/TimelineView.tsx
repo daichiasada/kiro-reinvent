@@ -54,7 +54,9 @@ export function TimelineView() {
   // With a place filter the list spans all days (grouped by day); the chip next to it can limit it to the selected day.
   const [allDays, setAllDays] = useState(true);
   const [day, setDay] = useState<string>(requested?.day ?? '');
-  const [filter, setFilter] = useState<Filter>('all');
+  // Coming from a photo on the map: the 写真 filter lists every photo as its own row, so the requested one can be scrolled to.
+  const [filter, setFilter] = useState<Filter>(requested?.itemId ? 'photo' : 'all');
+  const [focusId, setFocusId] = useState<string | null>(requested?.itemId ?? null);
   const [jst, setJst] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [showOps, setShowOps] = useState(showOpsPref);
@@ -130,6 +132,16 @@ export function TimelineView() {
   }, [dayItems, filter, groups]);
 
   useEffect(() => setLimit(PAGE), [day, filter]);
+
+  // Read-once focus: make sure the row is within the page limit, scroll it into view, then forget it.
+  useEffect(() => {
+    if (!focusId || !all) return;
+    const idx = rows.findIndex((r) => r.item.id === focusId);
+    if (idx < 0) { if (day && all.length) setFocusId(null); return; }
+    if (idx >= limit) { setLimit(idx + 1); return; }
+    const el = document.querySelector(`[data-item-id="${focusId}"]`);
+    if (el) { el.scrollIntoView({ block: 'center' }); setFocusId(null); }
+  }, [focusId, rows, limit, all, day]);
 
   const answer = async (it: TimelineItem, status: 'attended' | 'skipped') => {
     const id = it.session?.eventId;

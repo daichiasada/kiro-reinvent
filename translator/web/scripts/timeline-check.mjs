@@ -300,6 +300,9 @@ if (process.env.TIMELINE_SAMPLE) {
   eq(T.parseTimelineRequest({ day: '12/1', placeId: 'nope' }), null, 'bad day and place rejected');
   eq(T.parseTimelineRequest({ day: '2026-12-01x' }), null, 'day must match exactly');
   eq(T.parseTimelineRequest({ day: '2026-12-01', placeId: 'nope' }), { day: '2026-12-01' }, 'bad place dropped, day kept');
+  eq(T.parseTimelineRequest({ day: '2026-12-01', itemId: 'entry:abc-1' }), { day: '2026-12-01', itemId: 'entry:abc-1' }, 'itemId kept');
+  eq(T.parseTimelineRequest({ day: '2026-12-01', itemId: 'cam:x<script>' }), { day: '2026-12-01' }, 'bad itemId dropped');
+  eq(T.parseTimelineRequest({ itemId: 'other:1' }), null, 'unknown item kind rejected');
   const its = [
     { placeId: 'venetian', start: at('2026-11-30T10:00:00-08:00') },
     { placeId: 'venetian', start: at('2026-12-02T10:00:00-08:00') },
