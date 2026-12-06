@@ -8,10 +8,11 @@ import { Text } from '@astryxdesign/core/Text';
 import { useEffect, useState } from 'react';
 import { run, type Entry } from '../lib/db';
 import { when } from '../lib/history';
-import { getCaptionText, listOps } from '../lib/oplog/log';
+import { getCaptionText, listOps, whenIdle } from '../lib/oplog/log';
 import type { CaptionLine, CaptionsData, OpRecord } from '../lib/oplog/types';
 import { AppIcon, iconEl } from '../ui/icons';
 import { ZoomImage } from '../ui/ZoomFrame';
+import { NextSessions } from './NextSessions';
 import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
 
 /** One past captions run: the op-log record plus its saved lines (undefined = switch was off, or the text was pruned). */
@@ -24,19 +25,22 @@ const dataOf = (rec: OpRecord) => rec.data as unknown as CaptionsData;
 export const runText = (lines: CaptionLine[]) => lines.map((l) => `${l.ja}\n${l.en}`).join('\n\n');
 
 /** Issue #22: 過去の字幕. Read-only view of the captions runs already kept in the operation log (and their photos). */
-export function CaptionsHistory(props: { isOpen: boolean; onOpenChange: (o: boolean) => void }) {
+export function CaptionsHistory(props: { isOpen: boolean; onOpenChange: (o: boolean) => void; openRun?: { id: string; next: boolean } | null }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [startNext, setStartNext] = useState(false);
   // Each opening remounts the list so a run saved a moment ago shows up (the sheet stays mounted while closed).
   const [opened, setOpened] = useState(0);
   useEffect(() => {
     if (props.isOpen) {
-      setOpenId(null);
+      // Issue #28: the captions screen can open one run straight at 次のセッション (after the captions stop).
+      setOpenId(props.openRun?.id ?? null);
+      setStartNext(!!props.openRun?.next);
       setOpened((n) => n + 1);
     }
-  }, [props.isOpen]);
+  }, [props.isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <BottomSheet isOpen={props.isOpen} onOpenChange={props.onOpenChange} label="過去の字幕" height="tall">
-      {props.isOpen && (openId ? <RunDetail key={openId} id={openId} onBack={() => setOpenId(null)} /> : <RunList key={opened} onOpen={setOpenId} />)}
+      {props.isOpen && (openId ? <RunDetail key={openId} id={openId} startNext={startNext} onBack={() => { setOpenId(null); setStartNext(false); }} /> : <RunList key={opened} onOpen={setOpenId} />)}
     </BottomSheet>
   );
 }
@@ -90,7 +94,8 @@ function RunList({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
+function RunDetail({ id, onBack, startNext }: { id: string; onBack: () => void; startNext?: boolean }) {
+  const [next, setNext] = useState(!!startNext);
   const [rec, setRec] = useState<OpRecord | null>(null);
   const [lines, setLines] = useState<CaptionLine[] | null>(null);
   const [photos, setPhotos] = useState<{ id: string; url: string; blob: Blob }[]>([]);
@@ -101,6 +106,7 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
     let alive = true;
     const urls: string[] = [];
     void (async () => {
+      await whenIdle(); // a run that stopped a moment ago may still be in the write queue
       const r = (await listOps()).find((o) => o.id === id) ?? null;
       const t = await getCaptionText(id).catch(() => undefined);
       const ph: { id: string; url: string; blob: Blob }[] = [];
@@ -124,6 +130,9 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
     } catch { /* clipboard blocked: nothing to do */ }
   };
   const d = rec ? dataOf(rec) : null;
+  if (next && rec && lines) {
+    return <NextSessions rec={rec} lines={lines} onBack={() => setNext(false)} />;
+  }
   if (crop) {
     return (
       <div className="crop-in-sheet" data-testid="cap-hist-crop">
@@ -144,8 +153,10 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
       {!!lines?.length && (
         <div className="sheet-actions">
           <Button label={copied ? 'コピー済' : 'コピー'} icon={iconEl(copied ? 'check' : 'copy')} onClick={() => void copy()} data-testid="cap-hist-copy" />
+          <Button label="次のセッションを探す" icon={iconEl('sparkles')} variant="primary" onClick={() => setNext(true)} data-testid="cap-hist-next" />
         </div>
       )}
+      {!!lines?.length && <Text size="xsm" color="secondary" textWrap="pretty">「次のセッションを探す」は、この字幕の英語の一部とセッション候補を AI (Bedrock) に送り、基調講演などで話された内容に合うセッションを選びます。</Text>}
       {photos.length > 0 && (
         <div className="cap-hist-photos" data-testid="cap-hist-photos">
           {photos.map((p, i) => (

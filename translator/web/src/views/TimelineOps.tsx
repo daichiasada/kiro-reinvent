@@ -59,6 +59,22 @@ export function OpDetail({ item, onOpen }: { item: TimelineItem; onOpen?: (id: s
       </section>
     );
   }
+  if (item.kind === 'reco' && (r.data as unknown as RecoData).src === 'captions') {
+    // Issue #28: suggestions made from a captions run. The list itself is not kept; the plans the user added are in イベント.
+    const d = r.data as unknown as RecoData;
+    return (
+      <section className="tl-section" data-testid="tl-op-next">
+        <Facts rows={[['もとの字幕', d.captionsAt ? fmtTime(d.captionsAt) : undefined], ['基調講演', d.keynote], ['方法', d.ai ? 'AI' : 'ルールのみ (AI が使えなかったため)'], ['字幕の話題', d.interest || undefined], ['候補', `${d.cands} 件`], ['表示', `${d.adopted} 件`], ['モデル', d.model]]} />
+        {d.titles.length > 0 && (
+          <>
+            <Heading level={4}>提案したセッション (上位)</Heading>
+            <ol className="tl-oplist">{d.titles.map((t) => <li key={t}><Text size="sm" textWrap="pretty">{t}</Text></li>)}</ol>
+          </>
+        )}
+        <Button label="イベントで予定を見る" icon={iconEl('ticket')} onClick={() => openTab('events')} data-testid="tl-op-open-events" />
+      </section>
+    );
+  }
   if (item.kind === 'reco') {
     const d = r.data as unknown as RecoData;
     const open = async () => {

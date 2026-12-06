@@ -10,6 +10,14 @@ import { type Excerpt, type NextPool, type ValidNext, NEXT_TOOL, nextRequest, pa
  */
 const TIMEOUT_MS = 45_000;
 
+/** The caller's signal plus a timeout. AbortSignal.any is missing on older Safari: there the caller's signal alone is used. */
+function withTimeout(signal?: AbortSignal): AbortSignal | undefined {
+  const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
+  if (!signal) return timeout;
+  if (!timeout || typeof AbortSignal.any !== 'function') return signal;
+  return AbortSignal.any([signal, timeout]);
+}
+
 export interface NextResult {
   valid: ValidNext;
   model: string;
@@ -21,8 +29,7 @@ export interface NextResult {
 export async function askNext(ex: Excerpt, pool: NextPool, keynote: string | undefined, signal?: AbortSignal): Promise<NextResult> {
   const model = getConfig().modelId;
   const t0 = performance.now();
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
-  const res = await bedrock().send(new ConverseCommand(nextRequest(ex, pool.cands, model, keynote)), { abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+  const res = await bedrock().send(new ConverseCommand(nextRequest(ex, pool.cands, model, keynote)), { abortSignal: withTimeout(signal) });
   const tool = res.output?.message?.content?.find((c) => c.toolUse?.name === NEXT_TOOL)?.toolUse;
   if (!tool) throw new Error(`AI がおすすめを返しませんでした (${res.stopReason ?? 'unknown'})`);
   const valid = validateNext(parseNext(tool.input), ex, pool.cands);

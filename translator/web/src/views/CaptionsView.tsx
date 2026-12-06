@@ -19,6 +19,8 @@ import { errorMessage } from '../lib/aws';
 import { fileJpeg, frameJpeg, photoCaption, saveCaptionPhoto } from '../lib/captionPhoto';
 import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
 import { logCaptions, type CaptionsLogHandle } from '../lib/oplog/captionsLog';
+import { captionTextEnabled, oplogEnabled } from '../lib/oplog/settings';
+import { MIN_CHARS, captionExcerpt } from '../lib/nextSessions';
 import type { CaptionLine } from '../lib/oplog/types';
 import { StandbyPanel } from './StandbyPanel';
 import { CaptionsHistory } from './CaptionsHistory';
@@ -58,6 +60,8 @@ export function CaptionsView() {
   const stick = useRef(true); // 集中表示の字幕欄: 一番下を見ているときだけ自動で追従する
   const [clearConfirm, setClearConfirm] = useState(false);
   const [past, setPast] = useState(false); // Issue #22: 過去の字幕
+  const [nextRun, setNextRun] = useState<string | null>(null); // Issue #28: the run that just stopped, offered in the toast
+  const [openRun, setOpenRun] = useState<{ id: string; next: boolean } | null>(null);
 
   const live = useSimCaptions({ max: 1000 });
   const t = useTranscriber(live.push, { autoRestart: true, stability: 'high' });
@@ -81,9 +85,9 @@ export function CaptionsView() {
 
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => setToast(''), 4000);
+    const id = setTimeout(() => { setToast(''); setNextRun(null); }, nextRun ? 10_000 : 4000);
     return () => clearTimeout(id);
-  }, [toast]);
+  }, [toast, nextRun]);
 
   // Issue #25: 集中表示 (縦向き) では右側の細い欄に、チャットのように長めの履歴を出す。横向き表示では従来どおり。
   const rotated = sideways && !(focus && landscape && !manual);
@@ -118,11 +122,18 @@ export function CaptionsView() {
     seen.current = new Map();
     photoIds.current = [];
     setShots(0);
+    setNextRun(null);
     const h = logCaptions(() => ({ lines: [...seen.current.values()], ar: cameraRef.current, photoIds: photoIds.current }));
     logRef.current = h;
     return () => {
       logRef.current = null;
       h();
+      // Issue #28: after a run long enough to read, the toast offers 次のセッションを探す (opens 過去の字幕 at this run).
+      // Same check as the 次に行くセッション screen, so the button is never offered for a run it would call too short.
+      if (oplogEnabled() && captionTextEnabled() && captionExcerpt([...seen.current.values()]).chars >= MIN_CHARS) {
+        setNextRun(h.id);
+        setToast('字幕を保存しました');
+      }
     };
   }, [running]);
 
@@ -146,6 +157,7 @@ export function CaptionsView() {
       return URL.createObjectURL(cropped);
     });
     setSaved(linked ? `写真を保存しました (${photoIds.current.length} 枚目)。この字幕の記録に付けました` : '写真をメモに保存しました');
+    setNextRun(null);
     setToast(`写真を保存しました (${linked ? photoIds.current.length : 1} 枚目)`);
     setLastShot({ id, rev: 0 });
   };
@@ -251,8 +263,9 @@ export function CaptionsView() {
       {toast && (
         <div className="cap-toast" role="status" data-testid="cap-toast">
           <span>{toast}</span>
-          {lastShot && <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop({ id: lastShot.id })} data-testid="cap-toast-crop" />}
-          {lastShot && <RestoreOriginalButton id={lastShot.id} refresh={lastShot.rev} testId="cap-toast-restore" onRestored={(b) => { if (b) showThumb(b); setToast('元に戻しました'); setLastShot({ id: lastShot.id, rev: lastShot.rev + 1 }); }} />}
+          {nextRun && <Button label="次のセッションを探す" size="sm" variant="primary" icon={iconEl('sparkles', 16)} onClick={() => { setOpenRun({ id: nextRun, next: true }); setPast(true); setToast(''); setNextRun(null); }} data-testid="cap-toast-next" />}
+          {!nextRun && lastShot && <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop({ id: lastShot.id })} data-testid="cap-toast-crop" />}
+          {!nextRun && lastShot && <RestoreOriginalButton id={lastShot.id} refresh={lastShot.rev} testId="cap-toast-restore" onRestored={(b) => { if (b) showThumb(b); setToast('元に戻しました'); setLastShot({ id: lastShot.id, rev: lastShot.rev + 1 }); }} />}
         </div>
       )}
       {flash && <div className="shutter-flash" aria-hidden="true" />}
@@ -293,7 +306,7 @@ export function CaptionsView() {
           ) : (
             <Badge variant="neutral" label="停止中" />
           )}
-          <IconButton label="過去の字幕" icon={iconEl('clock')} variant="ghost" onClick={() => setPast(true)} data-testid="cap-past" />
+          <IconButton label="過去の字幕" icon={iconEl('clock')} variant="ghost" onClick={() => { setOpenRun(null); setPast(true); }} data-testid="cap-past" />
         </span>
         {/* Issue #3: kept away from 写真を撮る (it sat right next to it) and asks before clearing, since it wipes
             this screen's subtitle feed (撮った写真や字幕の記録は消えない, only what is currently shown here). */}
@@ -323,7 +336,7 @@ export function CaptionsView() {
           {shots > 0 && <Badge variant="teal" label={String(shots)} data-testid="cap-photo-count" />}
         </span>
       </div>
-      <CaptionsHistory isOpen={past} onOpenChange={setPast} />
+      <CaptionsHistory isOpen={past} onOpenChange={(o) => { setPast(o); if (!o) setOpenRun(null); }} openRun={openRun} />
       <AlertDialog
         isOpen={clearConfirm}
         onOpenChange={setClearConfirm}
