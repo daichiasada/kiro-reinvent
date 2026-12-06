@@ -5,6 +5,7 @@
 import { errorMessage } from '../lib/aws';
 import { newId } from '../lib/db';
 import { appendConvItem, CONV_SILENCE_MS, type ConvItem } from '../lib/history';
+import { acquireMic } from '../lib/micLease';
 import { startTranscription, type TranscriptionSession } from '../lib/transcribe';
 import { translateText } from '../lib/translate';
 import { TranslateLog } from '../lib/oplog/translateLog';
@@ -89,6 +90,7 @@ export class TranslateMode {
   private conv?: { id: string; lastAt: number };
   private replyAbort?: AbortController;
   private offSpeaking?: () => void;
+  private releaseMic?: () => void;
   private muted = { speaking: false, pcm: false, replying: false };
   private engine?: InterpretEngine;
   private player?: PcmPlayer;
@@ -188,6 +190,7 @@ export class TranslateMode {
     void player.resume().catch((err) => console.warn('audio resume failed', err));
     this.set({ active: true, replying: false, replyPartial: '', lines: [], replies: [], error: undefined });
     this.oplog.begin(this.view.speed, this.view.earphone);
+    this.releaseMic = acquireMic('voice'); // the 会話 tab's always-on listening yields until stop()
     // Mute the English capture while a spoken answer of the app plays (pronunciation, stop message), unless earphones.
     this.offSpeaking = onSpeakingChange((s) => {
       this.muted.speaking = s;
@@ -341,6 +344,8 @@ export class TranslateMode {
     this.session = undefined;
     this.offSpeaking?.();
     this.offSpeaking = undefined;
+    this.releaseMic?.();
+    this.releaseMic = undefined;
     this.engine?.stop();
     void this.player?.close();
     this.engine = undefined;

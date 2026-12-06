@@ -6,7 +6,8 @@ export interface Mic {
   stop(): void;
 }
 
-export async function openMic(onLevel?: (level: number) => void): Promise<Mic> {
+/** `onEnded`: the OS took the microphone away (a track ended by itself); the capture is already closed then. */
+export async function openMic(onLevel?: (level: number) => void, onEnded?: () => void): Promise<Mic> {
   const media = await navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
@@ -53,6 +54,7 @@ export async function openMic(onLevel?: (level: number) => void): Promise<Mic> {
     wake?.();
     wake = null;
   };
+  if (onEnded) media.getAudioTracks().forEach((t) => { t.onended = () => { if (!closed) { stop(); onEnded(); } }; });
 
   return {
     chunks: {

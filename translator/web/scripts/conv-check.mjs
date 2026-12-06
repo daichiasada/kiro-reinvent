@@ -20,19 +20,27 @@ const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? nu
 // ---- defaults and persistence ----
 {
   const s = mem();
-  check(eq(C.loadConvSettings(s), { layout: 'solo', replyStyle: 'speak', readPartnerJa: false }), 'defaults: solo / speak / partner Japanese off');
+  check(eq(C.loadConvSettings(s), { layout: 'solo', replyStyle: 'speak', readPartnerJa: false, alwaysListen: false }), 'defaults: solo / speak / partner Japanese off / always-on off');
   check(eq(C.loadConvSettings(null), C.CONV_DEFAULTS), 'no storage: defaults');
   const n = C.saveConvSettings({ layout: 'facing' }, s);
   check(n.layout === 'facing' && n.replyStyle === 'speak', 'save merges one field');
   C.saveConvSettings({ replyStyle: 'self', readPartnerJa: true }, s);
-  check(eq(C.loadConvSettings(s), { layout: 'facing', replyStyle: 'self', readPartnerJa: true }), 'saved values persist');
+  check(eq(C.loadConvSettings(s), { layout: 'facing', replyStyle: 'self', readPartnerJa: true, alwaysListen: false }), 'saved values persist');
   s.setItem(C.CONV_SETTINGS_KEY, '{broken');
   check(eq(C.loadConvSettings(s), C.CONV_DEFAULTS), 'broken JSON: defaults');
   s.setItem(C.CONV_SETTINGS_KEY, JSON.stringify({ layout: 'sideways', replyStyle: 'self', readPartnerJa: 'yes' }));
-  check(eq(C.loadConvSettings(s), { layout: 'solo', replyStyle: 'self', readPartnerJa: false }), 'invalid fields fall back one by one');
+  check(eq(C.loadConvSettings(s), { layout: 'solo', replyStyle: 'self', readPartnerJa: false, alwaysListen: false }), 'invalid fields fall back one by one');
   const throwing = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
   check(eq(C.loadConvSettings(throwing), C.CONV_DEFAULTS), 'throwing storage: defaults');
   check(C.saveConvSettings({ layout: 'facing' }, throwing).layout === 'facing', 'throwing storage: save still returns the value');
+}
+
+{
+  const s = mem();
+  C.saveConvSettings({ alwaysListen: true }, s);
+  check(C.loadConvSettings(s).alwaysListen === true, 'alwaysListen persists');
+  s.setItem(C.CONV_SETTINGS_KEY, JSON.stringify({ alwaysListen: 'yes' }));
+  check(C.loadConvSettings(s).alwaysListen === false, 'invalid alwaysListen falls back to off');
 }
 
 // ---- buttons ----
@@ -56,7 +64,7 @@ check(C.buttonLang('me') === 'ja-JP', '自分が話す listens for Japanese');
 // ---- katakana ----
 {
   const me = { lang: 'ja-JP', translated: 'Hello' };
-  const solo = (replyStyle) => ({ layout: 'solo', replyStyle, readPartnerJa: false });
+  const solo = (replyStyle) => ({ layout: 'solo', replyStyle, readPartnerJa: false, alwaysListen: false });
   check(C.wantsKatakana(me, solo('self')), 'self + solo: katakana');
   check(!C.wantsKatakana(me, solo('speak')), 'speak: no katakana');
   check(!C.wantsKatakana(me, { ...solo('self'), layout: 'facing' }), 'facing: no katakana');

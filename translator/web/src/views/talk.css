@@ -67,6 +67,15 @@
 /* Bottom padding is spacing-1 on purpose: Astryx sizes tap areas from every control on the page, including the footer
    behind the 会話の設定 sheet. With spacing-2 the text input ended 1px above 「アプリに話させる」 and cut its tap area to 36px (US122). */
 .solo-foot { display: flex; flex-direction: column; gap: var(--spacing-1-5); padding: var(--spacing-1-5) var(--spacing-3) var(--spacing-1); }
+.talk.static { cursor: default; }
+/* Issue #34: always-on English listening. The row sits above the bar, not in the footer, so the footer keeps its size. */
+.listen-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1) var(--spacing-3); padding: var(--spacing-1) var(--spacing-3); border-block-start: var(--border-width, 1px) solid var(--color-border); }
+.listen-strip > .astryx-text, .listen-strip > p { flex: 1 1 100%; margin: 0; }
+.listen-state { font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text-secondary); }
+.listen-state[data-state='listening'] { color: var(--color-success); }
+.listen-state[data-state='ja'] { color: var(--color-error); }
+.listen-state[data-state='reconnecting'], .listen-state[data-state='connecting'] { color: var(--color-warning); }
+.listen-state[data-state='error'], .listen-state[data-state='denied'] { color: var(--color-error); }
 .talk-btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-2); }
 .talk {
   --level: 0; display: flex; flex-direction: column; justify-content: center; gap: 0; min-width: 0; min-height: 3.25rem;

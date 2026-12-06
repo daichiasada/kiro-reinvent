@@ -2,6 +2,7 @@
 // then always closes the mic again (so Android can leave call mode and Bluetooth goes back to A2DP,
 // see VOICE_DESIGN.md 調査結果 3).
 import { startTranscription, type Lang, type TranscriptionSession } from '../lib/transcribe';
+import { acquireMic } from '../lib/micLease';
 import { stopSpeaking } from '../lib/tts';
 import { earcon } from './earcon';
 import { isNoise } from './intentRules';
@@ -45,9 +46,11 @@ function capture(o: ListenOptions, timeoutMs: number, maxMs: number): Promise<st
     let settled = false;
     let heard = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const releaseMic = acquireMic('voice'); // the 会話 tab's always-on listening yields while this runs
     const finish = (text: string, err?: unknown) => {
       if (settled) return;
       settled = true;
+      releaseMic();
       clearTimeout(timer);
       session?.stop();
       o.signal?.removeEventListener('abort', onAbort);

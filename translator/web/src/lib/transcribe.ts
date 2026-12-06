@@ -123,25 +123,30 @@ export async function startTranscription(o: StartOptions): Promise<Transcription
 }
 
 export interface FeedOptions {
+  /** Language of the stream (default en-US). */
+  lang?: Lang;
+  /** en-US partial-result stability (default 'high'). */
+  stability?: Stability;
   onEvent(e: TranscriptEvent): void;
   /** Called once if the stream fails or the service ends it, not after stop(). */
   onEnd(err?: unknown): void;
 }
 
 /**
- * English transcription of audio that someone else owns (announcement standby): chunks come from `audio`,
+ * Transcription (English unless `lang` says otherwise) of audio that someone else owns (announcement standby, the
+ * always-on 会話 listener): chunks come from `audio`,
  * the microphone stays open outside. Ends cleanly when `audio` ends; `stop()` is for giving up early.
  * startTranscription (conversation, captions, re:Voice) is not affected.
  */
 export async function startTranscriptionOn(audio: AsyncIterable<Uint8Array>, o: FeedOptions): Promise<{ stop(): void }> {
   let stopped = false;
+  const lang = o.lang ?? 'en-US';
   const response = await transcribe().send(
     new StartStreamTranscriptionCommand({
       MediaEncoding: 'pcm',
       MediaSampleRateHertz: 16000,
-      LanguageCode: 'en-US',
-      EnablePartialResultsStabilization: true,
-      PartialResultsStability: 'high',
+      LanguageCode: lang,
+      ...(lang === 'en-US' ? { EnablePartialResultsStabilization: true, PartialResultsStability: o.stability ?? 'high' } : {}),
       AudioStream: (async function* () {
         for await (const chunk of audio) yield { AudioEvent: { AudioChunk: chunk } };
       })(),
@@ -154,7 +159,7 @@ export async function startTranscriptionOn(audio: AsyncIterable<Uint8Array>, o: 
           const text = r.Alternatives?.[0]?.Transcript?.trim();
           if (!text || !r.ResultId) continue;
           const words = r.Alternatives?.[0]?.Items?.length ? wordsOf(r.Alternatives[0].Items) : undefined;
-          o.onEvent({ id: r.ResultId, text, partial: !!r.IsPartial, lang: 'en-US', words });
+          o.onEvent({ id: r.ResultId, text, partial: !!r.IsPartial, lang, words });
         }
       }
       if (!stopped) o.onEnd();

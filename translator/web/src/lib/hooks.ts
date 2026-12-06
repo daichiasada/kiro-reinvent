@@ -187,7 +187,18 @@ export function useLiveTranslate(opts: { onFinal?: (u: Utterance) => void; parti
     turns.current = [];
     setItems([]);
   }, []);
-  return { items, push, addText, clear };
+
+  /** Removes an utterance that was shown but must not count (junk English heard while Japanese is spoken, echo). Nothing is recorded. */
+  const drop = useCallback((id: string) => {
+    const m = meta.current.get(id);
+    if (m) {
+      clearTimeout(m.timer);
+      m.seq++; // a translation still in flight is discarded when it returns
+      meta.current.delete(id);
+    }
+    setItems((prev) => (prev.some((x) => x.id === id) ? prev.filter((x) => x.id !== id) : prev));
+  }, []);
+  return { items, push, addText, clear, drop };
 }
 
 /**

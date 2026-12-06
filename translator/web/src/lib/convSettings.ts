@@ -8,6 +8,8 @@
  *   a katakana reading so he can say it himself.
  * - readPartnerJa false: the mic is muted while TTS plays (echo guard), so reading the partner's Japanese into
  *   the earphones would drop the partner's next words.
+ * - alwaysListen false: the microphone is never opened by itself the first time (browser permission and privacy);
+ *   the user turns it on once, after that it starts by itself only while the browser already allows the mic.
  */
 import type { Lang } from './transcribe';
 
@@ -17,10 +19,12 @@ export interface ConvSettings {
   layout: ConvLayout;
   replyStyle: ReplyStyle;
   readPartnerJa: boolean;
+  /** Issue #34: English is listened to all the time (solo layout). Off until the user turns it on once on this device. */
+  alwaysListen: boolean;
 }
 
 export const CONV_SETTINGS_KEY = 'convSettings';
-export const CONV_DEFAULTS: ConvSettings = { layout: 'solo', replyStyle: 'speak', readPartnerJa: false };
+export const CONV_DEFAULTS: ConvSettings = { layout: 'solo', replyStyle: 'speak', readPartnerJa: false, alwaysListen: false };
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const local = (): Store | null => {
@@ -42,6 +46,7 @@ export function loadConvSettings(store: Store | null = local()): ConvSettings {
     layout: raw.layout === 'facing' || raw.layout === 'solo' ? raw.layout : CONV_DEFAULTS.layout,
     replyStyle: raw.replyStyle === 'self' || raw.replyStyle === 'speak' ? raw.replyStyle : CONV_DEFAULTS.replyStyle,
     readPartnerJa: typeof raw.readPartnerJa === 'boolean' ? raw.readPartnerJa : CONV_DEFAULTS.readPartnerJa,
+    alwaysListen: typeof raw.alwaysListen === 'boolean' ? raw.alwaysListen : CONV_DEFAULTS.alwaysListen,
   };
 }
 
