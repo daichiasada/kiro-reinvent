@@ -1,7 +1,8 @@
 import { Badge } from '@astryxdesign/core/Badge';
 import { Text } from '@astryxdesign/core/Text';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KIND_LABEL } from '../lib/timeline/export';
+import { stats as thumbStats, thumbBlob } from '../lib/timeline/thumbs';
 import { fmtTime, type Zone } from '../lib/timeline/time';
 import type { TimelineItem, TimelineKind } from '../lib/timeline/types';
 import { AppIcon, type IconKey } from '../ui/icons';
@@ -14,6 +15,8 @@ export const KIND_ICON: Record<TimelineKind, IconKey> = {
 /** Where a photo comes from: a Blob on this device, or a data URL from an imported file. */
 export interface PhotoSource {
   blob?: Blob;
+  /** The Blob is already a thumbnail (a camera thumb), so it is shown as it is. */
+  small?: boolean;
   url?: string;
 }
 
@@ -29,10 +32,67 @@ export function useObjectUrl(blob?: Blob): string | undefined {
   return url;
 }
 
+// One observer for every thumbnail: a tile only reads and shrinks its photo once it is near the screen.
+const waiting = new Map<Element, () => void>();
+let observer: IntersectionObserver | undefined;
+function whenNear(el: Element, cb: () => void): () => void {
+  if (typeof IntersectionObserver === 'undefined') { cb(); return () => undefined; }
+  observer ??= new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { const f = waiting.get(e.target); waiting.delete(e.target); observer!.unobserve(e.target); f?.(); }
+  }, { rootMargin: '400px 0px' });
+  waiting.set(el, cb);
+  observer.observe(el);
+  return () => { waiting.delete(el); observer?.unobserve(el); };
+}
+
+/** Object URL of a small version of `blob`, made only once `active` is true. Revoked on unmount. */
+function useThumbUrl(blob: Blob | undefined, small: boolean, active: boolean): string | undefined {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (!blob || !active) return;
+    let u: string | undefined;
+    let dead = false;
+    void thumbBlob(blob, small).then((t) => {
+      if (dead) return;
+      u = URL.createObjectURL(t);
+      thumbStats.urlsCreated++;
+      setUrl(u);
+    });
+    return () => { dead = true; if (u) { URL.revokeObjectURL(u); thumbStats.urlsRevoked++; } setUrl(undefined); };
+  }, [blob, small, active]);
+  return url;
+}
+
+/** A timeline thumbnail. A Blob is shrunk (never decoded at full size) and only loaded when near the screen; an imported data URL is shown as it is. */
 export function Photo({ src, alt, className }: { src?: PhotoSource; alt: string; className: string }) {
-  const objectUrl = useObjectUrl(src?.blob);
-  const url = src?.url ?? objectUrl;
-  return url ? <img className={className} src={url} alt={alt} loading="lazy" decoding="async" /> : null;
+  const holder = useRef<HTMLSpanElement>(null);
+  const [near, setNear] = useState(false);
+  const blob = src?.blob;
+  useEffect(() => {
+    const el = holder.current;
+    if (!blob || !el) return;
+    return whenNear(el, () => setNear(true));
+  }, [blob]);
+  const thumb = useThumbUrl(blob, !!src?.small, near);
+  const url = src?.url ?? thumb;
+  if (!src) return null;
+  return url ? <img className={className} src={url} alt={alt} loading="lazy" decoding="async" /> : <span ref={holder} className={`${className} tl-ph`} aria-hidden="true" />;
+}
+
+/** Most thumbnails a card shows; the rest of a bigger group are one tap away in its detail. */
+export const GRID_MAX = 10;
+
+/**
+ * Photos of one card as a thumbnail grid (5 per row on a phone). The cover comes first and keeps the card's own image class
+ * (`coverClass`); the other members are `tl-thumb`. Hidden photos are never members, so they never show here.
+ */
+export function ThumbGrid({ members, cover, photoOf, coverClass }: { members: TimelineItem[]; cover: TimelineItem; photoOf: (id: string) => PhotoSource | undefined; coverClass: string }) {
+  const ordered = [cover, ...members.filter((m) => m.id !== cover.id)].slice(0, GRID_MAX);
+  return (
+    <span className="tl-grid" data-testid="tl-grid">
+      {ordered.map((m) => <Photo key={m.id} src={photoOf(m.id)} alt={`${fmtTime(m.start)} の写真`} className={m.id === cover.id ? coverClass : 'tl-thumb'} />)}
+    </span>
+  );
 }
 
 /** Time column: LA time first, JST second when requested. */

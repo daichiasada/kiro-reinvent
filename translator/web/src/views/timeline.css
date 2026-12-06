@@ -1,11 +1,11 @@
 /* ---------- タイムライン ---------- */
-.timeline { height: 100%; overflow-y: auto; overflow-x: hidden; padding: var(--spacing-3) var(--spacing-3) var(--spacing-6); display: flex; flex-direction: column; gap: var(--spacing-3); overscroll-behavior: contain; }
+.timeline { height: 100%; overflow-y: auto; overflow-x: hidden; padding: var(--spacing-2) var(--spacing-3) var(--spacing-6); display: flex; flex-direction: column; gap: var(--spacing-2); overscroll-behavior: contain; }
 .timeline > * { flex-shrink: 0; min-width: 0; }
 .tl-tools { display: flex; }
 .rec-box { display: flex; flex-direction: column; gap: var(--spacing-1); padding: var(--spacing-2) var(--spacing-3); border: var(--border-width, 1px) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); }
 .tl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 /* Vertical timeline: time column, rail with a dot, card. Rows far off screen skip layout and paint. */
-.tl-row { display: grid; grid-template-columns: 4.25rem 1rem minmax(0, 1fr); gap: var(--spacing-2); content-visibility: auto; contain-intrinsic-size: auto 6rem; }
+.tl-row { display: grid; grid-template-columns: 3.75rem 0.75rem minmax(0, 1fr); gap: var(--spacing-1-5); content-visibility: auto; contain-intrinsic-size: auto 6rem; }
 .tl-time { display: flex; flex-direction: column; align-items: flex-end; padding-block-start: var(--spacing-2); text-align: end; }
 .tl-rail { position: relative; display: block; }
 .tl-rail::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 50%; width: 2px; margin-inline-start: -1px; background: var(--color-border-emphasized); }
@@ -16,12 +16,19 @@
 .tl-row.planned .tl-dot, .tl-row.inferred .tl-dot { background: var(--color-background-surface); border-color: var(--color-accent); }
 .tl-row.inferred .tl-body, .tl-row.inferred .tl-time, .tl-row.is-hidden .tl-body { opacity: 0.7; }
 .tl-row.move .tl-dot { width: 0.5rem; height: 0.5rem; margin-inline-start: -0.25rem; background: var(--color-border-emphasized); }
-.tl-body { display: flex; flex-direction: column; gap: var(--spacing-2); padding-block-end: var(--spacing-3); min-width: 0; }
-.tl-card { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--spacing-1); width: 100%; min-height: 2.75rem; padding: var(--spacing-2) var(--spacing-3); border: var(--border-width, 1px) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); cursor: pointer; overflow-wrap: anywhere; }
+.tl-body { display: flex; flex-direction: column; gap: var(--spacing-2); padding-block-end: var(--spacing-2); min-width: 0; }
+.tl-card { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--spacing-1); width: 100%; min-height: 2.75rem; padding: var(--spacing-2); border: var(--border-width, 1px) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); cursor: pointer; overflow-wrap: anywhere; }
 .tl-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .tl-row.inferred .tl-card { border-style: dashed; }
 .tl-head { display: flex; align-items: center; gap: var(--spacing-2); flex-wrap: wrap; }
 .tl-photo { display: block; width: 100%; max-height: 12rem; object-fit: cover; border-radius: var(--radius-container); }
+.tl-grid .tl-photo, .tl-thumb { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-container); background: var(--color-background-surface); min-width: 0; }
+/* Photos as a thumbnail grid: 5 per row on a phone, more on wide screens (Issue #33). */
+.tl-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--spacing-1); width: 100%; }
+@media (min-width: 720px) { .tl-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+.tl-grid > .tl-kid-photo, .tl-grid .tl-kid .tl-kid-photo { width: 100%; height: auto; aspect-ratio: 1; }
+.tl-grid > .tl-kid { display: block; min-width: 0; }
+.tl-kid-group { flex: 1 1 100%; flex-wrap: wrap; }
 .tl-kids { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
 .tl-kid { display: inline-flex; align-items: center; gap: var(--spacing-1); max-width: 100%; }
 .tl-kid-photo { width: 3.5rem; height: 3.5rem; object-fit: cover; border-radius: var(--radius-container); flex: none; }

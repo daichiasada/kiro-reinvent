@@ -107,15 +107,22 @@ export function ShareApp() {
                 {item.session && <Text size="sm" color="secondary" textWrap="pretty">{[item.session.code, item.session.levelLabel, item.session.typeLabel].filter(Boolean).join(' / ')}</Text>}
                 {(item.placeName || item.session?.room) && <Text size="sm" color="secondary" textWrap="pretty">{[item.placeName === item.title ? '' : item.placeName, item.session?.room].filter(Boolean).join(' / ')}</Text>}
                 {item.text && item.kind !== 'session' && item.text !== item.title && <Text size="sm" textWrap="pretty" className="tl-text">{item.text}</Text>}
-                {photos[item.id] && <Photo src={{ url: photos[item.id] }} alt={item.title} className="tl-photo" />}
+                {photos[item.id] && <span className="tl-grid"><Photo src={{ url: photos[item.id] }} alt={item.title} className="tl-photo" /></span>}
                 {children.length > 0 && (
                   <span className="tl-kids">
-                    {children.map((c) => (
+                    {children.filter((c) => !photos[c.id]).map((c) => (
                       <span key={c.id} className="tl-kid" data-testid="share-child">
                         <AppIcon name={KIND_ICON[c.kind]} size={16} />
-                        {photos[c.id] ? <Photo src={{ url: photos[c.id] }} alt={c.title} className="tl-kid-photo" /> : <Text size="sm" textWrap="pretty" className="tl-kid-text">{c.text || c.title}</Text>}
+                        <Text size="sm" textWrap="pretty" className="tl-kid-text">{c.text || c.title}</Text>
                       </span>
                     ))}
+                    {children.some((c) => photos[c.id]) && (
+                      <span className="tl-grid">
+                        {children.filter((c) => photos[c.id]).map((c) => (
+                          <span key={c.id} className="tl-kid" data-testid="share-child"><Photo src={{ url: photos[c.id] }} alt={c.title} className="tl-kid-photo" /></span>
+                        ))}
+                      </span>
+                    )}
                   </span>
                 )}
               </div>
