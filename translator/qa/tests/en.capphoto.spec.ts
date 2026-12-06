@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { checkLayout, goTab, shot, storeCount } from './helpers';
+import { checkLayout, goTab, shot, shownTextCount, storeCount } from './helpers';
 
 // US134-US135: 字幕を動かしたまま写真を撮る。AR の映像から切り出すので字幕は止まらない。AR がオフなら標準カメラ (ファイル選択)。
 
@@ -146,10 +146,14 @@ test('US138 撮った写真はその場では切り出さず、あとからト�
   await page.getByTestId('cap-photo').click();
   await expect(page.getByTestId('cap-photo-count')).toHaveText('1');
   await expect(page.getByTestId('cap-review')).toHaveCount(0);
+  // Issue #31: saving shows no toast, so トリミング is reached later from the icon on the photo in 過去の字幕.
+  await expect(page.getByTestId('cap-toast')).toHaveCount(0);
+  await page.getByTestId('cap-toggle').click();
+  await expect(page.locator('.status')).toContainText('停止中');
   const [before] = await entryRows(page);
-
-  // The saved toast offers トリミング right away (optional); it opens the same crop screen.
-  await page.getByTestId('cap-toast-crop').click();
+  await page.getByTestId('cap-past').click();
+  await page.getByTestId('cap-hist-run').click();
+  await page.getByTestId('cap-hist-crop-btn').click();
   await expect(page.getByTestId('cap-review')).toBeVisible();
   await expect(page.getByTestId('cap-review-retake')).toHaveCount(0);
   // Cancelling changes nothing.
@@ -157,9 +161,7 @@ test('US138 撮った写真はその場では切り出さず、あとからト�
   await expect(page.getByTestId('cap-review')).toHaveCount(0);
   expect(await entryRows(page)).toEqual([before]);
 
-  // The toast must still be up (a cancel takes well under its 4 s). If it is not, fail: never take a second photo here.
-  await expect(page.getByTestId('cap-toast-crop'), 'the saved toast timed out before the second crop; the test is too slow').toBeVisible({ timeout: 1000 });
-  await page.getByTestId('cap-toast-crop').click();
+  await page.getByTestId('cap-hist-crop-btn').click();
   await expect(page.getByTestId('cap-review')).toBeVisible();
   // The crop screen shows the full saved picture.
   await expect.poll(() => page.getByTestId('cap-review-img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(before.w);
@@ -182,6 +184,7 @@ test('US138 撮った写真はその場では切り出さず、あとからト�
 
   await page.getByTestId('cap-review-save').click();
   await expect(page.getByTestId('cap-review')).toHaveCount(0);
+  await expect(page.getByTestId('cap-hist-photos')).toBeVisible();
   const rows = await entryRows(page);
   expect(rows, 'replaced in place: still exactly one entry').toHaveLength(1);
   const [after] = rows;
@@ -195,8 +198,8 @@ test('US138 撮った写真はその場では切り出さず、あとからト�
   expect(after.w).toBeGreaterThan(0);
   expect(after.h).toBeGreaterThan(0);
   expect(after.origHash, 'the full frame is kept').toBe(before.hash);
-  // The thumbnail now shows the cropped picture (natural size proves the image changed, not only the row).
-  await expect.poll(() => page.getByTestId('cap-photo-thumb').locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(after.w);
+  // The picture in 過去の字幕 now shows the cropped picture (natural size proves the image changed, not only the row).
+  await expect.poll(() => page.getByTestId('cap-hist-photos').locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(after.w);
 });
 
 test('US177 あとからのトリミングが、過去の字幕・メモ・タイムラインの写真に反映される。変更しない保存とキャンセルは何も変えない', async ({ page }) => {
@@ -357,6 +360,54 @@ const rawEntry = (page: Page, op: 'delete' | 'caption' | 'swapPhoto', value = ''
     d.close();
     return hash;
   }, { op, value });
+
+test('US214 写真を保存しても「保存しました」の通知は出ない (通常・集中表示とも)。保存は残り、読み上げ用の状態が更新され、失敗したときだけ知らせる (Issue #31)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await goTab(page, 'subs');
+  await page.getByTestId('cap-toggle').click();
+  await expect(page.locator('.status')).toHaveText(/LIVE/);
+  await expect.poll(() => page.evaluate(() => (document.querySelector('video.bg-video') as HTMLVideoElement)?.videoWidth)).toBeGreaterThan(0);
+  const noToast = async () => {
+    await expect(page.getByTestId('cap-toast')).toHaveCount(0);
+    await expect(page.getByTestId('cap-toast-crop')).toHaveCount(0);
+    await expect(page.getByTestId('cap-toast-restore')).toHaveCount(0);
+    expect(await shownTextCount(page, '写真を保存しました')).toBe(0);
+    expect(await shownTextCount(page, 'トリミングしました')).toBe(0);
+  };
+  const nPhotos = async () => Math.max(0, await storeCount(page, 'entries'));
+  const n0 = await nPhotos();
+
+  // Normal mode: the count badge and thumbnail are the feedback; the status region (sr-only) carries the text.
+  await page.getByTestId('cap-photo').click();
+  await expect.poll(nPhotos).toBe(n0 + 1);
+  await expect(page.getByTestId('cap-photo-count')).toHaveText('1');
+  await expect(page.getByTestId('cap-photo-thumb')).toBeVisible();
+  await expect(page.getByTestId('cap-photo-status')).toContainText('写真を保存しました (1 枚目)');
+  await noToast();
+  await page.waitForTimeout(3000); // the old toast stayed for 2.5 to 4 s
+  await noToast();
+
+  // Focus mode: thumbnail and badge are hidden, nothing else appears either.
+  await page.getByTestId('cap-focus').click();
+  await expect(page.getByTestId('cap-focus-exit')).toBeVisible();
+  await page.getByTestId('cap-photo').click();
+  await expect.poll(nPhotos).toBe(n0 + 2);
+  await expect(page.getByTestId('cap-photo-status')).toContainText('写真を保存しました (2 枚目)');
+  await noToast();
+  await page.waitForTimeout(1000);
+  await noToast();
+
+  // A failed write is still reported (an error toast), and nothing is counted as saved.
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = function () { throw new Error('forced failure'); };
+    IDBObjectStore.prototype.add = function () { throw new Error('forced failure'); };
+  });
+  await page.getByTestId('cap-photo').click();
+  await expect(page.getByText('写真を保存できませんでした').first()).toBeVisible();
+  await expect.poll(nPhotos).toBe(n0 + 2);
+  await expect(page.getByTestId('cap-photo-status')).toContainText('写真を保存しました (2 枚目)');
+});
 
 test('US179 トリミングしても元の写真は残り、元に戻すと元のバイト列に戻る。2 回目のトリミングでも元は失われない', async ({ page }) => {
   test.setTimeout(180_000);

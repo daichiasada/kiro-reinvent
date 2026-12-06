@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goTab, liveTracks, shotDir, storeCount, trackMedia } from './helpers';
+import { goTab, liveTracks, shotDir, shownTextCount, storeCount, trackMedia } from './helpers';
 
 // Issue #18: 字幕の横向き表示ボタン、日本語を英語より 3 割大きく。
 test('US165 captions: sideways button rotates the subtitles and ja is 30% larger than en', async ({ page }) => {
@@ -155,8 +155,9 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     await page.locator('video.bg-video').click({ position: { x: 20, y: 200 }, force: true });
     await expect(page.getByTestId('cap-focus-exit')).toBeVisible();
 
-    // Issue #23 (follow-up) and #25: the photo button stays in focus mode. It saves the photo at once (no review screen),
-    // a toast confirms it with a トリミング button (the thumbnail and count badge stay hidden), and the mic and focus mode are untouched.
+    // Issue #23 (follow-up), #25 and #31: the photo button stays in focus mode. It saves the photo at once (no review screen)
+    // and shows no toast at all (the thumbnail and count badge stay hidden; the shutter flash is the only visible feedback).
+    // The mic and focus mode are untouched.
     const photoCount = async () => Math.max(0, await storeCount(page, 'entries'));
     const photosBefore = await photoCount();
     const micBox = (await page.getByTestId('cap-toggle').boundingBox())!;
@@ -165,36 +166,15 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }, { wi
     expect(photoBox.x + photoBox.width <= micBox.x || micBox.x + micBox.width <= photoBox.x).toBe(true);
     await page.getByTestId('cap-photo').click();
     await expect(page.getByTestId('cap-review')).toHaveCount(0);
-    await expect(page.getByTestId('cap-toast')).toContainText('写真を保存しました');
-    const toastB = (await page.getByTestId('cap-toast').boundingBox())!;
-    expect(toastB.x + toastB.width, 'toast stays left of the column').toBeLessThanOrEqual(subs.x + 1);
-    const cropB = (await page.getByTestId('cap-toast-crop').boundingBox())!;
-    expect(cropB.height).toBeGreaterThanOrEqual(40);
-    await page.screenshot({ path: `${shotDir}/focus-toast-${vp.width}x${vp.height}.png` });
-    // トリミング from the toast opens the crop screen on this photo; its buttons are usable and uncovered, and cancelling changes nothing.
-    await page.getByTestId('cap-toast-crop').click();
-    await expect(page.getByTestId('cap-review')).toBeVisible();
-    for (const id of ['cap-review-save', 'cap-review-cancel']) {
-      const loc = page.getByTestId(id);
-      await expect(loc, id).toBeVisible();
-      const b = (await loc.boundingBox())!;
-      expect(b.width, id).toBeGreaterThanOrEqual(40);
-      expect(b.height, id).toBeGreaterThanOrEqual(40);
-      expect(b.x, id).toBeGreaterThanOrEqual(0);
-      expect(b.x + b.width, id).toBeLessThanOrEqual(vp.width + 1);
-      expect(b.y, id).toBeGreaterThanOrEqual(0);
-      expect(b.y + b.height, id).toBeLessThanOrEqual(vp.height + 1);
-      expect(await loc.evaluate((el) => { const r = el.getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!t && el.contains(t); }), `${id} covered`).toBe(true);
-    }
-    await page.screenshot({ path: `${shotDir}/focus-review-${vp.width}x${vp.height}.png` });
-    await page.getByTestId('cap-review-cancel').click();
-    await expect(page.getByTestId('cap-review')).toHaveCount(0);
     await expect.poll(photoCount).toBe(photosBefore + 1);
+    await expect(page.getByTestId('cap-photo-status')).toContainText('写真を保存しました');
+    await expect(page.getByTestId('cap-toast')).toHaveCount(0);
+    expect(await shownTextCount(page, '写真を保存しました')).toBe(0);
+    await page.screenshot({ path: `${shotDir}/focus-photo-${vp.width}x${vp.height}.png` });
     await expect(page.getByTestId('cap-photo-thumb')).toBeHidden();
     await expect(page.getByTestId('cap-focus-exit')).toBeVisible();
     await expect(page.getByTestId('cap-toggle')).toHaveAttribute('aria-pressed', 'true');
     expect(await liveTracks(page)).toContain('audio');
-    await expect(page.getByTestId('cap-toast')).toHaveCount(0, { timeout: 6000 });
 
     // Stop and restart captions from focus mode; the mic track follows.
     await page.getByTestId('cap-toggle').click();
@@ -308,14 +288,8 @@ for (const vp of [{ width: 915, height: 412 }, { width: 740, height: 360 }]) {
       expect(b.x + b.width, `${id} overlaps the column`).toBeLessThanOrEqual(subs.x + 1);
     }
     await page.getByTestId('cap-photo').click();
-    await expect(page.getByTestId('cap-toast')).toContainText('写真を保存しました');
-    const t = (await page.getByTestId('cap-toast').boundingBox())!;
-    expect(t.x + t.width).toBeLessThanOrEqual(subs.x + 1);
-    expect(t.y).toBeGreaterThanOrEqual(0);
-    for (const id of ['cap-toast-crop', 'cap-toast-restore']) {
-      const l = page.getByTestId(id);
-      if (await l.count()) { const b = (await l.boundingBox())!; expect(b.x + b.width).toBeLessThanOrEqual(subs.x + 1); expect(b.y + b.height).toBeLessThanOrEqual(vp.height + 1); }
-    }
+    await expect(page.getByTestId('cap-photo-status')).toContainText('写真を保存しました');
+    await expect(page.getByTestId('cap-toast')).toHaveCount(0);
     await page.screenshot({ path: `${shotDir}/focus-landscape-column-${vp.width}x${vp.height}.png` });
     await page.getByTestId('cap-focus-exit').click();
     await expect(root).toHaveClass(/sideways/);

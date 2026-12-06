@@ -186,3 +186,13 @@ export async function hold(page: Page, id = 'conv-btn-me') {
     await page.mouse.up();
   };
 }
+
+/** Issue #31: elements that show `text` on screen, not counting the sr-only status region (cap-photo-status) that screen readers use. */
+export const shownTextCount = (page: Page, text: string) =>
+  page.evaluate(
+    (t) =>
+      [...document.querySelectorAll('body *')].filter(
+        (el) => ![...el.children].length && (el.textContent ?? '').includes(t) && !el.closest('[data-testid=cap-photo-status]') && !el.closest('script,style') && el.getClientRects().length > 0,
+      ).length,
+    text,
+  );

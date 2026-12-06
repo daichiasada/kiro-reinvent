@@ -1390,3 +1390,12 @@ US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は�
 - 本物の Bedrock (US211) の例: 「本セッションでは、エージェントが企業のソフトウェア構築方法に与える影響について説明しました。Amazon Bedrock AgentCoreの導入状況と新機能として、AgentCore Policy、AgentCore Evaluations、AgentCore IdentityのOAuthデリゲーションサポートが発表されました。…」、要点 7 件、発表 6 件 (AgentCore Policy / Evaluations / Identity、Kiro、MCP、Amazon Nova 2)。字幕にない内容は見当たらず、約 5 秒。
 - 確認できていないこと: 本物の基調講演 (1〜2 時間) の字幕での要約の質 (8 万字の合成字幕で呼び出しが 1 回・1 万字台に収まることのみ)。他の種類の講演での質。実機。バックアップの復元で要約が戻ることの直接のテスト (`texts` の行ごと含まれるコード上の確認のみ)。端末にすでに同じ字幕の行がある場合、バックアップ側の要約は足されない。テスト環境の日本語フォントがなく、スクリーンショットの日本語は欠けた。ツールバー、フッターは変えていないのでレイアウトの回帰は ja.ui、en.camzoom、en.capsideways の通過で見ている。
 - テスト用 Cognito ユーザーは終了後に削除した。
+
+## Issue #31: 写真を保存したときの通知をなくす (US214、2026-12-11)
+- 変更 (`CaptionsView.tsx` のみ): 「写真を保存しました (N 枚目)」「トリミングしました」の通知と、その「トリミング」「元に戻す」ボタン、`lastShot` を削除した。通常表示と集中表示の両方。残した確認: シャッターのフラッシュ、`navigator.vibrate`、通常表示のサムネイルと枚数バッジ、読み上げ用の `cap-photo-status` (sr-only、role=status)。集中表示ではサムネイルとバッジが隠れるため、見える確認はフラッシュだけ。小さな目印は足していない。
+- 失敗時: 書き込みに失敗したときは従来どおりエラー通知「写真を保存できませんでした: …」(Astryx の `useToast`、type=error) が出る。成功の通知だけをなくした。
+- 残したもの: Issue #28 の字幕停止後のお知らせ (`cap-toast`「字幕を保存しました」+「次のセッションを探す」) は写真とは別の機能なので、そのまま (`.cap-toast` の CSS もそのため残した)。`RestoreOriginalButton` はメモと過去の字幕のアイコンで使用中。
+- テスト: US138 (トリミングは過去の字幕から)、US166 と US185 の集中表示 (通知がなく、保存が +1 され、状態文言が更新される)、新規 US214 (通常と集中表示で通知なし、3 秒後も出ない、保存、`cap-photo-status`、`IDBObjectStore.put` を失敗させるとエラー通知)。ヘルパー `shownTextCount` を追加。
+- 確認 (ローカルの `vite preview` + 本番の Cognito): `npm run build`、`astryx doctor --built dist` 25 通過 / 0 失敗。en.captions、en.capphoto、en.capsideways、en.capclear、en.capsaved、en.capnext、en.camzoom、en.capsummary、ja.capsummary、ja.memo、ja.photogroup の 48 件が通過。915x412 の集中表示の写真後のスクリーンショットに通知らしいものはない。
+- 確認できていないこと: 実機。フラッシュ (180ms) 自体の自動テスト (一瞬で消えるため見ていない。サムネイルとバッジで代用)。US166 で撮影後の切り出し画面のボタンが各画面サイズで画面内に収まるかを見ていた部分は、通知のボタンから開く経路がなくなったので外した (切り出し画面自体は変えていない)。初回の実行で US180 が 1 回失敗したが、再実行と回帰の通しでは通過した (原因は未調査)。集中表示の「保存したこと」は見た目ではフラッシュと振動だけになる。テスト環境の日本語フォントがなく、スクリーンショットの日本語は欠けた。
+- 本番 (デプロイ後) でも US138 と US214 が通過。`cdk diff` は `DeploySite` の SourceObjectKeys だけ。テスト用 Cognito ユーザーは終了後に削除した。
