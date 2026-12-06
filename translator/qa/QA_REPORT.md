@@ -1351,3 +1351,28 @@ US34 (字幕の画面 `subs` で右端にはみ出す要素) の失敗は、こ�
 - 本番の回帰: ja.photomap、ja.timelinemap、ja.venue (US80-US83 は本番で合格)、ja.ui (US34 のみ既知の失敗)、team.map (US13-US15 合格、US19 既知の失敗)。この変更による新しい失敗なし。
 - 後片付け: 一時 Cognito ユーザー 3 件を削除、その DynamoDB 項目 6 件を削除。フロア図のバケットは変更なし。
 
+
+## 追加: 基調講演から次のセッションへ (Issue #28、US197〜US204、2026-12-06)
+
+設計は [KEYNOTE_FLOW.md](../KEYNOTE_FLOW.md)。字幕を止めたあとのお知らせか「過去の字幕」の「次のセッションを探す」で、字幕の英語の抜粋とこれからのセッション候補 30 件を Bedrock (Nova 2 Lite) に 1 回送り、理由と根拠の字幕つきのおすすめを出し、参加予定に追加できる。
+
+### 結果
+| 対象 | 結果 |
+|---|---|
+| `npm run build` (新しい `next-check.mjs`、`oplog-check.mjs` の追加分を含む)、`astryx doctor --built dist` | 成功、25 合格 / 失敗 0 |
+| `ja.nextsessions` US197-US201、US203、US204、`en.capnext` US202 | ローカル (デプロイ済み config) と本番の両方で合格。US197 と US202 の `checkLayout` (360px、お知らせのボタン) は小さいボタンなし |
+| 回帰 (ローカル): `en.captions`、`en.capsaved`、`en.capsideways`、`en.capphoto`、`ja.events`、`ja.timeline`、`ja.oplog`、`ja.ui`、`ja.reco` | 既知の失敗 2 件だけ: `ja.oplog` US105、`ja.ui` US34。ほかは合格 |
+| 回帰 (本番、デプロイ後): `en.captions`、`ja.events`、`ja.timeline` と新しい 8 件 | 31 件すべて合格 |
+| `cdk diff` (`-c modelId` なし) | `DeploySite` の SourceObjectKeys (静的ファイル) だけ。`cdk deploy` 成功。本番の `main-CsDU62vq.js` がローカルのビルドと一致 |
+
+US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は送られたプロンプトから取る)。日付は `page.clock.setSystemTime` で 12/2 10:05 (Data & AI Keynote の直後) にした。US203 だけ本物の Bedrock を 1 回呼ぶ。
+
+### 本物の AI の答え (US203、本番、架空のエージェント/Bedrock の基調講演 10 行)
+話題: エージェントのセキュリティとアイデンティティ管理 / エージェントの評価と品質管理 / エージェントのメモリとリトレーバル / エージェントの効率的なデプロイと管理。おすすめ 6 件: SEC419 (AgentCore Identity の OAuth、根拠の字幕つき)、SEC429-R (AgentCore Memory)、COM317-R1 (AgentCore Evaluations)、STG419-R1 (S3 Vectors、根拠つき)、DAT307-R2 (Aurora + MCP + AgentCore)、STG307-R (S3 Vectors のワークショップ)。どれも字幕で話した発表に合っていた。6 件中 4 件は根拠の引用がなく、理由も「〜に関するセッション」で「キーノートで…」の形になっていない (モデルが毎回同じ形で答えるとは限らない)。Kiro と Nova 2 の発表に合う候補は選ばれなかった。
+
+### 確認できていないこと・限界
+- 本物の基調講演の音声と長さ (1〜2 時間、数千行) では未確認。
+- 端末の時計ではカンファレンスが終わっている (12/6) ため、本番で今使うと「これから始まるセッション」はなく、「終わったセッションも含めて探す」になる。
+- カタログは 2026-11 時点のもの。当日の発表と題名が合うかは分からない。
+- 実機 (iPhone / Android) は未確認。テスト環境の日本語フォントが読み込まれず、スクリーンショットの日本語が欠けた (表示の確認は英語部分と DOM で行った)。
+- テスト用 Cognito ユーザーは終了後に削除した。
