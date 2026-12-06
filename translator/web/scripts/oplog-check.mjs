@@ -156,6 +156,7 @@ const ops = [
   rec('voice', at('2026-11-30T13:03:00-08:00'), { heard: '次のセッション', action: 'nextSession', actionLabel: '次のセッション', result: 'executed', reply: 'ok' }, { id: 'v2' }),
   rec('voice', at('2026-11-30T14:00:00-08:00'), { heard: 'あ', action: 'unknown', actionLabel: '不明な操作', result: 'failed', reply: '' }, { id: 'v3' }),
   rec('reco', at('2026-11-30T08:00:00-08:00'), { day: '2026-11-30', generatedAt: 1, interest: 'AI', cands: 30, titles: ['T1'], ai: true, adopted: 5 }, { id: 'rc' }),
+  rec('reco', at('2026-11-30T10:45:00-08:00'), { day: '2026-11-30', generatedAt: 2, interest: 'エージェント、S3 Vectors', cands: 30, titles: ['T2'], ai: true, adopted: 6, src: 'captions', captionsAt: t0 + 5 * MIN, keynote: 'Keynote' }, { id: 'rn' }),
   rec('report', at('2026-11-30T18:00:00-08:00'), { op: 'memo', reportId: 'r', title: 'R', photoCount: 1 }, { id: 'rp' }),
   rec('announce', at('2026-11-30T10:30:00-08:00'), { lines: 3, durationSec: 12.4, audioSec: 15, spoken: true, textSaved: true, reason: 'silence', sensitivity: 'medium' }, { id: 'an', end: at('2026-11-30T10:30:12-08:00') }),
 ];
@@ -179,6 +180,8 @@ eq(vg.map((i) => [i.title, i.ops.length]), [['音声操作 2 件', 2], ['音声�
 eq(vg[0].links, ['entry:m1'], 'the voice group links the memo it saved, which stays its own item');
 ok(by['entry:m1'] && items.filter((i) => i.kind === 'memo').length === 1, 'the memo is not duplicated');
 ok(by['op:rc'].kind === 'reco' && by['op:rp'].kind === 'report', 'reco and report items');
+ok(by['op:rn'].kind === 'reco' && by['op:rn'].title === 'Keynote の次のセッションを提案' && by['op:rn'].text.includes('表示 6 件') && by['op:rn'].text.includes('S3 Vectors'), 'captions-based suggestion item (Issue #28)');
+ok(by['op:rc'].title.endsWith('おすすめを作成') && by['op:rc'].text.includes('採用 5 件'), 'day plan item unchanged');
 ok(by['op:an'] && by['op:an'].kind === 'announce' && by['op:an'].title === 'アナウンスを聞き取り' && by['op:an'].text.includes('3 行') && by['op:an'].text.includes('日本語で読み上げ'), 'announce item shows lines and spoken Japanese');
 ok(O.isOpKind('announce') && O.KIND_LABEL.announce === 'アナウンス', 'announce is an operation kind with a label');
 ok(!items.some((i) => i.status === 'inferred' && i.evidence.some((e) => ['captions', 'voice', 'reco', 'report', 'translate', 'announce'].includes(e))), 'operation items never create inferred stays');

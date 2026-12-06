@@ -49,8 +49,8 @@ export function opItems(ops: OpRecord[], entries: Entry[], placeAt: (ts: number)
     } else if (r.kind === 'reco') {
       const d = r.data as unknown as RecoData;
       out.push(mk(r, {
-        kind: 'reco', start: r.at, end: r.at, title: `${d.day ? `${dayShort(d.day)} の` : ''}おすすめを作成`,
-        text: `${d.ai ? 'AI' : 'ルールのみ (AI は使えませんでした)'} / 候補 ${d.cands} 件${d.ai ? ` / 採用 ${d.adopted} 件` : ''}`,
+        kind: 'reco', start: r.at, end: r.at, title: d.src === 'captions' ? `${d.keynote ? `${d.keynote} の` : '字幕の'}次のセッションを提案` : `${d.day ? `${dayShort(d.day)} の` : ''}おすすめを作成`,
+        text: d.src === 'captions' ? `${d.ai ? 'AI' : 'ルールのみ (AI は使えませんでした)'} / 候補 ${d.cands} 件 / 表示 ${d.adopted} 件${d.interest ? ` / ${d.interest}` : ''}` : `${d.ai ? 'AI' : 'ルールのみ (AI は使えませんでした)'} / 候補 ${d.cands} 件${d.ai ? ` / 採用 ${d.adopted} 件` : ''}`,
       }, 'reco'));
     } else if (r.kind === 'report') {
       const d = r.data as unknown as ReportData;

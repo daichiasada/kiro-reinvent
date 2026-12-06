@@ -9,7 +9,8 @@
     "check:zoom": "node scripts/zoom-check.mjs",
     "check:announce": "node scripts/announce-check.mjs",
     "check:voice": "node scripts/voice-check.mjs",
-    "build": "tsc -p . && node scripts/reco-check.mjs && node scripts/rag-check.mjs && node scripts/voice-check.mjs && node scripts/hotels-check.mjs && node scripts/sim-check.mjs && node scripts/timeline-check.mjs && node scripts/photomap-check.mjs && node scripts/backup-check.mjs && node scripts/oplog-check.mjs && node scripts/conv-check.mjs && node scripts/announce-check.mjs && node scripts/crop-check.mjs && node scripts/zoom-check.mjs && node scripts/handson-check.mjs && node scripts/convtitle-check.mjs && vite build",
+    "check:next": "node scripts/next-check.mjs",
+    "build": "tsc -p . && node scripts/reco-check.mjs && node scripts/rag-check.mjs && node scripts/voice-check.mjs && node scripts/hotels-check.mjs && node scripts/sim-check.mjs && node scripts/timeline-check.mjs && node scripts/photomap-check.mjs && node scripts/backup-check.mjs && node scripts/oplog-check.mjs && node scripts/conv-check.mjs && node scripts/announce-check.mjs && node scripts/crop-check.mjs && node scripts/zoom-check.mjs && node scripts/handson-check.mjs && node scripts/convtitle-check.mjs && node scripts/next-check.mjs && vite build",
     "preview": "vite preview"
   },
   "type": "module",

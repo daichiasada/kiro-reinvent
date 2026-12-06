@@ -85,6 +85,10 @@ export interface RecoData {
   model?: string;
   latencyMs?: number;
   error?: string;
+  /** Issue #28: made from a captions run (interest = the topics, titles = the sessions shown, adopted = how many were shown). */
+  src?: 'captions';
+  captionsAt?: number;
+  keynote?: string;
 }
 export interface ReportData {
   /** memo: メモ画面の報告書. draft: タイムラインの AI 下書き. export: 書き出し. */

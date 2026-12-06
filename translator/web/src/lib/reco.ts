@@ -329,7 +329,7 @@ export function hop(a: AppEvent, b: AppEvent): (Hop & { ok: boolean }) {
 
 export const overlaps = (a: AppEvent, b: AppEvent) => startMs(a) < endMs(b) && startMs(b) < endMs(a);
 /** Long all-day items (Expo, showcases) never conflict, as in events.ts. */
-const blocks = (e: AppEvent) => e.type !== 'expo' && endMs(e) - startMs(e) <= 4 * 3_600_000;
+export const blocks = (e: AppEvent) => e.type !== 'expo' && endMs(e) - startMs(e) <= 4 * 3_600_000;
 
 /** Events the user committed to (planned or attended) that can clash with a candidate. */
 export function fixedEvents(events: AppEvent[], plans: Map<string, Plan>): AppEvent[] {
