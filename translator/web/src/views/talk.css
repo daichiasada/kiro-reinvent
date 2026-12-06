@@ -29,7 +29,10 @@
 .mic.live .mic-icon { background: var(--color-error); color: var(--color-background-body); }
 .mic.live .mic-icon::before { opacity: 0.35; }
 .mic-label { font-size: var(--font-size-base); text-wrap: balance; text-align: start; min-width: 0; }
-.mic.big { padding: var(--spacing-2); margin: 0; min-height: 0; }
+.mic.big { padding: 0; margin: 0; min-height: 0; flex: none; box-sizing: border-box; inline-size: 3rem; block-size: 3rem; }
+/* Issue #32: the start/stop button is the same size as the photo button (3rem). The icon fills the button inside a
+   thin ring; the level ring (the icon's ::before) still grows with --level around it. */
+.mic.big .mic-icon { inline-size: 2.5rem; block-size: 2.5rem; }
 
 /* ---------- Conversation ---------- */
 .conv { height: 100%; display: flex; flex-direction: column; }
@@ -109,8 +112,8 @@
 .captions.focus .cap-mode, .captions.focus .zoom-ctl, .captions.focus .toolbar > :not([data-testid='cap-ar']), .captions.focus .captions-footer > :not(.mic):not(.cap-photo), .captions.focus .cap-photo .cap-thumb-box, .captions.focus .cap-photo .astryx-badge { display: none; }
 .captions.focus .toolbar { inset-block-start: max(var(--spacing-2), env(safe-area-inset-top)); inset-inline: var(--spacing-2) auto; overflow: visible; }
 .captions.focus .toolbar > [data-testid='cap-ar'] { background: color-mix(in oklab, var(--color-background-body) 55%, transparent); }
-.captions.focus .captions-footer > .cap-photo { flex: none; margin-inline-start: var(--spacing-3); }
-.captions.focus .captions-footer { background: transparent; border: 0; justify-content: center; padding-block: var(--spacing-2) max(var(--spacing-2), env(safe-area-inset-bottom)); }
+.captions.focus .captions-footer > .cap-photo { flex: none; }
+.captions.focus .captions-footer { background: transparent; border: 0; justify-content: space-between; padding-block: var(--spacing-2) max(var(--spacing-2), env(safe-area-inset-bottom)); }
 .captions.focus .floating-note { inset-block-start: 4rem; }
 .captions.focus .subs { max-height: 75%; }
 .cap-focus-exit { position: absolute; inset-block-start: max(var(--spacing-2), env(safe-area-inset-top)); inset-inline-end: var(--spacing-2); z-index: 6; opacity: 0.7; }
@@ -153,7 +156,13 @@ html[data-cap-focus] .tabbar, html[data-cap-focus] .page-title { display: none; 
 .captions-footer { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); padding: var(--spacing-3) var(--spacing-4); background: var(--color-background-surface); border-block-start: var(--border-width, 1px) solid var(--color-border); }
 .status { flex: 1 1 0; min-width: 0; display: flex; }
 .status > * { max-width: 100%; }
-.captions-footer > :last-child { flex: 1 1 0; display: flex; justify-content: flex-end; }
+/* Issue #32: start/stop at the left edge, the photo button at the right edge, so they are never next to each other.
+   Between them: the status badge and history button, then the clear button (kept off both ends). The DOM order is unchanged. */
+.captions-footer > .mic { order: 1; }
+.captions-footer > .status { order: 2; flex: 0 1 auto; }
+.captions-footer > [data-testid='cap-clear'] { order: 3; margin-inline: auto; }
+.captions-footer > .cap-photo { order: 4; }
+.captions-footer > :last-child { flex: none; display: flex; justify-content: flex-end; }
 
 /* ---------- Camera translate ---------- */
 .camera { height: 100%; position: relative; display: flex; flex-direction: column; }
@@ -331,7 +340,7 @@ html[data-crop-open] .tabbar { display: none; }
 .captions.focus:not(.sideways) .subs > .sub-line:first-child { margin-block-start: auto; }
 .captions.focus:not(.sideways) .subs.history { max-height: none; }
 .captions.focus:not(.sideways) .subs .empty-note { margin-block-start: auto; }
-.captions.focus:not(.sideways) .captions-footer { inline-size: 58%; box-sizing: border-box; padding-inline: var(--spacing-2); }
+.captions.focus:not(.sideways) .captions-footer { inline-size: 58%; box-sizing: border-box; padding-inline: var(--spacing-3); }
 .captions.focus:not(.sideways) .cap-toast { inset-inline: var(--spacing-2) 44%; max-inline-size: none; }
 .captions.focus:not(.sideways) .floating-note { inline-size: 56%; }
 @media (orientation: landscape) and (max-height: 520px) {

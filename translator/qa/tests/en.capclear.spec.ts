@@ -15,8 +15,9 @@ test('US140 字幕のクリアは、写真を撮るボタンから離れてい�
   const clearBox = (await page.getByTestId('cap-clear').boundingBox())!;
   const photoBox = (await page.getByTestId('cap-photo').boundingBox())!;
   const micBox = (await page.getByTestId('cap-toggle').boundingBox())!;
-  expect(clearBox.x).toBeLessThan(micBox.x); // クリア sits before the mic button
-  expect(photoBox.x).toBeGreaterThan(micBox.x); // 写真を撮る sits after it, so the mic separates them
+  // Issue #32: start/stop is at the left edge, 写真を撮る at the right edge; クリア sits between them, away from both.
+  expect(clearBox.x).toBeGreaterThan(micBox.x + micBox.width + 16);
+  expect(photoBox.x).toBeGreaterThan(clearBox.x + clearBox.width + 16);
   await shot(page, '140-footer');
 
   // Cancelling leaves the subtitles on screen.
