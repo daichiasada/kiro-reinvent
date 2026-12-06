@@ -1,5 +1,5 @@
-import { ZoomImage } from '../ui/ZoomFrame';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { OverlayIconButton, ZoomImage } from '../ui/ZoomFrame';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { errorMessage } from '../lib/aws';
 import {
   createReport, defaultTitle, deleteEntry, deleteReport, getCurrentReportId, getMemoDraft, getReport, listEntries, listReports, newId,
@@ -250,9 +250,15 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
                 <EntryField label="メモ" initial={e.text ?? ''} multiline onCommit={(v) => update(e, { text: v })} />
               ) : (
                 <>
-                  <Thumb blob={e.photo!} />
-                  <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop(e)} data-testid="memo-entry-crop" />
-                  <RestoreOriginalButton id={e.id} refresh={e.rev ?? 0} testId="memo-entry-restore" onRestored={() => void reload()} />
+                  <Thumb
+                    blob={e.photo!}
+                    actions={
+                      <>
+                        <RestoreOriginalButton id={e.id} refresh={e.rev ?? 0} testId="memo-entry-restore" iconOnly onRestored={() => void reload()} />
+                        <OverlayIconButton icon="crop" label="トリミング" onClick={() => setCrop(e)} testId="memo-entry-crop" />
+                      </>
+                    }
+                  />
                   <CaptionField
                     id={e.id}
                     initial={e.caption ?? ''}
@@ -416,12 +422,12 @@ function CaptionField({ id, initial, activeId, setActiveId, mainRecording, onCom
   );
 }
 
-function Thumb({ blob }: { blob: Blob }) {
+function Thumb({ blob, actions }: { blob: Blob; actions: ReactNode }) {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     const u = URL.createObjectURL(blob);
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [blob]);
-  return url ? <ZoomImage className="entry-photo" src={url} alt="メモの写真" /> : null;
+  return url ? <ZoomImage className="entry-photo" src={url} alt="メモの写真" actions={actions} /> : null;
 }

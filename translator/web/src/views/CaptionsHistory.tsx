@@ -11,7 +11,7 @@ import { when } from '../lib/history';
 import { getCaptionText, listOps, whenIdle } from '../lib/oplog/log';
 import type { CaptionLine, CaptionsData, OpRecord } from '../lib/oplog/types';
 import { AppIcon, iconEl } from '../ui/icons';
-import { ZoomImage } from '../ui/ZoomFrame';
+import { OverlayIconButton, ZoomImage } from '../ui/ZoomFrame';
 import { NextSessions } from './NextSessions';
 import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
 
@@ -161,9 +161,17 @@ function RunDetail({ id, onBack, startNext }: { id: string; onBack: () => void; 
         <div className="cap-hist-photos" data-testid="cap-hist-photos">
           {photos.map((p, i) => (
             <span key={p.id} className="cap-hist-photo-box">
-              <ZoomImage className="cap-hist-photo" src={p.url} alt={`字幕中の写真 ${i + 1}`} />
-              <Button label="トリミング" size="sm" variant="secondary" onClick={() => setCrop({ id: p.id })} data-testid="cap-hist-crop-btn" />
-              <RestoreOriginalButton id={p.id} refresh={reloaded} testId="cap-hist-restore-btn" onRestored={() => setReloaded((n) => n + 1)} />
+              <ZoomImage
+                className="cap-hist-photo"
+                src={p.url}
+                alt={`字幕中の写真 ${i + 1}`}
+                actions={
+                  <>
+                    <RestoreOriginalButton id={p.id} refresh={reloaded} testId="cap-hist-restore-btn" iconOnly onRestored={() => setReloaded((n) => n + 1)} />
+                    <OverlayIconButton icon="crop" label="トリミング" onClick={() => setCrop({ id: p.id })} testId="cap-hist-crop-btn" />
+                  </>
+                }
+              />
             </span>
           ))}
         </div>

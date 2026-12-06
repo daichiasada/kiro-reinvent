@@ -11,7 +11,7 @@ import './zoom.css';
  *  - `corner`: only a zoom button in the corner is, for photos that carry their own tap targets (AR labels).
  * `src` is what the Lightbox shows (pass the full-size image, not a thumbnail, when there is one).
  */
-export function ZoomFrame({ src, alt, mode = 'cover', className, children }: { src: string; alt: string; mode?: 'cover' | 'corner'; className?: string; children: ReactNode }) {
+export function ZoomFrame({ src, alt, mode = 'cover', className, children, actions }: { src: string; alt: string; mode?: 'cover' | 'corner'; className?: string; children: ReactNode; actions?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <span className={`zoom-frame ${className ?? ''}`}>
@@ -19,6 +19,7 @@ export function ZoomFrame({ src, alt, mode = 'cover', className, children }: { s
       <button type="button" className={`zoom-hit ${mode}`} aria-label={`${alt} を拡大`} onClick={() => setOpen(true)} data-testid="zoom-open">
         <span className="zoom-badge" aria-hidden="true"><AppIcon name="zoomIn" size={16} /></span>
       </button>
+      {actions && <span className="zoom-actions">{actions}</span>}
       {/* Portalled to <body>: a photo here can sit inside a BottomSheet (itself a <dialog>), and a nested
           <dialog> does not out-rank its ancestor dialog for hit-testing, so the viewer would be unclickable. */}
       {open && createPortal(<Lightbox isOpen onOpenChange={setOpen} media={{ src, alt }} hasZoom />, document.body)}
@@ -26,10 +27,19 @@ export function ZoomFrame({ src, alt, mode = 'cover', className, children }: { s
   );
 }
 
-/** A plain <img> that can be zoomed (tap the photo). */
-export function ZoomImage({ src, alt, className, fullSrc, testId }: { src: string; alt: string; className?: string; fullSrc?: string; testId?: string }): ReactNode {
+/** A 40px icon-only button that sits inside a ZoomFrame's `actions` cluster, next to the zoom badge. */
+export function OverlayIconButton({ icon, label, onClick, testId, busy }: { icon: 'crop' | 'undo'; label: string; onClick: () => void; testId: string; busy?: boolean }): ReactNode {
   return (
-    <ZoomFrame src={fullSrc ?? src} alt={alt}>
+    <button type="button" className="zoom-action" aria-label={label} title={label} disabled={busy} onClick={onClick} data-testid={testId}>
+      <span className="zoom-badge static" aria-hidden="true"><AppIcon name={icon} size={16} /></span>
+    </button>
+  );
+}
+
+/** A plain <img> that can be zoomed (tap the photo). */
+export function ZoomImage({ src, alt, className, fullSrc, testId, actions }: { src: string; alt: string; className?: string; fullSrc?: string; testId?: string; actions?: ReactNode }): ReactNode {
+  return (
+    <ZoomFrame src={fullSrc ?? src} alt={alt} actions={actions}>
       <img className={className} src={src} alt={alt} draggable={false} data-testid={testId} />
     </ZoomFrame>
   );

@@ -8,7 +8,7 @@
  */
 import { Icon } from '@astryxdesign/core/Icon';
 import {
-  AArrowDown, AArrowUp, ArrowLeft, BedDouble, Building2, ExternalLink, Image as ImageIcon, Undo2, VolumeOff, CalendarDays, Camera, Captions, Check, Copy, Download, Ellipsis, Eye, EyeOff, FileText,
+  AArrowDown, AArrowUp, ArrowLeft, BedDouble, Building2, ExternalLink, Image as ImageIcon, Undo2, Crop, VolumeOff, CalendarDays, Camera, Captions, Check, Copy, Download, Ellipsis, Eye, EyeOff, FileText,
   History, Info, Languages, Layers, Lock, LogOut, MapPin, MessageCircle, Mic, MicOff, Navigation,
   NotebookPen, Pencil, Play, Plus, RefreshCw, Route, Save, ScanText, Search, Send, Share2, Sparkles,
   Square, Star, Ticket, Trash2, TriangleAlert, Users, Volume2, X,
@@ -28,7 +28,7 @@ const glyphs = {
   captions: Captions, navigate: Navigation, star: Star, scan: ScanText, download: Download,
   edit: Pencil, info: Info, warning: TriangleAlert, route: Route, refresh: RefreshCw, file: FileText,
   eye: Eye, eyeOff: EyeOff, volumeOff: VolumeOff, textSmaller: AArrowDown, textLarger: AArrowUp, back: ArrowLeft,
-  image: ImageIcon, undo: Undo2, external: ExternalLink,
+  image: ImageIcon, undo: Undo2, crop: Crop, external: ExternalLink,
   arrowRight: ArrowRight, chevronDown: ChevronDown, chevronUp: ChevronUp, clock: Clock, walk: Footprints, enter: LogIn,
   map: MapIcon, medal: Medal, pause: Pause, settings: SlidersHorizontal, trophy: Trophy, upload: Upload, zoomIn: ZoomIn, zoomOut: ZoomOut,
   timeline: Milestone, hotel: BedDouble, idea: Lightbulb, database: Database, headphones: Headphones, zap: Zap, rotate: RotateCw, megaphone: Megaphone, vibrate: Vibrate, link: Link, monitor: Monitor, maximize: Maximize, minimize: Minimize,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
+import { OverlayIconButton } from '../ui/ZoomFrame';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { cropSource, isFullCrop, loadPhotoEntry, replaceCaptionPhoto, restoreCaptionPhoto } from '../lib/captionPhoto';
 import { errorMessage } from '../lib/aws';
@@ -53,7 +54,7 @@ export function PhotoCropper({ id, onDone }: { id: string; onDone: (replaced?: B
 }
 
 /** 元に戻す: shown only while the entry still has its pre-crop original. `refresh` changes after a crop to re-check. */
-export function RestoreOriginalButton({ id, refresh = 0, onRestored, testId }: { id: string; refresh?: number; onRestored: (blob?: Blob) => void; testId: string }) {
+export function RestoreOriginalButton({ id, refresh = 0, onRestored, testId, iconOnly }: { id: string; refresh?: number; onRestored: (blob?: Blob) => void; testId: string; iconOnly?: boolean }) {
   const [has, setHas] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -63,28 +64,26 @@ export function RestoreOriginalButton({ id, refresh = 0, onRestored, testId }: {
     return () => { alive = false; };
   }, [id, refresh]);
   if (!has && !err) return null;
+  const doRestore = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const b = await restoreCaptionPhoto(id);
+      setHas(false);
+      onRestored(b);
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <>
-      <Button
-        label="元に戻す"
-        size="sm"
-        variant="secondary"
-        isLoading={busy}
-        onClick={async () => {
-          setBusy(true);
-          setErr(null);
-          try {
-            const b = await restoreCaptionPhoto(id);
-            setHas(false);
-            onRestored(b);
-          } catch (e) {
-            setErr(errorMessage(e));
-          } finally {
-            setBusy(false);
-          }
-        }}
-        data-testid={testId}
-      />
+      {iconOnly ? (
+        <OverlayIconButton icon="undo" label="元に戻す" busy={busy} onClick={() => void doRestore()} testId={testId} />
+      ) : (
+        <Button label="元に戻す" size="sm" variant="secondary" isLoading={busy} onClick={doRestore} data-testid={testId} />
+      )}
       {err && <span role="alert" data-testid={`${testId}-error`}>{err}</span>}
     </>
   );

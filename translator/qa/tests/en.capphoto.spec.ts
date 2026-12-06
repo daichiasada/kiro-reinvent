@@ -537,3 +537,58 @@ test('US183 書き出しと共有には、トリミング後の写真だけが�
   expect(Math.abs(ratio - c1.w / c1.h), 'exported picture is the displayed (cropped) one').toBeLessThan(0.02);
   expect(Math.abs(ratio - orig.w / orig.h), 'not the original frame').toBeGreaterThan(0.1);
 });
+
+// ---- Issue #29: the crop and undo actions are icons inside the thumbnail, next to the zoom icon (no labelled buttons) ----
+for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }]) {
+  test(`US205 メモの写真のトリミングは、サムネイル内の拡大アイコンの隣のアイコン (${vp.width}px)`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(vp);
+    await seedPhoto(page);
+    const [orig] = await entryRows(page);
+    await openMemoPhoto(page);
+    const entry = page.getByTestId('memo-entry');
+    await expect(entry.getByRole('button', { name: 'トリミング', exact: true })).toHaveCount(1);
+    expect(await entry.getByText('トリミング', { exact: true }).count(), 'no visible text label').toBe(0);
+    await expect(entry.getByText('元に戻す', { exact: true })).toHaveCount(0);
+
+    const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+    const thumb = (await entry.locator('.zoom-frame').boundingBox())!;
+    const crop = await box('memo-entry-crop');
+    const zoomBadge = (await entry.getByTestId('zoom-open').locator('.zoom-badge').boundingBox())!;
+    for (const b of [crop]) {
+      expect(b.width).toBeGreaterThanOrEqual(40);
+      expect(b.height).toBeGreaterThanOrEqual(40);
+      expect(b.x).toBeGreaterThanOrEqual(thumb.x);
+      expect(b.y).toBeGreaterThanOrEqual(thumb.y);
+      expect(b.x + b.width).toBeLessThanOrEqual(thumb.x + thumb.width + 0.5);
+      expect(b.y + b.height).toBeLessThanOrEqual(thumb.y + thumb.height + 0.5);
+    }
+    expect(crop.x + crop.width, 'does not overlap the zoom icon').toBeLessThanOrEqual(zoomBadge.x + 0.5);
+    expect(crop.width * crop.height, 'does not cover the thumbnail').toBeLessThan(thumb.width * thumb.height * 0.1);
+    await shot(page, `205-memo-icons-${vp.width}`);
+    await checkLayout(page, `memo-photo-icons-${vp.width}`);
+
+    // The image body still opens the zoom.
+    await entry.getByTestId('zoom-open').click({ position: { x: 20, y: 20 } });
+    await expect(page.getByRole('dialog').last()).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.getByTestId('memo-entry-crop').click();
+    await expect(page.getByTestId('memo-crop')).toBeVisible();
+    await dragCrop(page);
+    await page.getByTestId('cap-review-save').click();
+    await expect(page.getByTestId('memo-crop')).toHaveCount(0);
+
+    const undo = await box('memo-entry-restore');
+    const crop2 = await box('memo-entry-crop');
+    expect(undo.width).toBeGreaterThanOrEqual(40);
+    expect(undo.height).toBeGreaterThanOrEqual(40);
+    expect(undo.x + undo.width, 'undo and crop do not overlap').toBeLessThanOrEqual(crop2.x + 0.5);
+    await expect(page.getByTestId('memo-entry-restore')).toHaveAttribute('aria-label', '元に戻す');
+    await shot(page, `205-memo-cropped-${vp.width}`);
+    await page.getByTestId('memo-entry-restore').click();
+    await expect(page.getByTestId('memo-entry-restore')).toHaveCount(0);
+    const [back] = await entryRows(page);
+    expect(back.hash).toBe(orig.hash);
+  });
+}
