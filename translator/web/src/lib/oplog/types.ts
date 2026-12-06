@@ -106,7 +106,18 @@ export interface ReportData {
 }
 
 export interface CaptionLine { at: number; en: string; ja: string }
-export interface CaptionText { id: string; at: number; lines: CaptionLine[]; bytes: number }
+/** Issue #30: 字幕の要約. Optional field of the caption text row (so it is deleted, pruned and backed up with it; old readers ignore it). */
+export interface CaptionSummary {
+  overview: string;
+  points: string[];
+  /** Announced products / features. */
+  notes: string[];
+  createdAt: number;
+  model: string;
+  /** Made from selected lines only (a long talk). */
+  sampled: boolean;
+}
+export interface CaptionText { id: string; at: number; lines: CaptionLine[]; bytes: number; summary?: CaptionSummary }
 
 export const MAX_OPS = 5000;
 export const MAX_TEXT_BYTES = 2_000_000;

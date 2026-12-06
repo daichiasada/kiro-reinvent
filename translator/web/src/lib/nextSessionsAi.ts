@@ -11,7 +11,7 @@ import { type Excerpt, type NextPool, type ValidNext, NEXT_TOOL, nextRequest, pa
 const TIMEOUT_MS = 45_000;
 
 /** The caller's signal plus a timeout. AbortSignal.any is missing on older Safari: there the caller's signal alone is used. */
-function withTimeout(signal?: AbortSignal): AbortSignal | undefined {
+export function withTimeout(signal?: AbortSignal): AbortSignal | undefined {
   const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
   if (!signal) return timeout;
   if (!timeout || typeof AbortSignal.any !== 'function') return signal;

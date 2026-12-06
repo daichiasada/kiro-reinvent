@@ -14,6 +14,7 @@ import { AppIcon, iconEl } from '../ui/icons';
 import { OverlayIconButton, ZoomImage } from '../ui/ZoomFrame';
 import { NextSessions } from './NextSessions';
 import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
+import { SummaryPanel } from './CaptionSummary';
 
 /** One past captions run: the op-log record plus its saved lines (undefined = switch was off, or the text was pruned). */
 interface Run { rec: OpRecord; lines: CaptionLine[] }
@@ -24,10 +25,14 @@ const dataOf = (rec: OpRecord) => rec.data as unknown as CaptionsData;
 /** Pure: the text copied from a run (Japanese, then English, a blank line between lines). Same shape as the live コピー. */
 export const runText = (lines: CaptionLine[]) => lines.map((l) => `${l.ja}\n${l.en}`).join('\n\n');
 
+/** Issue #30: the run on the captions screen right now (or the one that just stopped), summarized from what has been heard so far. */
+export interface LiveRun { id: string; at: number; getLines: () => CaptionLine[] }
+
 /** Issue #22: 過去の字幕. Read-only view of the captions runs already kept in the operation log (and their photos). */
-export function CaptionsHistory(props: { isOpen: boolean; onOpenChange: (o: boolean) => void; openRun?: { id: string; next: boolean } | null }) {
+export function CaptionsHistory(props: { isOpen: boolean; onOpenChange: (o: boolean) => void; openRun?: { id: string; next: boolean } | null; live?: LiveRun }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [startNext, setStartNext] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
   // Each opening remounts the list so a run saved a moment ago shows up (the sheet stays mounted while closed).
   const [opened, setOpened] = useState(0);
   useEffect(() => {
@@ -35,17 +40,38 @@ export function CaptionsHistory(props: { isOpen: boolean; onOpenChange: (o: bool
       // Issue #28: the captions screen can open one run straight at 次のセッション (after the captions stop).
       setOpenId(props.openRun?.id ?? null);
       setStartNext(!!props.openRun?.next);
+      setLiveOpen(false);
       setOpened((n) => n + 1);
     }
   }, [props.isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <BottomSheet isOpen={props.isOpen} onOpenChange={props.onOpenChange} label="過去の字幕" height="tall">
-      {props.isOpen && (openId ? <RunDetail key={openId} id={openId} startNext={startNext} onBack={() => { setOpenId(null); setStartNext(false); }} /> : <RunList key={opened} onOpen={setOpenId} />)}
+      {props.isOpen && (liveOpen && props.live ? (
+        <LiveSummary live={props.live} onBack={() => setLiveOpen(false)} />
+      ) : openId ? (
+        <RunDetail key={openId} id={openId} startNext={startNext} onBack={() => { setOpenId(null); setStartNext(false); }} />
+      ) : (
+        <RunList key={opened} onOpen={setOpenId} onLive={props.live && props.live.getLines().length ? () => setLiveOpen(true) : undefined} />
+      ))}
     </BottomSheet>
   );
 }
 
-function RunList({ onOpen }: { onOpen: (id: string) => void }) {
+function LiveSummary({ live, onBack }: { live: LiveRun; onBack: () => void }) {
+  return (
+    <div className="sheet-col" data-testid="cap-live-sum">
+      <div className="sheet-head">
+        <span className="with-icon">
+          <IconButton label="一覧に戻る" icon={iconEl('back')} onClick={onBack} data-testid="cap-live-sum-back" />
+          <Heading level={3}>いまの字幕を要約</Heading>
+        </span>
+      </div>
+      <SummaryPanel runId={live.id} runAt={live.at} getLines={live.getLines} />
+    </div>
+  );
+}
+
+function RunList({ onOpen, onLive }: { onOpen: (id: string) => void; onLive?: () => void }) {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -66,6 +92,9 @@ function RunList({ onOpen }: { onOpen: (id: string) => void }) {
         <AppIcon name="lock" size={16} />
         <Text size="sm" color="secondary" textWrap="pretty">字幕を止めるたびに、このスマホの中に本文を残しています (音声は保存しません)。新しい順です。</Text>
       </span>
+      {onLive && (
+        <Button label="いまの字幕を要約" icon={iconEl('sparkles')} variant="secondary" onClick={onLive} data-testid="cap-live-sum-open" />
+      )}
       {!runs && <Spinner label="読み込み中" />}
       {runs?.length === 0 && (
         <div className="empty-note" data-testid="cap-hist-empty">
@@ -150,6 +179,7 @@ function RunDetail({ id, onBack, startNext }: { id: string; onBack: () => void; 
       </div>
       {rec && d && <Text size="sm" color="secondary">{`${minutes(rec)}分 ・ ${d.lines} 行${rec.recovered ? ' ・ 途中で中断' : ''}${lines && lines.length < d.lines ? ` ・ 保存されているのは新しい ${lines.length} 行` : ''}`}</Text>}
       {!lines && <Spinner label="読み込み中" />}
+      {!!lines?.length && rec && <SummaryPanel runId={id} runAt={rec.at} getLines={() => lines} />}
       {!!lines?.length && (
         <div className="sheet-actions">
           <Button label={copied ? 'コピー済' : 'コピー'} icon={iconEl(copied ? 'check' : 'copy')} onClick={() => void copy()} data-testid="cap-hist-copy" />

@@ -6,6 +6,8 @@ import { Fragment, useEffect, useState } from 'react';
 import { run } from '../lib/db';
 import { openTab } from '../lib/events';
 import { minutesOf } from '../lib/oplog/group';
+import { readSummary } from '../lib/captionSummary';
+import { SummaryBody } from './CaptionSummary';
 import { getCaptionText } from '../lib/oplog/log';
 import type { AnnounceData, CaptionText, CaptionsData, RecoData, ReportData, TranslateData, VoiceData } from '../lib/oplog/types';
 import { fmtTime } from '../lib/timeline/time';
@@ -116,6 +118,12 @@ function CaptionsBody({ item, d, id, dur, recovered, onOpen }: { item: TimelineI
   return (
     <section className="tl-section" data-testid="tl-op-captions">
       <Facts rows={[['時間', dur], ['字幕の行数', `${d.lines} 行`], ['AR カメラ', d.ar ? '使った' : '使わなかった'], ['写真', item.links?.length ? `${item.links.length} 枚` : undefined], ['終わり方', recovered ? '途中で中断 (最後の保存時刻まで)' : undefined]]} />
+      {readSummary(text?.summary) && (
+        <div className="tl-optext" data-testid="tl-op-summary">
+          <Heading level={4}>要約</Heading>
+          <SummaryBody s={readSummary(text?.summary)!} />
+        </div>
+      )}
       {text === undefined ? null : text && text.lines.length > 0 ? (
         <div className="tl-optext" data-testid="tl-op-text">
           <Heading level={4}>字幕の本文</Heading>

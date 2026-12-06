@@ -1,4 +1,4 @@
-import { MAX_OPS, MAX_TEXT_BYTES, type CaptionText, type OpRecord } from './types';
+import { MAX_OPS, MAX_TEXT_BYTES, type CaptionSummary, type CaptionText, type OpRecord } from './types';
 import { putMissingIn } from '../idbUtil';
 
 /**
@@ -49,7 +49,22 @@ function run<T>(store: Store, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
 export const putOp = (r: OpRecord) => run('ops', 'readwrite', (s) => void s.put(r));
 export const listOpRecords = () => run<OpRecord[]>('ops', 'readonly', (s) => s.getAll());
 export const getText = (id: string) => run<CaptionText | undefined>('texts', 'readonly', (s) => s.get(id));
-export const putText = (t: CaptionText) => run('texts', 'readwrite', (s) => void s.put(t));
+/** Saves the text. In the same transaction, a summary already stored for this id is kept (the 30 s save must not erase it). */
+export const putText = (t: CaptionText) => run('texts', 'readwrite', (s) => {
+  const g = s.get(t.id);
+  g.onsuccess = () => {
+    const old = g.result as CaptionText | undefined;
+    s.put(old?.summary && !t.summary ? { ...t, summary: old.summary } : t);
+  };
+});
+/** Issue #30: adds or replaces the summary of one run (creates the text row, with no lines yet, when the run has none). */
+export const putSummary = (id: string, at: number, summary: CaptionSummary) => run('texts', 'readwrite', (s) => {
+  const g = s.get(id);
+  g.onsuccess = () => {
+    const old = g.result as CaptionText | undefined;
+    s.put({ id, at: old?.at ?? at, lines: old?.lines ?? [], bytes: old?.bytes ?? 0, summary });
+  };
+});
 
 /** Deletes records and their caption text. */
 export async function deleteOpIds(ids: string[]) {

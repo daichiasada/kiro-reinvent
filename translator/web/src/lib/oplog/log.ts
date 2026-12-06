@@ -1,7 +1,7 @@
-import { deleteAllOps as deleteAllOpsDb, deleteAllTexts, deleteOpIds, getText, listOpRecords, prune, putOp, putText } from './db';
+import { deleteAllOps as deleteAllOpsDb, deleteAllTexts, deleteOpIds, getText, listOpRecords, prune, putOp, putSummary, putText } from './db';
 import { closeUnfinished } from './group';
 import { captionTextEnabled, oplogEnabled } from './settings';
-import { MAX_TEXT_BYTES_PER_SESSION, OPLOG_SCHEMA_VERSION, type CaptionLine, type CaptionText, type OpKind, type OpRecord } from './types';
+import { MAX_TEXT_BYTES_PER_SESSION, OPLOG_SCHEMA_VERSION, type CaptionLine, type CaptionSummary, type CaptionText, type OpKind, type OpRecord } from './types';
 
 /**
  * Recording API. Every function here is fire and forget: it returns at once, never throws and never rejects,
@@ -99,6 +99,15 @@ export function saveCaptionText(id: string, lines: CaptionLine[], at: number) {
     const t: CaptionText = { id, at, lines: kept, bytes };
     enqueue(() => putText(t));
   } catch { /* ignore */ }
+}
+
+/**
+ * Issue #30: keeps the summary with the run's caption text (same switch, same deletion). Resolves true when it was stored,
+ * false when it was not (log or caption text switched off, run deleted, storage failed). Never rejects.
+ */
+export function saveCaptionSummary(id: string, at: number, s: CaptionSummary): Promise<boolean> {
+  if (!id || !oplogEnabled() || !captionTextEnabled() || dropped.has(id)) return Promise.resolve(false);
+  return ordered(async () => { await putSummary(id, at, s); return true; }).catch(() => false);
 }
 
 // ---- readers and deleters (used by screens, which handle errors themselves) ----

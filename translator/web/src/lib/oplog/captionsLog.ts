@@ -11,7 +11,7 @@ export interface CaptionsSnapshot {
 }
 
 /** The function that ends the log, plus `flush` to save now (used right after a photo so the link is not lost). */
-export type CaptionsLogHandle = (() => void) & { flush: () => void; id: string };
+export type CaptionsLogHandle = (() => void) & { flush: () => void; id: string; at: number };
 
 /**
  * Logs one captions session. Call when the captions start; call the returned function when they stop.
@@ -40,5 +40,5 @@ export function logCaptions(snap: () => CaptionsSnapshot): CaptionsLogHandle {
     window.removeEventListener('pagehide', hide);
     write(true);
   };
-  return Object.assign(stop, { flush: () => write(false), id });
+  return Object.assign(stop, { flush: () => write(false), id, at });
 }

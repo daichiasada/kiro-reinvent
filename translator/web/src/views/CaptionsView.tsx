@@ -117,6 +117,8 @@ export function CaptionsView() {
   }, [live.items]);
   const photoIds = useRef<string[]>([]);
   const logRef = useRef<CaptionsLogHandle | null>(null);
+  // Issue #30: kept after the run stops so the summary can still be saved with it.
+  const lastRun = useRef<{ id: string; at: number } | null>(null);
   useEffect(() => {
     if (!running) return;
     seen.current = new Map();
@@ -125,6 +127,7 @@ export function CaptionsView() {
     setNextRun(null);
     const h = logCaptions(() => ({ lines: [...seen.current.values()], ar: cameraRef.current, photoIds: photoIds.current }));
     logRef.current = h;
+    lastRun.current = { id: h.id, at: h.at };
     return () => {
       logRef.current = null;
       h();
@@ -336,7 +339,7 @@ export function CaptionsView() {
           {shots > 0 && <Badge variant="teal" label={String(shots)} data-testid="cap-photo-count" />}
         </span>
       </div>
-      <CaptionsHistory isOpen={past} onOpenChange={(o) => { setPast(o); if (!o) setOpenRun(null); }} openRun={openRun} />
+      <CaptionsHistory isOpen={past} onOpenChange={(o) => { setPast(o); if (!o) setOpenRun(null); }} openRun={openRun} live={{ id: lastRun.current?.id ?? '', at: lastRun.current?.at ?? Date.now(), getLines: () => [...seen.current.values()] }} />
       <AlertDialog
         isOpen={clearConfirm}
         onOpenChange={setClearConfirm}
