@@ -1,7 +1,64 @@
-/* 共有リンク viewer (Issue #4). Reuses views/timeline.css class names (.tl-list, .tl-row, .tl-body, .tl-photo, ...)
-   via the shared TimelineParts components; this file only adds the page-level layout around them. */
+/* 共有リンク viewer (Issue #4) and 参照モード (Issue #35). Reuses views/timeline.css class names (.tl-list, .tl-row, .tl-body, ...)
+   via the shared TimelineParts components; this file adds the page-level layout, PC layout, lightbox and print rules.
+   No external fonts, images or scripts. */
 .share-center { display: flex; align-items: center; justify-content: center; min-height: 100dvh; padding: var(--spacing-4); }
+.share-gate { display: flex; flex-direction: column; gap: var(--spacing-3); width: min(100%, 24rem); }
 .share-app { max-width: 48rem; margin-inline: auto; padding: var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-3); }
 .share-head { display: flex; flex-direction: column; gap: var(--spacing-1); margin-block-end: var(--spacing-2); }
+.share-desc { white-space: pre-wrap; }
+.share-controls { display: flex; flex-direction: column; gap: var(--spacing-2); }
+.share-filters { display: flex; flex-wrap: wrap; gap: var(--spacing-1); }
+.share-layout { display: flex; flex-direction: column; gap: var(--spacing-3); }
+.share-main { display: flex; flex-direction: column; gap: var(--spacing-4); min-width: 0; }
+.share-day { display: flex; flex-direction: column; gap: var(--spacing-2); }
+.share-days { display: flex; gap: var(--spacing-1); overflow-x: auto; padding-block-end: var(--spacing-1); scroll-snap-type: x proximity; }
+.share-day-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); flex: none; min-height: 2.75rem; padding-inline: var(--spacing-3); border: 1px solid var(--color-border); border-radius: var(--radius-container); cursor: pointer; scroll-snap-align: center; }
+.share-day-btn[aria-selected='true'] { background: var(--color-accent); color: var(--color-on-accent, #fff); border-color: var(--color-accent); }
+.share-day-btn:disabled { opacity: 0.4; cursor: default; }
+.share-day-btn:focus-visible, .share-thumb:focus-visible, .share-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.share-day-n { font-variant-numeric: tabular-nums; opacity: 0.8; font-size: var(--font-size-sm); }
+.share-card { cursor: default; }
+.share-thumb { all: unset; box-sizing: border-box; display: block; cursor: zoom-in; border-radius: var(--radius-container); overflow: hidden; }
+.share-thumb { min-width: 0; }
+.share-thumb img { display: block; width: 100%; height: auto; max-height: none; aspect-ratio: 1; object-fit: cover; background: var(--color-background-surface); }
+.share-sums { display: flex; flex-direction: column; gap: var(--spacing-2); }
+.share-sum { display: flex; flex-direction: column; gap: var(--spacing-1); padding: var(--spacing-3); border: 1px solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); }
+.share-sum ul { margin: 0; padding-inline-start: var(--spacing-5); }
 .share-empty { padding-block: var(--spacing-6); text-align: center; }
 .share-foot { margin-block-start: var(--spacing-6); padding-block-start: var(--spacing-3); border-block-start: 1px solid var(--color-border); }
+
+/* PC: sidebar day navigation, wider column, bigger thumbnails. */
+@media (min-width: 900px) {
+  .share-app { max-width: 80rem; padding: var(--spacing-6); }
+  .share-controls { flex-direction: row; align-items: flex-end; flex-wrap: wrap; }
+  .share-controls > :first-child { flex: 1 1 20rem; max-width: 28rem; }
+  .share-layout { flex-direction: row; align-items: flex-start; gap: var(--spacing-6); }
+  .share-days { flex-direction: column; overflow: visible; width: 12rem; flex: none; position: sticky; top: var(--spacing-4); }
+  .share-main { flex: 1; }
+  .tl-grid.share-photos { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+}
+@media (min-width: 1600px) { .share-app { max-width: 96rem; } .tl-grid.share-photos { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); } }
+
+/* Lightbox */
+.share-lb { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-3); padding: var(--spacing-4); }
+.share-lb-bg { all: unset; position: absolute; inset: 0; background: rgb(0 0 0 / 0.85); cursor: zoom-out; }
+.share-lb-img { position: relative; max-width: 100%; max-height: calc(100dvh - 8rem); object-fit: contain; border-radius: var(--radius-container); }
+.share-lb-bar { position: relative; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--spacing-2); color: #fff; }
+.share-lb-cap { max-width: 40rem; overflow-wrap: anywhere; }
+.share-btn { min-height: 2.75rem; padding-inline: var(--spacing-4); border: 1px solid rgb(255 255 255 / 0.5); border-radius: var(--radius-container); background: rgb(0 0 0 / 0.5); color: #fff; font: inherit; cursor: pointer; }
+.share-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* Print: every day, no controls, light paper colors, photos kept together with their row. */
+@media print {
+  html, body { background: #fff !important; }
+  .share-app, .share-app * { color: #000 !important; background: transparent !important; box-shadow: none !important; }
+  .share-app { max-width: none; padding: 0; }
+  .share-controls, .share-days, .share-lb, .share-foot button { display: none !important; }
+  .share-layout { display: block; }
+  .share-day { break-before: auto; margin-block-end: var(--spacing-4); }
+  .share-day-h { break-after: avoid; }
+  .tl-row, .share-sum { break-inside: avoid; content-visibility: visible; }
+  .tl-grid.share-photos { grid-template-columns: repeat(6, 1fr); }
+  .share-thumb img { aspect-ratio: auto; max-height: 6cm; object-fit: contain; }
+  .tl-card, .share-sum { border-color: #999 !important; }
+}

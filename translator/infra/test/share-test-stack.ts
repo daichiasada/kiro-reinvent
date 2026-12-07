@@ -38,6 +38,7 @@ export class ShareTestStack extends Stack {
       bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
     });
     shareFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${shareTable.tableArn}/index/byShareId`] }));
+    shareFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:UpdateItem'], resources: [shareTable.tableArn] }));
     shareFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [shareBucket.arnForObjects('share/*')] }));
     // AWS_IAM here too, but exposed to this account's own callers (no CloudFront/OAC in the throwaway test):
     // the test script below signs its request with the deploying credentials, which is fine for a one-off

@@ -2,8 +2,11 @@ import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { DeleteCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { getConfig } from '../config';
 import { ddb, myIdentityId, s3 } from './aws';
+import { readSummary } from './captionSummary';
+import { getCaptionText } from './oplog/log';
+import { REF_VERSION, hashPasscode, selectShareItems, summaryCandidates, type RefSummary, type ReferenceBlock, type ShareCategories } from './shareRef';
 import { sharePhotos } from './timeline/load';
-import { toShareItems } from './timeline/export';
+import { MAX_IMPORT_BYTES, toShareItems } from './timeline/export';
 import type { TimelineData } from './timeline/load';
 import { TIMELINE_SCHEMA_VERSION } from './timeline/types';
 import type { Override, TimelineItem } from './timeline/types';
@@ -32,6 +35,36 @@ export interface ShareRecord {
   createdAt: number;
   itemCount: number;
   photoCount: number;
+  /** 参照モード (Issue #35) fields; absent on shares made before. */
+  v?: number;
+  title?: string;
+  expiresAt?: number;
+  hasPasscode?: boolean;
+  views?: number;
+  lastViewedAt?: number;
+  summaryCount?: number;
+}
+
+export interface PublishOptions {
+  title: string;
+  description: string;
+  categories: ShareCategories;
+  passcode?: string;
+  /** Epoch ms, or undefined for no expiry. */
+  expiresAt?: number;
+  summaries: RefSummary[];
+}
+
+/** Saved caption summaries (Issue #30) of caption runs that may be shared. Summaries only, never the transcript. */
+export async function collectSummaries(items: TimelineItem[], shareHiddenIds: ReadonlySet<string>): Promise<RefSummary[]> {
+  const out: RefSummary[] = [];
+  for (const it of summaryCandidates(items, shareHiddenIds)) {
+    const t = await getCaptionText(it.ops![0].id).catch(() => undefined);
+    const s = readSummary(t?.summary);
+    if (!s) continue;
+    out.push({ id: it.id, at: it.start, ...(it.placeName ? { place: it.placeName } : {}), ...(it.sessionId ? { sessionId: it.sessionId } : {}), overview: s.overview, points: s.points, notes: s.notes });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 
 export const isShareConfigured = () => !!getConfig().shareBucket && !!getConfig().shareTable;
@@ -44,27 +77,46 @@ export async function listShares(): Promise<ShareRecord[]> {
   const r = await ddb().send(new QueryCommand({ TableName: table(), KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': await myIdentityId() } }));
   return (r.Items ?? [])
     .filter((i) => !i.revoked)
-    .map((i) => ({ shareId: i.sk as string, createdAt: i.createdAt as number, itemCount: i.itemCount as number, photoCount: i.photoCount as number }))
+    .map((i) => ({
+      shareId: i.sk as string, createdAt: i.createdAt as number, itemCount: i.itemCount as number, photoCount: i.photoCount as number,
+      v: i.v as number | undefined, title: i.title as string | undefined, expiresAt: i.expiresAt as number | undefined, hasPasscode: !!i.passHash,
+      views: (i.views as number | undefined) ?? 0, lastViewedAt: i.lastViewedAt as number | undefined, summaryCount: i.summaryCount as number | undefined,
+    }))
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Builds the snapshot and uploads it. Returns the share id (the viewer URL is built by the caller: /share/#<id>). */
-export async function publishShare(items: TimelineItem[], overrides: Override[], data: TimelineData): Promise<ShareRecord> {
+/**
+ * Builds the 参照モード snapshot (Issue #35) and uploads it. Only kinds listed in shareRef.CATEGORY_KINDS can enter;
+ * hidden and 共有に出さない items never do; photos only when the 写真 category is on. The Issue #4 `items` shape is kept
+ * and a `reference` block is added. The passcode never leaves this function in clear: only a salted PBKDF2 hash is stored.
+ */
+export async function publishShare(items: TimelineItem[], overrides: Override[], data: TimelineData, opts: PublishOptions): Promise<ShareRecord> {
   if (!isShareConfigured()) throw new Error('共有の機能がまだ用意されていません');
   const shareHiddenIds = new Set(overrides.filter((o) => o.shareHidden).map((o) => o.id));
-  const photos = await sharePhotos(items, data.blobs, shareHiddenIds);
-  const exportItems = toShareItems(items, photos, shareHiddenIds);
+  const selected = selectShareItems(items, shareHiddenIds, opts.categories);
+  const photos = opts.categories.photos ? await sharePhotos(selected, data.blobs, shareHiddenIds) : {};
+  const exportItems = toShareItems(selected, photos, shareHiddenIds);
+  const summaries = opts.categories.summaries ? opts.summaries : [];
+  const publishedAt = new Date().toISOString();
+  const reference: ReferenceBlock = { v: REF_VERSION, title: opts.title.trim(), description: opts.description.trim(), publishedAt, categories: opts.categories, summaries };
   const file = {
     app: 're:Translate', schema: SHARE_SCHEMA, version: TIMELINE_SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(), timezone: 'America/Los_Angeles' as const,
-    items: exportItems,
+    exportedAt: publishedAt, timezone: 'America/Los_Angeles' as const,
+    items: exportItems, reference,
   };
+  const body = JSON.stringify(file);
+  if (body.length > MAX_IMPORT_BYTES * 0.9) throw new Error('共有する内容が大きすぎます。写真のカテゴリを外すか、「共有に出さない」で減らしてください');
+  const pass = opts.passcode ? await hashPasscode(opts.passcode) : undefined;
   const shareId = crypto.randomUUID();
-  await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.json`, Body: JSON.stringify(file), ContentType: 'application/json' }));
-  const rec: ShareRecord = { shareId, createdAt: Date.now(), itemCount: exportItems.length, photoCount: Object.keys(photos).length };
+  await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.json`, Body: body, ContentType: 'application/json' }));
+  const rec: ShareRecord = { shareId, createdAt: Date.now(), itemCount: exportItems.length, photoCount: Object.keys(photos).length, v: REF_VERSION, title: reference.title, expiresAt: opts.expiresAt, hasPasscode: !!pass, views: 0, summaryCount: summaries.length };
   await ddb().send(new PutCommand({
     TableName: table(),
-    Item: { pk: await myIdentityId(), sk: shareId, byShareId: shareId, createdAt: rec.createdAt, itemCount: rec.itemCount, photoCount: rec.photoCount, revoked: false },
+    Item: {
+      pk: await myIdentityId(), sk: shareId, byShareId: shareId, createdAt: rec.createdAt, itemCount: rec.itemCount, photoCount: rec.photoCount, revoked: false,
+      v: REF_VERSION, summaryCount: summaries.length, ...(reference.title ? { title: reference.title } : {}), ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
+      ...(pass ? { passSalt: pass.salt, passHash: pass.hash, passIter: pass.iter, failCount: 0 } : {}),
+    },
   }));
   return rec;
 }

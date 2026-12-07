@@ -317,6 +317,8 @@ export class TranslatorStack extends Stack {
       bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
     });
     shareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareReadByShareId', actions: ['dynamodb:Query'], resources: [`${shareTable.tableArn}/index/byShareId`] }));
+    // 参照モード (Issue #35): view counter and passcode lockout counters on the record being served. No Put/Delete.
+    shareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareCountViews', actions: ['dynamodb:UpdateItem'], resources: [shareTable.tableArn] }));
     shareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareReadObjects', actions: ['s3:GetObject'], resources: [shareBucket.arnForObjects('share/*')] }));
     // AWS_IAM + CloudFront Origin Access Control: only CloudFront (not a bare caller) can invoke this URL, but
     // CloudFront itself needs no viewer credentials, so the public internet reaches it with a plain GET.
@@ -354,6 +356,18 @@ export class TranslatorStack extends Stack {
           },
         ],
       },
+    });
+
+    // 参照モード (Issue #35): the shared policy above forces strict-origin-when-cross-origin (override: true), which
+    // replaced the Lambda's own no-referrer on /share-api/*. This additive policy is used for that path only.
+    const shareApiHeaders = new cloudfront.ResponseHeadersPolicy(this, 'ShareApiHeaders', {
+      securityHeadersBehavior: {
+        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
+        contentTypeOptions: { override: true },
+        frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
+        referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.NO_REFERRER, override: true },
+      },
+      customHeadersBehavior: { customHeaders: [{ header: 'X-Robots-Tag', value: 'noindex, nofollow', override: true }] },
     });
 
     // re:Voice lives at /voice/ (dist/voice/index.html). Page paths under /voice/ get the voice index;
@@ -425,7 +439,7 @@ export class TranslatorStack extends Stack {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-          responseHeadersPolicy: headers,
+          responseHeadersPolicy: shareApiHeaders,
         },
       },
       errorResponses: [403, 404].map((httpStatus) => ({
@@ -452,7 +466,8 @@ export class TranslatorStack extends Stack {
       maxAge: 3600,
     });
     shareBucket.addCorsRule({
-      allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.DELETE, s3.HttpMethods.HEAD],
+      allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.DELETE, s3.HttpMethods.HEAD],
+      // GET: the viewer fetches v2 snapshots through a 5 minute presigned URL (参照モード, Issue #35).
       // appOrigin can't be referenced here: ShareBucket -> Distribution -> ShareFn URL -> ShareFn -> ShareBucket would be a
       // dependency cycle. Uploads use presigned URLs, so the signature is the real access control.
       allowedOrigins: ['https://*.cloudfront.net'],
