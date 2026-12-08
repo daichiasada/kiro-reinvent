@@ -318,7 +318,17 @@ export class TranslatorStack extends Stack {
     });
     shareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareReadByShareId', actions: ['dynamodb:Query'], resources: [`${shareTable.tableArn}/index/byShareId`] }));
     // 参照モード (Issue #35): view counter and passcode lockout counters on the record being served. No Put/Delete.
-    shareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareCountViews', actions: ['dynamodb:UpdateItem'], resources: [shareTable.tableArn] }));
+    // Only the counters the Lambda writes (views, lastViewedAt, and the passcode attempt budget failCount/failSince); it can
+    // not touch revoked, passHash, expiresAt... even if compromised. dynamodb:Attributes requires ReturnValues to be one of
+    // NONE / UPDATED_OLD / UPDATED_NEW (the Lambda uses UPDATED_NEW). `pk` and `sk` (the key) are listed because DynamoDB counts the key attributes of the request, and the conditions say
+    // attribute_exists(pk) (IAM counts attributes named in a ConditionExpression); a key attribute can not be updated anyway.
+    shareFn.addToRolePolicy(new iam.PolicyStatement({
+      sid: 'ShareCountViews', actions: ['dynamodb:UpdateItem'], resources: [shareTable.tableArn],
+      conditions: {
+        'ForAllValues:StringEquals': { 'dynamodb:Attributes': ['pk', 'sk', 'views', 'lastViewedAt', 'failCount', 'failSince'] },
+        StringEqualsIfExists: { 'dynamodb:Select': 'SPECIFIC_ATTRIBUTES', 'dynamodb:ReturnValues': ['NONE', 'UPDATED_OLD', 'UPDATED_NEW'] },
+      },
+    }));
     shareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareReadObjects', actions: ['s3:GetObject'], resources: [shareBucket.arnForObjects('share/*')] }));
     // AWS_IAM + CloudFront Origin Access Control: only CloudFront (not a bare caller) can invoke this URL, but
     // CloudFront itself needs no viewer credentials, so the public internet reaches it with a plain GET.

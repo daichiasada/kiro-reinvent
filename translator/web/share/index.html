@@ -7,6 +7,9 @@
     <meta name="color-scheme" content="dark" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
+    <!-- CSP for the read-only viewer (Issue #35): own scripts only, images from the file itself (data:) or the lightbox (blob:),
+         fetch only to this origin (/share-api) and the presigned S3 object. 'unsafe-inline' for styles only (Astryx sets inline styles). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.s3.us-west-2.amazonaws.com; base-uri 'none'; form-action 'none'" />
     <title>共有されたタイムライン - re:Translate</title>
   </head>
   <body>

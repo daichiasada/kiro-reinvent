@@ -56,6 +56,8 @@ test('US141 共有リンク: 発行したタイムラインを未認証のペー
   await page.getByTestId('tl-share-open').click();
   const sheet = page.getByTestId('tl-share-sheet');
   await expect(sheet).toBeVisible();
+  // 参照モード (Issue #35): メモは既定でオフ。このテストはメモの除外を見るので、オーナーが自分で入れる。
+  await sheet.getByRole('switch', { name: 'メモ', exact: true }).click();
   await sheet.getByTestId('tl-share-publish').click();
   await expect(page.getByTestId('tl-share-new-url')).toBeVisible({ timeout: 20_000 });
   const urlText = await page.getByTestId('tl-share-new-url').textContent();

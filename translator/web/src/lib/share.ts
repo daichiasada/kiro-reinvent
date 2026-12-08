@@ -4,11 +4,10 @@ import { getConfig } from '../config';
 import { ddb, myIdentityId, s3 } from './aws';
 import { readSummary } from './captionSummary';
 import { getCaptionText } from './oplog/log';
-import { REF_VERSION, hashPasscode, selectShareItems, summaryCandidates, type RefSummary, type ReferenceBlock, type ShareCategories } from './shareRef';
+import { REF_VERSION, buildShareFile, filterSummaries, hashPasscode, sanitizeShareItems, selectShareItems, type RefSummary, type ShareCategories } from './shareRef';
 import { sharePhotos } from './timeline/load';
-import { MAX_IMPORT_BYTES, toShareItems } from './timeline/export';
+import { MAX_IMPORT_BYTES } from './timeline/export';
 import type { TimelineData } from './timeline/load';
-import { TIMELINE_SCHEMA_VERSION } from './timeline/types';
 import type { Override, TimelineItem } from './timeline/types';
 
 /**
@@ -23,8 +22,7 @@ import type { Override, TimelineItem } from './timeline/types';
  *  - S3 `share/<shareId>.json`: the snapshot (ExportFile shape, photos embedded as data URLs, same as JSON export).
  *  - DynamoDB ShareTable: pk = Cognito identity id (owner), sk = shareId. A `byShareId` GSI (pk = shareId) lets the
  *    public read Lambda resolve a shareId without knowing the owner. `revoked` stops the Lambda from serving it;
- *    the S3 object is deleted at the same time (best effort) so nothing of the old snapshot is left reachable even
- *    if someone kept a copy of the (still bucket-private) key.
+ *    the S3 object is deleted right after; a failed delete is reported to the owner (see revokeShare).
  *  - IAM (role.addToPrincipalPolicy in the stack) scopes writes to the caller's own identity id, the same
  *    LeadingKeys / own-prefix pattern as LocationTable and BackupBucket.
  */
@@ -43,6 +41,9 @@ export interface ShareRecord {
   views?: number;
   lastViewedAt?: number;
   summaryCount?: number;
+  /** Derived from the record: 'active', 'expired' (past expiresAt, the Lambda refuses it but the object is still stored)
+   * or 'purge-pending' (revoked, but the S3 object could not be deleted yet). */
+  state?: 'active' | 'expired' | 'purge-pending';
 }
 
 export interface PublishOptions {
@@ -52,19 +53,21 @@ export interface PublishOptions {
   passcode?: string;
   /** Epoch ms, or undefined for no expiry. */
   expiresAt?: number;
-  summaries: RefSummary[];
 }
 
-/** Saved caption summaries (Issue #30) of caption runs that may be shared. Summaries only, never the transcript. */
-export async function collectSummaries(items: TimelineItem[], shareHiddenIds: ReadonlySet<string>): Promise<RefSummary[]> {
+/** Every saved caption summary (Issue #30) on this device, keyed by the captions item id. A pool only: what may be
+ * published is decided by shareRef.filterSummaries (hidden / shareHidden items and sessions, categories). Summaries
+ * only, never the transcript. */
+export async function loadSummaryPool(items: TimelineItem[]): Promise<RefSummary[]> {
   const out: RefSummary[] = [];
-  for (const it of summaryCandidates(items, shareHiddenIds)) {
-    const t = await getCaptionText(it.ops![0].id).catch(() => undefined);
+  for (const it of items) {
+    if (it.kind !== 'captions' || it.hidden || !it.ops?.[0]) continue;
+    const t = await getCaptionText(it.ops[0].id).catch(() => undefined);
     const s = readSummary(t?.summary);
     if (!s) continue;
-    out.push({ id: it.id, at: it.start, ...(it.placeName ? { place: it.placeName } : {}), ...(it.sessionId ? { sessionId: it.sessionId } : {}), overview: s.overview, points: s.points, notes: s.notes });
+    out.push({ id: it.id, at: it.start, overview: s.overview, points: s.points, notes: s.notes });
   }
-  return out.sort((a, b) => a.at - b.at);
+  return out;
 }
 
 export const isShareConfigured = () => !!getConfig().shareBucket && !!getConfig().shareTable;
@@ -76,11 +79,12 @@ const bucket = () => getConfig().shareBucket!;
 export async function listShares(): Promise<ShareRecord[]> {
   const r = await ddb().send(new QueryCommand({ TableName: table(), KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': await myIdentityId() } }));
   return (r.Items ?? [])
-    .filter((i) => !i.revoked)
+    .filter((i) => !i.revoked || i.purgePending)
     .map((i) => ({
       shareId: i.sk as string, createdAt: i.createdAt as number, itemCount: i.itemCount as number, photoCount: i.photoCount as number,
       v: i.v as number | undefined, title: i.title as string | undefined, expiresAt: i.expiresAt as number | undefined, hasPasscode: !!i.passHash,
       views: (i.views as number | undefined) ?? 0, lastViewedAt: i.lastViewedAt as number | undefined, summaryCount: i.summaryCount as number | undefined,
+      state: i.revoked ? ('purge-pending' as const) : typeof i.expiresAt === 'number' && Date.now() > i.expiresAt ? ('expired' as const) : ('active' as const),
     }))
     .sort((a, b) => b.createdAt - a.createdAt);
 }
@@ -93,17 +97,13 @@ export async function listShares(): Promise<ShareRecord[]> {
 export async function publishShare(items: TimelineItem[], overrides: Override[], data: TimelineData, opts: PublishOptions): Promise<ShareRecord> {
   if (!isShareConfigured()) throw new Error('共有の機能がまだ用意されていません');
   const shareHiddenIds = new Set(overrides.filter((o) => o.shareHidden).map((o) => o.id));
-  const selected = selectShareItems(items, shareHiddenIds, opts.categories);
+  const selected = sanitizeShareItems(selectShareItems(items, shareHiddenIds, opts.categories), opts.categories);
   const photos = opts.categories.photos ? await sharePhotos(selected, data.blobs, shareHiddenIds) : {};
-  const exportItems = toShareItems(selected, photos, shareHiddenIds);
-  const summaries = opts.categories.summaries ? opts.summaries : [];
-  const publishedAt = new Date().toISOString();
-  const reference: ReferenceBlock = { v: REF_VERSION, title: opts.title.trim(), description: opts.description.trim(), publishedAt, categories: opts.categories, summaries };
-  const file = {
-    app: 're:Translate', schema: SHARE_SCHEMA, version: TIMELINE_SCHEMA_VERSION,
-    exportedAt: publishedAt, timezone: 'America/Los_Angeles' as const,
-    items: exportItems, reference,
-  };
+  // Summaries are decided here, not trusted from the caller: hidden / shareHidden runs and sessions never get in.
+  const summaries = filterSummaries(opts.categories.summaries ? await loadSummaryPool(items) : [], items, shareHiddenIds, opts.categories);
+  const file = buildShareFile(items, shareHiddenIds, photos, { title: opts.title, description: opts.description, publishedAt: new Date().toISOString(), categories: opts.categories, summaries });
+  const exportItems = file.items;
+  const reference = file.reference;
   const body = JSON.stringify(file);
   if (body.length > MAX_IMPORT_BYTES * 0.9) throw new Error('共有する内容が大きすぎます。写真のカテゴリを外すか、「共有に出さない」で減らしてください');
   const pass = opts.passcode ? await hashPasscode(opts.passcode) : undefined;
@@ -121,19 +121,28 @@ export async function publishShare(items: TimelineItem[], overrides: Override[],
   return rec;
 }
 
-/** Stops the public read Lambda from serving this share, and removes the snapshot object (best effort: the
- * DynamoDB flip is what actually matters, since that is the only thing the Lambda checks). */
+/** Stops the public read Lambda from serving this share and removes the snapshot object.
+ * Order: (1) the DynamoDB `revoked` flag (the only thing the Lambda checks, so no new content or presigned URL is
+ * issued from this moment on), (2) the S3 delete. When (2) fails the record stays revoked, is marked `purgePending`
+ * so it still shows in the owner's list for a retry, and an error is thrown that says so. A presigned URL handed out
+ * in the 300 seconds before the revoke keeps working until it expires while the object exists. */
 export async function revokeShare(shareId: string): Promise<void> {
   if (!isShareConfigured()) throw new Error('共有の機能がまだ用意されていません');
-  await ddb().send(new UpdateCommand({
-    TableName: table(), Key: { pk: await myIdentityId(), sk: shareId },
-    UpdateExpression: 'SET revoked = :t', ExpressionAttributeValues: { ':t': true },
-  }));
-  await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.json` })).catch(() => undefined);
+  const key = { pk: await myIdentityId(), sk: shareId };
+  await ddb().send(new UpdateCommand({ TableName: table(), Key: key, UpdateExpression: 'SET revoked = :t', ExpressionAttributeValues: { ':t': true } }));
+  try {
+    await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.json` }));
+  } catch (e) {
+    await ddb().send(new UpdateCommand({ TableName: table(), Key: key, UpdateExpression: 'SET purgePending = :t', ExpressionAttributeValues: { ':t': true } })).catch(() => undefined);
+    throw new Error(`リンクは取り消しました (これ以上は開けません)。ただし保存されている内容の削除に失敗しました: ${e instanceof Error ? e.message : String(e)}。直前の 5 分以内に開かれた一時 URL は、期限 (最長 5 分) まで読める可能性があります。一覧の「削除をやり直す」を押してください`);
+  }
+  await ddb().send(new UpdateCommand({ TableName: table(), Key: key, UpdateExpression: 'REMOVE purgePending' })).catch(() => undefined);
 }
 
-/** Removes the record entirely (after a revoke, for "一覧から消す"; the record itself carries no secret). */
+/** Removes the record entirely (for "一覧から消す"; the record itself carries no secret). Deletes the stored snapshot first,
+ * so removing a row never leaves an object behind that nothing points to. */
 export async function deleteShareRecord(shareId: string): Promise<void> {
+  await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.json` }));
   await ddb().send(new DeleteCommand({ TableName: table(), Key: { pk: await myIdentityId(), sk: shareId } }));
 }
 

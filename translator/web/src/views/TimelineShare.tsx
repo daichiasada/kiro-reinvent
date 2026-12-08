@@ -13,10 +13,13 @@ import { Text } from '@astryxdesign/core/Text';
 import { useToast } from '@astryxdesign/core/Toast';
 import { useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../lib/aws';
-import { collectSummaries, isShareConfigured, listShares, publishShare, revokeShare, shareViewerUrl, type ShareRecord } from '../lib/share';
+import { deleteShareRecord, isShareConfigured, listShares, loadSummaryPool, publishShare, revokeShare, shareViewerUrl, type ShareRecord } from '../lib/share';
 import {
-  CATEGORY_LABEL, CATEGORY_ORDER, DEFAULT_CATEGORIES, MAX_DESC, MAX_TITLE, NEVER_SHARED, passcodeError, previewCounts, previewText, type RefSummary, type ShareCategories,
+  CATEGORY_LABEL, CATEGORY_ORDER, CATEGORY_SHORT, DEFAULT_CATEGORIES, MAX_DESC, MAX_TITLE, NEVER_SHARED, filterSummaries, passcodeError, previewCounts, previewEntries, previewText,
+  type PreviewEntry, type RefSummary, type ShareCategories,
 } from '../lib/shareRef';
+import { patchOverride } from '../lib/timeline/actions';
+import { dayKey, fmtDay, fmtTime } from '../lib/timeline/time';
 import type { TimelineData } from '../lib/timeline/load';
 import type { Override, TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
@@ -28,10 +31,23 @@ interface Props {
   items: TimelineItem[];
   overrides: Override[];
   data: TimelineData | null;
+  /** Called after a 共有に出さない toggle changed the stored overrides, so the parent reloads the timeline. */
+  onChanged?: () => void | Promise<void>;
+}
+
+/** A small picture of the photo as it will be published (the same blob, shown at thumbnail size). */
+function PreviewThumb({ blob }: { blob: Blob }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const u = URL.createObjectURL(blob);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [blob]);
+  return url ? <img className="share-pv-thumb" src={url} alt="共有される写真" width={48} height={48} /> : <span className="share-pv-thumb" />;
 }
 
 /** 共有リンク (Issue #4): publish a read-only snapshot of the whole timeline, manage existing links, revoke. */
-export function TimelineShare({ isOpen, onOpenChange, items, overrides, data }: Props) {
+export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, onChanged }: Props) {
   const [shares, setShares] = useState<ShareRecord[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -43,7 +59,7 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data }: 
   const [desc, setDesc] = useState('');
   const [passcode, setPasscode] = useState('');
   const [expiry, setExpiry] = useState<'none' | '1' | '7' | '30'>('none');
-  const [summaries, setSummaries] = useState<RefSummary[]>([]);
+  const [pool, setPool] = useState<RefSummary[]>([]);
   const showToast = useToast();
   const configured = isShareConfigured();
   const hiddenCount = overrides.filter((o) => o.shareHidden).length;
@@ -52,13 +68,26 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data }: 
   useEffect(() => {
     if (!isOpen) return;
     let alive = true;
-    void collectSummaries(items, shareHiddenIds).then((r) => alive && setSummaries(r), () => undefined);
+    void loadSummaryPool(items).then((r) => alive && setPool(r), () => undefined);
     return () => { alive = false; };
-  }, [isOpen, items, shareHiddenIds]);
-  const counts = useMemo(
-    () => previewCounts(items, shareHiddenIds, cats, new Set(data ? [...data.blobs.keys()] : []), summaries.length),
-    [items, shareHiddenIds, cats, data, summaries.length],
-  );
+  }, [isOpen, items]);
+  const summaries = useMemo(() => filterSummaries(pool, items, shareHiddenIds, cats), [pool, items, shareHiddenIds, cats]);
+  const photoIds = useMemo(() => new Set(data ? [...data.blobs.keys()] : []), [data]);
+  const counts = useMemo(() => previewCounts(items, shareHiddenIds, cats, photoIds, summaries.length), [items, shareHiddenIds, cats, photoIds, summaries.length]);
+  const entries = useMemo(() => previewEntries(items, shareHiddenIds, cats, photoIds, pool), [items, shareHiddenIds, cats, photoIds, pool]);
+  const days = useMemo(() => {
+    const m = new Map<string, PreviewEntry[]>();
+    for (const e of entries) { const k = dayKey(e.start); m.set(k, [...(m.get(k) ?? []), e]); }
+    return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  }, [entries]);
+  const toggleHidden = async (e: PreviewEntry) => {
+    try {
+      await patchOverride(e.id, { shareHidden: !e.excluded });
+      await onChanged?.();
+    } catch (err) {
+      showToast({ body: errorMessage(err), type: 'error', isAutoHide: true });
+    }
+  };
   const passErr = passcode ? passcodeError(passcode) : null;
 
   const refresh = () => {
@@ -75,7 +104,7 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data }: 
     setJustPublished(null);
     try {
       const rec = await publishShare(items, overrides, data, {
-        title, description: desc, categories: cats, summaries,
+        title, description: desc, categories: cats,
         ...(passcode ? { passcode } : {}),
         ...(expiry !== 'none' ? { expiresAt: Date.now() + Number(expiry) * 86_400_000 } : {}),
       });
@@ -103,10 +132,20 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data }: 
     try {
       await revokeShare(rec.shareId);
       showToast({ body: '共有を取り消しました', isAutoHide: true });
-      refresh();
     } catch (e) {
-      showToast({ body: errorMessage(e), type: 'error', isAutoHide: true });
+      // The link is revoked even when the stored copy could not be deleted: say so, keep the row for a retry.
+      setErr(errorMessage(e));
     }
+    refresh();
+  };
+  const removeRow = async (rec: ShareRecord) => {
+    try {
+      await deleteShareRecord(rec.shareId);
+      showToast({ body: '保存されている内容を削除し、一覧から消しました', isAutoHide: true });
+    } catch (e) {
+      setErr(errorMessage(e));
+    }
+    refresh();
   };
 
   return (
@@ -133,7 +172,29 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data }: 
                 <Switch key={k} label={CATEGORY_LABEL[k]} value={cats[k]} onChange={(v) => setCats((c) => ({ ...c, [k]: v }))} data-testid={`tl-share-cat-${k}`} />
               ))}
             </div>
-            <Banner status="info" title={previewText(counts)} description={`共有されないもの: ${NEVER_SHARED}。字幕は全文ではなく要約だけです。`} collapsible={false} data-testid="tl-share-preview" />
+            <Banner status="info" title={previewText(counts)} description={`共有されないもの: ${NEVER_SHARED}。字幕は全文ではなく要約だけです。メモと「滞在・移動」は、選ぶまで入りません。滞在・移動は位置記録 (GPS) から自動で作られるので、いつどこにいたかが相手に伝わります。`} collapsible={false} data-testid="tl-share-preview" />
+            <Heading level={4}>発行される項目の一覧</Heading>
+            <Text size="sm" color="secondary" textWrap="pretty">下の一覧が、そのまま相手に見える項目と見出しです。見せたくないものは「共有に出さない」にしてください。</Text>
+            <div className="share-pv" data-testid="tl-share-items" role="region" aria-label="発行される項目の一覧" tabIndex={0}>
+              {days.length === 0 ? <Text size="sm" color="secondary">共有される項目はありません。</Text> : days.map(([k, list]) => (
+                <section key={k} className="share-pv-day" aria-label={fmtDay(k)}>
+                  <Text size="sm" weight="bold">{fmtDay(k)}</Text>
+                  <ul className="share-pv-list">
+                    {list.map((e) => (
+                      <li key={`${e.cat}:${e.id}`} className={`share-pv-row${e.excluded ? ' is-excluded' : ''}`} data-testid="tl-share-item" data-cat={e.cat} data-excluded={e.excluded ? '1' : '0'}>
+                        {e.photo && data?.blobs.get(e.id) && <PreviewThumb blob={data.blobs.get(e.id)!.thumb} />}
+                        <span className="share-pv-main">
+                          <Text size="sm" color="secondary">{`${fmtTime(e.start)} ・ ${CATEGORY_SHORT[e.cat]}${e.excluded ? ' ・ 共有しません' : ''}`}</Text>
+                          <Text size="sm">{e.title}</Text>
+                          {e.text && e.text !== e.title && <Text size="sm" color="secondary">{e.text}</Text>}
+                        </span>
+                        <Button label={e.excluded ? '共有に出す' : '共有に出さない'} size="sm" onClick={() => void toggleHidden(e)} data-testid="tl-share-item-toggle" />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
             <TextInput label="タイトル (任意)" value={title} onChange={(v) => setTitle(v.slice(0, MAX_TITLE))} placeholder="例: re:Invent 2026 参加レポート" width="100%" data-testid="tl-share-title" />
             <TextArea label="説明 (任意)" value={desc} onChange={(v) => setDesc(v.slice(0, MAX_DESC))} rows={2} width="100%" controlClassName="ta-auto" data-testid="tl-share-desc" />
             <TextInput label="パスコード (任意、6 文字以上)" value={passcode} onChange={setPasscode} width="100%" autoComplete="off" data-testid="tl-share-pass" />
@@ -168,13 +229,19 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data }: 
                   <ListItem
                     key={s.shareId}
                     label={new Date(s.createdAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    description={<Text size="sm" color="secondary">{`${s.title ? `${s.title} ・ ` : ''}${s.itemCount} 件・写真 ${s.photoCount} 枚${s.v === 2 ? ` ・ ${s.hasPasscode ? 'パスコードあり' : 'パスコードなし'} ・ 期限: ${s.expiresAt ? new Date(s.expiresAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'なし'} ・ 閲覧 ${s.views ?? 0} 回${s.lastViewedAt ? ` (最終 ${new Date(s.lastViewedAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })})` : ''}` : ''}`}</Text>}
+                    description={<Text size="sm" color="secondary">{`${s.state === 'expired' ? '【期限切れ】' : s.state === 'purge-pending' ? '【取り消し済み・保存内容の削除が未完了】' : ''}${s.title ? `${s.title} ・ ` : ''}${s.itemCount} 件・写真 ${s.photoCount} 枚${s.v === 2 ? ` ・ ${s.hasPasscode ? 'パスコードあり' : 'パスコードなし'} ・ 期限: ${s.expiresAt ? new Date(s.expiresAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'なし'} ・ 閲覧 ${s.views ?? 0} 回${s.lastViewedAt ? ` (最終 ${new Date(s.lastViewedAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })})` : ''}` : ''}`}</Text>}
                     startContent={<AppIcon name="link" size={24} />}
                     endContent={
-                      <span className="row">
-                        <Button label={copied === s.shareId ? 'コピー済' : 'リンクをコピー'} size="sm" icon={iconEl(copied === s.shareId ? 'check' : 'copy')} onClick={() => void copy(s.shareId)} data-testid="tl-share-copy" />
-                        <Button label="取り消す" size="sm" variant="destructive" onClick={() => setConfirmRevoke(s)} data-testid="tl-share-revoke" />
-                      </span>
+                      s.state === 'purge-pending' ? (
+                        <span className="row"><Button label="削除をやり直す" size="sm" variant="destructive" onClick={() => void revoke(s)} data-testid="tl-share-purge" /></span>
+                      ) : s.state === 'expired' ? (
+                        <span className="row"><Button label="保存内容を削除" size="sm" variant="destructive" onClick={() => void removeRow(s)} data-testid="tl-share-delete-expired" /></span>
+                      ) : (
+                        <span className="row">
+                          <Button label={copied === s.shareId ? 'コピー済' : 'リンクをコピー'} size="sm" icon={iconEl(copied === s.shareId ? 'check' : 'copy')} onClick={() => void copy(s.shareId)} data-testid="tl-share-copy" />
+                          <Button label="取り消す" size="sm" variant="destructive" onClick={() => setConfirmRevoke(s)} data-testid="tl-share-revoke" />
+                        </span>
+                      )
                     }
                     data-testid="tl-share-row"
                   />
@@ -188,7 +255,7 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data }: 
         isOpen={!!confirmRevoke}
         onOpenChange={(o) => !o && setConfirmRevoke(null)}
         title="この共有を取り消しますか?"
-        description="このリンクはそれ以上見られなくなります。すでに開いていた人も、これ以上は見られません。元に戻せません。"
+        description="このリンクはそれ以上開けなくなり、保存されている内容も削除します。直前の 5 分以内に開かれた一時 URL は、期限 (最長 5 分) まで読める可能性があります。すでに保存や印刷された分は消せません。元に戻せません。"
         actionLabel="取り消す"
         cancelLabel="キャンセル"
         onAction={() => confirmRevoke && void revoke(confirmRevoke)}
