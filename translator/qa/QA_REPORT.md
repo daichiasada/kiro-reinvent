@@ -1479,7 +1479,7 @@ US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は�
 - 試験: `qa/tests/ja.pcshell.spec.ts`。PC は 1280x800 と 1920x1080 (isMobile false、hasTouch false、PC の User-Agent)、スマホは 412x915、360x780、915x412、740x360。
 - 内容: サイドバーから 10 タブと数字キー (US256)、タイムラインとメモの 2 ペイン (US257)、過去の字幕と会話の履歴の左右分割 (US258)、バックアップを作って別の空の PC 文脈で案内から復元 (US259)、マイクもカメラも無い PC の文言 (US260、`getUserMedia` を NotFoundError にする)、各タブのレイアウトとフォーカスの輪 (US261)、案内を閉じる (US262)。スマホ 4 サイズは下部タブバーのままでサイドバーが出ないことを確かめた (US256)。
 - 試験で見つけたアプリの問題: サイドバーの行の高さが 32px で、アプリの最小タップサイズ 40px (`checkLayout`) に届かなかった。`SideNavItem` に `size="lg"` を付け、`ui/desktop.css` で 40px にした (`web/src/ui/DesktopShell.tsx`、`web/src/ui/desktop.css`)。スマホ側のコードは変えていない。
-- 結果: 本番 (修正前のデプロイ) では、この問題の 32px を除いて成功。修正は `web/dist` を `vite preview` で配信したローカル実行で、15 件成功 (US259 以外)。US259 はバックアップ先の S3 が CloudFront のオリジンだけを許すためローカルでは動かず、本番で実行した。本番での US259 の失敗は、`checkLayout` の 32px だけで、案内・フォーカス・復元・案内の消去は成功した。**サイドバーの修正を本番に反映 (再デプロイ) するまで、`ja.pcshell` の US257、US258、US261 (各 2 サイズ) と US259、US260 は `checkLayout` で失敗する。**
+- 結果: 本番 (修正前のデプロイ) では、この問題の 32px を除いて成功。修正は `web/dist` を `vite preview` で配信したローカル実行で、15 件成功 (US259 以外)。US259 はバックアップ先の S3 が CloudFront のオリジンだけを許すためローカルでは動かず、本番で実行した。本番での US259 の失敗は、`checkLayout` の 32px だけで、案内・フォーカス・復元・案内の消去は成功した。サイドバーの修正を本番に反映したあと、`ja.pcshell` は本番で 16 件すべて成功した (下の「最終結果」)。
 - ビルド: `npm run build`、`astryx doctor --built dist` (25 pass、0 fail)。`dist/config.json` なし。
 - 確認できていないこと・限界: (1) 会社の実際の PC、Edge と Safari。Chromium だけで確かめた。(2) 高 DPI (拡大率 125〜200%) の画面と、幅 900〜1100px の小さなノート PC の画面での 2 ペインの窮屈さ。(3) 実機のスマホ。スマホは Chromium のエミュレーションで、横向きの 915x412 と 740x360 も同じ。(4) タッチ画面のノート PC は pointer が coarse の場合モバイル画面になる。マウスとタッチの両方を持つ機器の挙動は未確認。(5) マイクの無い PC は `getUserMedia` の拒否で再現しただけで、機器の抜き差しや OS の許可の拒否は試していない。(6) 復元は一時ユーザーのバックアップに古いデータが残っていても動くが、大量のデータの復元の時間は測っていない。(7) 数字キーの切り替えは日本語入力 (IME) の変換中の挙動を確かめていない。
 
@@ -1489,3 +1489,8 @@ US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は�
 - 初回案内の空判定は、データが見つかったら結果を保持して再走査しない。
 - 既知の制限 (未修正、`lib/backup.ts` は変更しない): ブラウザの `data.json` キャッシュにより、PC の復元が直前のスマホのバックアップではなく古いものを読むことがある。別 Issue で追跡する。
 - バックアップ未設定の PC に案内を出さないのは意図した動作。
+
+## Issue #35 最終結果と後片付け (2026-12-08)
+- 本番 (レビュー対応後のデプロイ) で実行: `ja.pcshell ja.timeline ja.timelinethumbs ja.memo ja.capsaved ja.conversation ja.backup ja.ui` は 62 件成功、失敗は既知の ja.ui US34 と ja.timelinemap US146/US147 (端末の日付) のみ。`ja.capsummary ja.alwayson ja.share ja.reference ja.events en.captions` は 52 件すべて成功 (US255 を含む)。ja.oplog US105 と ja.photogroup US149 (既知の失敗) は今回実行していない。
+- 試験の分離: ja.backup と ja.pcshell US259 は、試験の後に一時ユーザーのバックアップ (`backup/<identityId>/`) を消すようにした。残っていると、ブラウザが古い `data.json` を読み、次の復元の試験が失敗していた。ja.memo US11 は、写真追加のトーストにマウスが重なって消えず、ボタンを押せないことがあったため、マウスを外してから押すようにした。
+- 後片付け: 一時 Cognito ユーザー qa-i35-1796606291@example.com を削除。そのユーザーのバックアップの残り (`backup/us-west-2:0c111cbf-691b-…/` 配下) を削除。そのユーザーの共有の記録 47 件 (すべて取り消し済み、S3 の本体はすでに無し) を ShareTable から削除。v1 互換のフィクスチャ (S3 `share/a2868cd8-….json` と ShareTable の pk `us-west-2:i35-baseline-fixture`) を削除。共有用の S3 バケットは空。テスト用スタック ShareTest は存在しない (削除済み)。パスワードなどの作業ファイルも削除した。
