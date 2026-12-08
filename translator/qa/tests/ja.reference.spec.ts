@@ -178,7 +178,8 @@ test('US244 参照モード: 発行前に「この内容が共有されます」
   await expect(pv).toContainText('0件の滞在・移動');
   await expect(pv).toContainText('2枚の写真');
   await expect(pv).toContainText('1件の字幕の要約');
-  await expect(pv).toContainText('会話の履歴、位置情報の軌跡と座標');
+  await expect(pv).toContainText('位置情報の軌跡と座標');
+  await expect(pv).toContainText('会話の履歴と字幕の全文は、スイッチを入れたときだけ入ります');
   await shot(page, '244-preview');
   await cat(page, 'memos').click();
   await expect(pv).toContainText('1件のメモ');

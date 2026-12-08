@@ -1,6 +1,7 @@
 // Lambda Function URL (AuthType AWS_IAM, behind CloudFront with Origin Access Control: the public internet never
 // needs AWS credentials, only CloudFront is allowed to invoke this). Serves a published 共有リンク (GitHub Issue #4)
 // read-only: GET /share-api/<shareId> -> the snapshot JSON, or 404/410 when unknown or revoked.
+// GET /share-api/<shareId>/md -> the same snapshot as Markdown for AI tools (inline text/markdown, always HTTP 200).
 //
 // This Lambda has its OWN narrow read-only role (DynamoDB Query on a GSI, S3 GetObject under share/*). It never
 // uses the browser app's Cognito identity role, so a public caller can read exactly one object class and nothing
@@ -54,6 +55,19 @@ const json = (body: { ok: true; data: unknown } | { ok: true; v: 2; url: string 
   headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' },
   body: JSON.stringify(body),
 });
+
+// AI-readable Markdown (share/<id>.md, written by the app at publish time). Served inline (no presigned redirect: an AI
+// fetch tool must get the text from this one URL), always HTTP 200 for the same CloudFront reason as above, with the
+// same no-store / noindex / no-referrer headers. Anything that is not releasable is a short Markdown message.
+const MD_MAX_BYTES = 2 * 1024 * 1024;
+const MD_NOTE = '\n> **注意:** サイズの上限 (2 MB) に達したため、以降は省略しました。\n';
+const md = (text: string, head = false): FnUrlResult => ({
+  statusCode: 200,
+  headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' },
+  body: head ? '' : text,
+});
+const mdMsg = (message: string, head = false) => md(`# この共有は読めません\n\n${message}\n`, head);
+const MD_REISSUE = 'この共有には Markdown 版がありません。共有を発行したアプリで、「AI用 (Markdown)」をオンにして共有リンクを発行し直してください。';
 
 const NOT_FOUND = { ok: false as const, error: 'not_found', message: '見つかりません (リンクが間違っているか、取り消されています)' };
 const SHARE_ID_RE = /^[0-9a-f-]{36}$/i;
@@ -111,7 +125,64 @@ async function reserveAttempt(rec: Record<string, unknown>, now: number): Promis
   return 'locked';
 }
 
+const MD_TEMP_ERROR = '一時的に読めません。しばらくしてからもう一度試してください (temporarily unavailable, please try again).';
+
+async function handleMarkdown(shareId: string, method: string): Promise<FnUrlResult> {
+  try {
+    return await handleMarkdownInner(shareId, method);
+  } catch (e) {
+    console.error('md route failed', (e as { name?: string }).name);
+    return mdMsg(MD_TEMP_ERROR, method === 'HEAD');
+  }
+}
+
+async function handleMarkdownInner(shareId: string, method: string): Promise<FnUrlResult> {
+  const head = method === 'HEAD';
+  if (method !== 'GET' && !head) return mdMsg('GET だけ使えます。');
+  if (!SHARE_ID_RE.test(shareId)) return mdMsg('見つかりません (リンクが間違っているか、取り消されています)。', head);
+  const r = await ddb.send(new QueryCommand({ TableName: TABLE, IndexName: 'byShareId', KeyConditionExpression: 'byShareId = :id', ExpressionAttributeValues: { ':id': shareId }, Limit: 1 }));
+  const rec = r.Items?.[0];
+  if (!rec) return mdMsg('見つかりません (リンクが間違っているか、取り消されています)。', head);
+  if (rec.revoked) return mdMsg('この共有は取り消されています。', head);
+  if (rec.v !== 2) return mdMsg('この共有は古い形式のため、Markdown 版がありません。共有リンクを発行し直してください。', head);
+  const now = Date.now();
+  if (typeof rec.expiresAt === 'number' && now > rec.expiresAt) return mdMsg('この共有の公開期限が過ぎています。', head);
+  if (rec.passHash) return mdMsg('パスコード付きの共有は、Markdown では読めません (パスコードを URL に入れないため)。パスコードなしで発行し直してください。', head);
+  if (rec.hasMd !== true) return mdMsg(MD_REISSUE, head);
+  let text: string;
+  try {
+    const key = { Bucket: BUCKET, Key: `share/${shareId}.md` };
+    let obj = await s3.send(new GetObjectCommand(key));
+    let truncated = false;
+    if ((obj.ContentLength ?? 0) > MD_MAX_BYTES) {
+      truncated = true;
+      obj = await s3.send(new GetObjectCommand({ ...key, Range: `bytes=0-${MD_MAX_BYTES - 1}` }));
+    }
+    const bytes = Buffer.from(await obj.Body!.transformToByteArray());
+    if (!truncated) text = bytes.toString('utf-8');
+    else {
+      // Cut in bytes at the last newline (0x0a never occurs inside a multi-byte UTF-8 character), then decode.
+      const part = bytes.subarray(0, MD_MAX_BYTES - Buffer.byteLength(MD_NOTE));
+      const nl = part.lastIndexOf(0x0a);
+      text = `${part.subarray(0, Math.max(0, nl)).toString('utf-8')}\n${MD_NOTE}`;
+    }
+  } catch (e) {
+    const name = (e as { name?: string }).name;
+    if (name === 'NoSuchKey' || name === 'NotFound') return mdMsg(MD_REISSUE, head);
+    throw e;
+  }
+  // Counted once the content is released, like the JSON route. Best effort.
+  if (!head) {
+    await ddb.send(new UpdateCommand({
+      TableName: TABLE, Key: { pk: rec.pk, sk: rec.sk }, UpdateExpression: 'ADD #v :one SET lastViewedAt = :now', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeNames: { '#v': 'views' }, ExpressionAttributeValues: { ':one': 1, ':now': now },
+    })).catch(() => undefined);
+  }
+  return md(text, head);
+}
+
 export const handler = async (event: FnUrlEvent): Promise<FnUrlResult> => {
+  const mdRoute = /\/share-api\/([^/]+)\/md$/.exec(event.rawPath ?? '');
+  if (mdRoute) return handleMarkdown(mdRoute[1], event.requestContext?.http?.method ?? '');
   if (event.requestContext?.http?.method !== 'GET') return json({ ok: false, error: 'method_not_allowed', message: 'GET only' });
   const m = /\/share-api\/([^/]+)$/.exec(event.rawPath ?? '');
   const shareId = m?.[1] ?? '';

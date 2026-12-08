@@ -291,3 +291,12 @@
 | US260 | 浅田として、マイクもカメラも無い PC でも、何が足りないか分かってほしい (Issue #35) | `getUserMedia` が NotFoundError のとき、カメラ・会話・字幕に「マイクまたはカメラが見つかりません」と日本語で出て、画面は崩れず、レイアウトの検査に通る。 | `ja.pcshell.spec.ts` (US260) |
 | US261 | 浅田として、PC の各タブが横にはみ出さず、キーボードで使えてほしい (Issue #35) | 会話、字幕、イベント、質問、データ管理で横スクロールが無く、タップの大きさは 40px 以上。サイドバーに Tab で入るとフォーカスの輪が見える。 | `ja.pcshell.spec.ts` (US261) |
 | US262 | 浅田として、PC の初回の案内は、閉じたら二度と出ないでほしい (Issue #35) | 案内を閉じると消え、再読み込みしてタブを替えても出ず、`pcEmptyDismissed` が `1` になる。 | `ja.pcshell.spec.ts` (US262) |
+| US263 | 浅田として、AI に貼って読ませられる Markdown の URL を、既定のまま発行したい (AI 用 Markdown) | 「AI用 (Markdown) のリンクも作る」で発行すると、認証なしの HTTP クライアントが `/share-api/<id>/md` を HTTP 200・`text/markdown; charset=utf-8`・`x-robots-tag: noindex`・`cache-control: no-store` で読める。front matter・日・セッション・字幕の要約・写真の見出しがあり、既定では会話・字幕の全文・メモ・座標・字幕タブの写真の字幕が入らない。S3 の `share/<id>.md` の実物も同じ内容。 | `ja.aimd.spec.ts` (US263) |
+| US264 | 浅田として、会話の履歴と字幕の全文は、警告を読んで確認したときだけ共有したい (AI 用 Markdown) | どちらかをオンにすると「このリンクを知っている人は誰でも読めます」の警告と確認のチェックが出て、チェックするまで発行できない。確認後、会話の履歴と字幕の全文が Markdown に入り、字幕タブの写真の字幕と座標は入らない。 | `ja.aimd.spec.ts` (US264) |
+| US265 | 浅田として、メモの中の Markdown や HTML が、読む AI への指示として働かないでほしい (AI 用 Markdown) | メモの Markdown のリンク・画像・HTML・見出し・コードフェンス・水平線・自動リンクは、配信される Markdown で escape され、文書の構造を作らない。 | `ja.aimd.spec.ts` (US265) |
+| US266 | 浅田として、取り消した共有と期限切れの共有は、AI にも理由が分かる形で読めなくなってほしい (AI 用 Markdown) | 取り消し・期限切れ・存在しない ID・不正な ID は HTTP 200 の Markdown で理由を返し、中身は返さない。 | `ja.aimd.spec.ts` (US266) |
+| US267 | 浅田として、パスコード付きの共有には Markdown のリンクが付かないでほしい (AI 用 Markdown) | パスコードを入れると Markdown のスイッチは使えず、一覧に AI 用 URL は出ない。`/md` はパスコード付きでは読めない旨を返し、`.md` の実物は作られない。 | `ja.aimd.spec.ts` (US267) |
+| US268 | 浅田として、以前の共有 (v1 と Markdown なしの v2) はこれまでどおり開け、Markdown は発行し直しの案内が出てほしい (AI 用 Markdown) | Markdown なしの v2 は閲覧画面と JSON の API が変わらず、`/md` は発行し直しを案内する。v1 は閲覧画面が開き、`/md` は古い形式と案内する。 | `ja.aimd.spec.ts` (US268) |
+| US269 | 浅田として、共有を取り消したら Markdown の実物も消えてほしい (AI 用 Markdown) | 取り消し・期限切れの「保存内容を削除」で `share/<id>.md` と `.json` が S3 から消える。 | `ja.aimd.spec.ts` (US269) |
+| US270 | 浅田として、共有のシートが 360px でも PC でも崩れないでほしい (AI 用 Markdown) | 360x780 と 1280x800 で、警告・確認・Markdown のスイッチ・発行済みの行 (URL とボタン) が横にはみ出さず、ボタンが画面内に収まる。 | `ja.aimd.spec.ts` (US270) |
+| US271 | 浅田として、実際の 1 日の記録が AI にそのまま読める Markdown になってほしい (AI 用 Markdown) | セッション・字幕の要約・メモ・写真のある日の Markdown が、見出しつきで読める (サンプルは .scratch/md-sample.txt)。 | `ja.aimd.spec.ts` (US271) |

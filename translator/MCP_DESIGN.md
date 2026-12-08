@@ -1,3 +1,5 @@
+> **注記: MCP の経路は止めている。** AWS Quick の MCP 連携には Quick の Enterprise 契約が必要だが、オーナーは契約していない。代わりに、Web で読める Markdown の共有リンクを作った。[AI_ACCESS.md](AI_ACCESS.md) を参照。以下は調査時の記録として残す。
+
 # MCP 連携 (Amazon Quick から re:Translate の記録を読む) 設計
 
 状態: **フェーズ (a) 調査と設計のみ。サーバーはまだ作っていない。** 実装は (b) 検証用スタック、(c) 本番デプロイ、(d) 文書と QA の順。

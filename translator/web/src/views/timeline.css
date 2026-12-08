@@ -62,3 +62,4 @@
 .share-pv-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; flex: none; background: rgba(255,255,255,.08); }
 .share-pv-body { display: flex; flex-direction: column; gap: 2px; white-space: pre-wrap; }
 .share-pv-body.is-clamped { max-height: 4.2em; overflow: hidden; }
+.share-md-url { overflow-wrap: anywhere; }

@@ -2,6 +2,7 @@ import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { Button } from '@astryxdesign/core/Button';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Heading } from '@astryxdesign/core/Heading';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
@@ -13,10 +14,10 @@ import { Text } from '@astryxdesign/core/Text';
 import { useToast } from '@astryxdesign/core/Toast';
 import { useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../lib/aws';
-import { deleteShareRecord, isShareConfigured, listShares, loadSummaryPool, publishShare, revokeShare, shareViewerUrl, type ShareRecord } from '../lib/share';
+import { deleteShareRecord, hasExtraCategory, isShareConfigured, listShares, loadExtraPool, loadSummaryPool, publishShare, revokeShare, shareMarkdownUrl, shareViewerUrl, type ShareRecord } from '../lib/share';
 import {
   CATEGORY_LABEL, CATEGORY_ORDER, CATEGORY_SHORT, DEFAULT_CATEGORIES, MAX_DESC, MAX_TITLE, NEVER_SHARED, filterSummaries, passcodeError, previewCounts, previewEntries, previewText,
-  type PreviewEntry, type RefSummary, type ShareCategories,
+  type PreviewEntry, type RefSummary, type ShareCategories, type ShareExtraPool,
 } from '../lib/shareRef';
 import { patchOverride } from '../lib/timeline/actions';
 import { dayKey, fmtDay, fmtTime } from '../lib/timeline/time';
@@ -51,7 +52,7 @@ const CLAMP = 120;
 /** The full text that will be published, folded to a few lines until the owner opens it (the DOM always holds all of it). */
 function PreviewBody({ e }: { e: PreviewEntry }) {
   const [open, setOpen] = useState(false);
-  const parts = [e.cat === 'summaries' ? e.title : e.text && e.text !== e.title ? e.text : '', ...(e.points ?? []), ...(e.notes ?? [])].filter(Boolean);
+  const parts = [e.cat === 'summaries' ? e.title : e.text && e.text !== e.title ? e.text : '', ...(e.points ?? []), ...(e.notes ?? []), ...(e.lines ?? [])].filter(Boolean);
   const long = parts.join('').length > CLAMP || parts.length > 2;
   return (
     <>
@@ -62,6 +63,8 @@ function PreviewBody({ e }: { e: PreviewEntry }) {
             {e.points?.map((p, i) => <Text key={`p${i}`} size="sm" color="secondary" data-testid="tl-share-item-point">{p}</Text>)}
             {e.notes?.map((p, i) => <Text key={`n${i}`} size="sm" color="secondary" data-testid="tl-share-item-note">{p}</Text>)}
           </>
+        ) : e.lines ? (
+          e.lines.map((p, i) => <Text key={`l${i}`} size="sm" color="secondary" data-testid="tl-share-item-line">{p}</Text>)
         ) : e.text && e.text !== e.title ? <Text size="sm" color="secondary" data-testid="tl-share-item-text">{e.text}</Text> : null}
       </span>
       {long && <Button label={open ? '折りたたむ' : '全文を表示'} size="sm" onClick={() => setOpen((v) => !v)} data-testid="tl-share-item-expand" />}
@@ -83,6 +86,10 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
   const [passcode, setPasscode] = useState('');
   const [expiry, setExpiry] = useState<'none' | '1' | '7' | '30'>('none');
   const [pool, setPool] = useState<RefSummary[]>([]);
+  const [extra, setExtra] = useState<ShareExtraPool>({ history: [], captionText: [] });
+  const [markdown, setMarkdown] = useState(false);
+  const [confirmExtra, setConfirmExtra] = useState(false);
+  const [copiedMd, setCopiedMd] = useState<string | null>(null);
   const showToast = useToast();
   const configured = isShareConfigured();
   const hiddenCount = overrides.filter((o) => o.shareHidden).length;
@@ -94,10 +101,18 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
     void loadSummaryPool(items).then((r) => alive && setPool(r), () => undefined);
     return () => { alive = false; };
   }, [isOpen, items]);
+  const extraOn = hasExtraCategory(cats);
+  useEffect(() => {
+    if (!isOpen || !extraOn) { setExtra({ history: [], captionText: [] }); return; }
+    let alive = true;
+    void loadExtraPool(items, cats).then((r) => alive && setExtra(r), () => undefined);
+    return () => { alive = false; };
+  }, [isOpen, items, cats.history, cats.captionText]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!extraOn) setConfirmExtra(false); }, [extraOn]);
   const summaries = useMemo(() => filterSummaries(pool, items, shareHiddenIds, cats), [pool, items, shareHiddenIds, cats]);
   const photoIds = useMemo(() => new Set(data ? [...data.blobs.keys()] : []), [data]);
-  const counts = useMemo(() => previewCounts(items, shareHiddenIds, cats, photoIds, summaries.length), [items, shareHiddenIds, cats, photoIds, summaries.length]);
-  const entries = useMemo(() => previewEntries(items, shareHiddenIds, cats, photoIds, pool), [items, shareHiddenIds, cats, photoIds, pool]);
+  const counts = useMemo(() => previewCounts(items, shareHiddenIds, cats, photoIds, summaries.length, extra), [items, shareHiddenIds, cats, photoIds, summaries.length, extra]);
+  const entries = useMemo(() => previewEntries(items, shareHiddenIds, cats, photoIds, pool, extra), [items, shareHiddenIds, cats, photoIds, pool, extra]);
   const days = useMemo(() => {
     const m = new Map<string, PreviewEntry[]>();
     for (const e of entries) { const k = dayKey(e.start); m.set(k, [...(m.get(k) ?? []), e]); }
@@ -112,6 +127,12 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
     }
   };
   const passErr = passcode ? passcodeError(passcode) : null;
+  const mdActive = markdown && !passcode;
+  const needConfirm = extraOn && !confirmExtra;
+  const toggleMarkdown = (v: boolean) => {
+    setMarkdown(v);
+    if (v && expiry === 'none') setExpiry('7');
+  };
 
   const refresh = () => {
     if (!configured) return;
@@ -121,13 +142,13 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
   useEffect(() => { if (isOpen) refresh(); }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const publish = async () => {
-    if (!data || passErr) return;
+    if (!data || passErr || needConfirm) return;
     setBusy(true);
     setErr(null);
     setJustPublished(null);
     try {
       const rec = await publishShare(items, overrides, data, {
-        title, description: desc, categories: cats,
+        title, description: desc, categories: cats, markdown: mdActive, confirmExtra,
         ...(passcode ? { passcode } : {}),
         ...(expiry !== 'none' ? { expiresAt: Date.now() + Number(expiry) * 86_400_000 } : {}),
       });
@@ -146,6 +167,16 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
       setCopied(shareId);
       showToast({ body: 'リンクをコピーしました', isAutoHide: true });
       setTimeout(() => setCopied(null), 2000);
+    } catch (e) {
+      showToast({ body: errorMessage(e), type: 'error', isAutoHide: true });
+    }
+  };
+  const copyMd = async (shareId: string) => {
+    try {
+      await navigator.clipboard.writeText(shareMarkdownUrl(shareId));
+      setCopiedMd(shareId);
+      showToast({ body: 'AI用のURLをコピーしました', isAutoHide: true });
+      setTimeout(() => setCopiedMd(null), 2000);
     } catch (e) {
       showToast({ body: errorMessage(e), type: 'error', isAutoHide: true });
     }
@@ -192,10 +223,16 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
             <Heading level={4}>共有する内容</Heading>
             <div className="sheet-col" data-testid="tl-share-cats">
               {CATEGORY_ORDER.map((k) => (
-                <Switch key={k} label={CATEGORY_LABEL[k]} value={cats[k]} onChange={(v) => setCats((c) => ({ ...c, [k]: v }))} data-testid={`tl-share-cat-${k}`} />
+                <Switch key={k} label={CATEGORY_LABEL[k]} value={cats[k]} onChange={(v) => { setCats((c) => ({ ...c, [k]: v })); if (v && (k === 'history' || k === 'captionText')) setConfirmExtra(false); }} data-testid={`tl-share-cat-${k}`} />
               ))}
             </div>
-            <Banner status="info" title={previewText(counts)} description={`共有されないもの: ${NEVER_SHARED}。字幕は全文ではなく要約だけです。メモと「滞在・移動」は、選ぶまで入りません。滞在・移動は位置記録 (GPS) から自動で作られるので、いつどこにいたかが相手に伝わります。`} collapsible={false} data-testid="tl-share-preview" />
+            {extraOn && (
+              <>
+                <Banner status="warning" title="このリンクを知っている人は誰でも読めます。会話の相手の発言も含まれます" description="会話の履歴や字幕の全文は、相手の発言や、発表者が話した内容をそのまま含みます。本当に渡してよい場合だけオンにしてください。" collapsible={false} data-testid="tl-share-extra-warning" />
+                <CheckboxInput label="内容を確認しました。このリンクを知っている人に、会話の履歴・字幕の全文が読まれることを理解しています" value={confirmExtra} onChange={setConfirmExtra} data-testid="tl-share-extra-confirm" />
+              </>
+            )}
+            <Banner status="info" title={previewText(counts)} description={`共有されないもの: ${NEVER_SHARED}。字幕は、「字幕の全文」を入れない限り要約だけです。メモと「滞在・移動」は、選ぶまで入りません。滞在・移動は位置記録 (GPS) から自動で作られるので、いつどこにいたかが相手に伝わります。`} collapsible={false} data-testid="tl-share-preview" />
             <Heading level={4}>発行される項目の一覧</Heading>
             <Text size="sm" color="secondary" textWrap="pretty">下の一覧が、そのまま相手に見える項目と見出しです。見せたくないものは「共有に出さない」にしてください。</Text>
             <div className="share-pv" data-testid="tl-share-items" role="region" aria-label="発行される項目の一覧" tabIndex={0}>
@@ -228,14 +265,18 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
               <SegmentedControlItem value="7" label="7日" data-testid="tl-share-exp-7" />
               <SegmentedControlItem value="30" label="30日" data-testid="tl-share-exp-30" />
             </SegmentedControl>
+            <Switch label="AI用 (Markdown) のリンクも作る" value={mdActive} onChange={toggleMarkdown} isDisabled={!!passcode} data-testid="tl-share-md" />
+            <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-share-md-hint">
+              {passcode ? 'パスコード付きの共有には、AI用 (Markdown) のリンクは付きません (パスコードを URL に入れないため)。' : 'オンにすると、AI に貼って読ませられる URL ができます。期限は 7 日に設定されます (変更できます)。'}
+            </Text>
             <Text size="sm" color="secondary" textWrap="pretty">パスコードは発行後に確認できません。控えておいてください。パスコードは相手に別の経路で伝えると安全です。</Text>
-            <Button label={busy ? '発行中…' : '今の内容で発行する'} icon={iconEl('link')} variant="primary" isLoading={busy} isDisabled={!!passErr} onClick={() => void publish()} data-testid="tl-share-publish" />
+            <Button label={busy ? '発行中…' : '今の内容で発行する'} icon={iconEl('link')} variant="primary" isLoading={busy} isDisabled={!!passErr || needConfirm} onClick={() => void publish()} data-testid="tl-share-publish" />
             {err && <Banner status="error" title="処理できませんでした" description={err} collapsible={false} />}
             {justPublished && (
               <Banner
                 status="success"
                 title="発行しました"
-                description={shareViewerUrl(justPublished.shareId)}
+                description={justPublished.hasMd ? `${shareViewerUrl(justPublished.shareId)} (AI用: ${shareMarkdownUrl(justPublished.shareId)})` : shareViewerUrl(justPublished.shareId)}
                 collapsible={false}
                 data-testid="tl-share-new-url"
               />
@@ -252,19 +293,20 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
                   <ListItem
                     key={s.shareId}
                     label={new Date(s.createdAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    description={<Text size="sm" color="secondary">{`${s.state === 'expired' ? '【期限切れ】' : s.state === 'purge-pending' ? '【取り消し済み・保存内容の削除が未完了】' : ''}${s.title ? `${s.title} ・ ` : ''}${s.itemCount} 件・写真 ${s.photoCount} 枚${s.v === 2 ? ` ・ ${s.hasPasscode ? 'パスコードあり' : 'パスコードなし'} ・ 期限: ${s.expiresAt ? new Date(s.expiresAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'なし'} ・ 閲覧 ${s.views ?? 0} 回${s.lastViewedAt ? ` (最終 ${new Date(s.lastViewedAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })})` : ''}` : ''}`}</Text>}
+                    description={<><Text size="sm" color="secondary">{`${s.state === 'expired' ? '【期限切れ】' : s.state === 'purge-pending' ? '【取り消し済み・保存内容の削除が未完了】' : ''}${s.title ? `${s.title} ・ ` : ''}${s.itemCount} 件・写真 ${s.photoCount} 枚${s.v === 2 ? ` ・ ${s.hasPasscode ? 'パスコードあり' : 'パスコードなし'} ・ 期限: ${s.expiresAt ? new Date(s.expiresAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'なし'} ・ 閲覧 ${s.views ?? 0} 回${s.lastViewedAt ? ` (最終 ${new Date(s.lastViewedAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })})` : ''}` : ''}`}</Text>{s.state === 'active' && s.v === 2 && (s.hasPasscode ? <Text size="sm" color="secondary" data-testid="tl-share-md-none">AI用 (Markdown) のリンクはありません (パスコード付きの共有には付きません)。</Text> : s.hasMd ? <><Text size="sm" color="secondary" data-testid="tl-share-md-url" className="share-md-url">{shareMarkdownUrl(s.shareId)}</Text><Text size="sm" color="secondary">このURLをAIに貼って『報告書を書いて』と頼みます</Text></> : <Text size="sm" color="secondary" data-testid="tl-share-md-none">AI用 (Markdown) のリンクはありません (発行し直すと付けられます)。</Text>)}{s.state === 'active' && (
+                        <span className="row" data-testid="tl-share-actions">
+                          <Button label={copied === s.shareId ? 'コピー済' : 'リンクをコピー'} size="sm" icon={iconEl(copied === s.shareId ? 'check' : 'copy')} onClick={() => void copy(s.shareId)} data-testid="tl-share-copy" />
+                          {s.hasMd && <Button label={copiedMd === s.shareId ? 'コピー済' : 'AI用URLをコピー'} size="sm" icon={iconEl(copiedMd === s.shareId ? 'check' : 'copy')} onClick={() => void copyMd(s.shareId)} data-testid="tl-share-copy-md" />}
+                          <Button label="取り消す" size="sm" variant="destructive" onClick={() => setConfirmRevoke(s)} data-testid="tl-share-revoke" />
+                        </span>
+                      )}</>}
                     startContent={<AppIcon name="link" size={24} />}
                     endContent={
                       s.state === 'purge-pending' ? (
                         <span className="row"><Button label="削除をやり直す" size="sm" variant="destructive" onClick={() => void revoke(s)} data-testid="tl-share-purge" /></span>
                       ) : s.state === 'expired' ? (
                         <span className="row"><Button label="保存内容を削除" size="sm" variant="destructive" onClick={() => void removeRow(s)} data-testid="tl-share-delete-expired" /></span>
-                      ) : (
-                        <span className="row">
-                          <Button label={copied === s.shareId ? 'コピー済' : 'リンクをコピー'} size="sm" icon={iconEl(copied === s.shareId ? 'check' : 'copy')} onClick={() => void copy(s.shareId)} data-testid="tl-share-copy" />
-                          <Button label="取り消す" size="sm" variant="destructive" onClick={() => setConfirmRevoke(s)} data-testid="tl-share-revoke" />
-                        </span>
-                      )
+                      ) : undefined
                     }
                     data-testid="tl-share-row"
                   />

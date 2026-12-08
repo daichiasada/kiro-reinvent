@@ -1494,3 +1494,31 @@ US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は�
 - 本番 (レビュー対応後のデプロイ) で実行: `ja.pcshell ja.timeline ja.timelinethumbs ja.memo ja.capsaved ja.conversation ja.backup ja.ui` は 62 件成功、失敗は既知の ja.ui US34 と ja.timelinemap US146/US147 (端末の日付) のみ。`ja.capsummary ja.alwayson ja.share ja.reference ja.events en.captions` は 52 件すべて成功 (US255 を含む)。ja.oplog US105 と ja.photogroup US149 (既知の失敗) は今回実行していない。
 - 試験の分離: ja.backup と ja.pcshell US259 は、試験の後に一時ユーザーのバックアップ (`backup/<identityId>/`) を消すようにした。残っていると、ブラウザが古い `data.json` を読み、次の復元の試験が失敗していた。ja.memo US11 は、写真追加のトーストにマウスが重なって消えず、ボタンを押せないことがあったため、マウスを外してから押すようにした。
 - 後片付け: 一時 Cognito ユーザー qa-i35-1796606291@example.com を削除。そのユーザーのバックアップの残り (`backup/us-west-2:0c111cbf-691b-…/` 配下) を削除。そのユーザーの共有の記録 47 件 (すべて取り消し済み、S3 の本体はすでに無し) を ShareTable から削除。v1 互換のフィクスチャ (S3 `share/a2868cd8-….json` と ShareTable の pk `us-west-2:i35-baseline-fixture`) を削除。共有用の S3 バケットは空。テスト用スタック ShareTest は存在しない (削除済み)。パスワードなどの作業ファイルも削除した。
+
+## AI 用 Markdown の共有リンク (`/share-api/<id>/md`、US263〜US271)
+
+- 試験: `qa/tests/ja.aimd.spec.ts` (本番の CloudFront、一時ユーザー)。使い方は [AI_ACCESS.md](../AI_ACCESS.md)。
+- 内容: 既定の発行と HTTP の応答 (US263)、会話の履歴と字幕の全文の警告と確認 (US264)、メモの Markdown・HTML の escape (US265)、取り消し・期限切れ・不正な ID (US266)、パスコード付きは Markdown なし (US267)、v1 と Markdown なしの v2 (US268)、取り消しで S3 の `.md` と `.json` が消える (US269)、共有シートの 360px と PC のレイアウト (US270、2 つの画面幅)、実際の 1 日分の Markdown (US271)。
+- 結果 (最終実行):
+
+| 試験 | 結果 |
+| --- | --- |
+| ja.aimd | 11 件成功 / 失敗 0 (US270 は 2 つの画面幅) |
+| ja.reference | 13 件成功 / 1 件スキップ (US250、v1 のフィクスチャが無くなったため) / 失敗 0 |
+| ja.share | 3 件成功 |
+| ja.timeline | 16 件成功 |
+| ja.capsummary | 8 件成功 |
+| ja.convtitle | 5 件成功 |
+| ja.history | 8 件成功 |
+| ja.pcshell | 16 件成功 (US122 を含む) |
+| ja.ui | 9 件成功 / 1 件失敗 (既知の US34) |
+
+- 試験で見つけたアプリの問題: 共有の一覧の行で、Markdown の URL の行とボタン 3 つを `endContent` に置くと、説明欄が数 px 幅に潰れ、360px と 412px で URL が 1 文字ごとに折り返し、ボタンが画面の右 (x=400) にはみ出した。有効な共有ではボタンを説明欄の中 (折り返す行、`data-testid="tl-share-actions"`) に移し、URL に `share-md-url` (`overflow-wrap: anywhere`) を付けて直した (`TimelineShare.tsx`、`views/timeline.css`)。ビルドしてデプロイ済み。Lambda と描画の不具合は見つからなかった。ヘッダー (`text/markdown; charset=utf-8`、noindex、no-store、no-referrer)、取り消し・期限切れ・不正な ID・パスコード・v1・Markdown なしの v2 の HTTP 200、悪意のあるメモの escape、S3 の `.md` と配信内容の一致を確かめた。
+- 試験の修正: `ja.reference` US244 の期待文言が、`NEVER_SHARED` の文言の変更で古くなっていた (アプリの不具合ではない)。
+- レビュー (`2026-12-09-120000-review.md`、判定 APPROVED) の指摘 5 件と対応: (1) AI に渡る文書に「信頼しないデータ」の注意が無い → 先頭に日本語と英語の固定の注意を追加。(2) `/md` で S3 や DynamoDB の予期しないエラーが起きると CloudFront の 5xx になる → try/catch で HTTP 200 の短い Markdown を返す。(3) 2 MB で切るとき UTF-8 の文字を割りうる → バイト列の最後の改行で切ってから文字に直す。(4) 2 つの追加カテゴリの確認が 1 つのチェックで、片方の確認後にもう片方をオンにしても再確認がない → どちらかをオンにするたびに確認をリセット。(5) 共有の行の整形と `null` の `endContent` → 整形し、`undefined` にした。対応後に本番で ja.aimd 11 件と ja.reference 13 件が成功 (US250 はスキップ)。
+- 後片付け: 一時 Cognito ユーザー、ShareTable の一時ユーザーの記録、S3 `share/` の試験データを削除した。
+- 確認できていないこと (未確認、NOT VERIFIED):
+  1. AWS Quick (Enterprise なし) が、チャットで貼った任意の URL を読めるか。[Quick のユーザーガイドの Web Crawler 連携のページ](https://docs.aws.amazon.com/quick/latest/userguide/web-crawler-integration.html) には「Applies to: Enterprise Edition」とあり、Enterprise Edition の Quick アカウントが必要で、事前に登録した URL を知識ベースに取り込む方式だけが書かれている。非 Enterprise でチャットから自由に URL を読む方法を書いたページは見つからなかったので、未確認。
+  2. ほかの AI ツールの取得の挙動。別オリジンや見知らぬドメインを拒否するもの、robots と noindex の扱い、JavaScript を実行しないもの、など。
+  3. 非常に長い出張 (2 MB の上限と切り詰め)。上限の処理は `share-check` で試したが、実際の長い記録での AI の読み方は試していない。
+  4. 実機のスマホ、社内の PC、Edge と Safari。Chromium のエミュレーションだけで確かめた。

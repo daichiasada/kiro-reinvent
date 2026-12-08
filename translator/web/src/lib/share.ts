@@ -3,8 +3,11 @@ import { DeleteCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk
 import { getConfig } from '../config';
 import { ddb, myIdentityId, s3 } from './aws';
 import { readSummary } from './captionSummary';
+import { listConvSessions } from './history';
 import { getCaptionText } from './oplog/log';
-import { REF_VERSION, buildShareFile, filterSummaries, hashPasscode, sanitizeShareItems, selectShareItems, type RefSummary, type ShareCategories } from './shareRef';
+import { captionTextEnabled, oplogEnabled } from './oplog/settings';
+import { renderShareMarkdown } from './shareMarkdown';
+import { EXTRA_CATEGORIES, REF_VERSION, buildShareFile, filterSummaries, hashPasscode, sanitizeShareItems, selectShareItems, type RefCaptionRun, type RefConv, type RefSummary, type ShareCategories, type ShareExtraPool } from './shareRef';
 import { sharePhotos } from './timeline/load';
 import { MAX_IMPORT_BYTES } from './timeline/export';
 import type { TimelineData } from './timeline/load';
@@ -41,6 +44,8 @@ export interface ShareRecord {
   views?: number;
   lastViewedAt?: number;
   summaryCount?: number;
+  /** A Markdown copy (share/<id>.md, read through /share-api/<id>/md) was uploaded. Absent on shares made before. */
+  hasMd?: boolean;
   /** Derived from the record: 'active', 'expired' (past expiresAt, the Lambda refuses it but the object is still stored)
    * or 'purge-pending' (revoked, but the S3 object could not be deleted yet). */
   state?: 'active' | 'expired' | 'purge-pending';
@@ -53,6 +58,33 @@ export interface PublishOptions {
   passcode?: string;
   /** Epoch ms, or undefined for no expiry. */
   expiresAt?: number;
+  /** Also publish share/<id>.md for AI tools. Ignored (no .md at all) for passcode shares: a passcode must never travel in a URL. */
+  markdown?: boolean;
+  /** The owner ticked the confirmation shown when 会話の履歴 / 字幕の全文 is on. Publishing those without it throws. */
+  confirmExtra?: boolean;
+}
+
+/** True when a category that carries conversation or caption text is on. */
+export const hasExtraCategory = (c: ShareCategories) => EXTRA_CATEGORIES.some((k) => c[k]);
+
+/** Device-side pools for the two opt-in text categories (only what the switches ask for). Filtering by hidden / 共有に出さない
+ * happens in shareRef (filterHistory / filterCaptionText). Caption text is read only while the existing 字幕の本文を残す setting allows it. */
+export async function loadExtraPool(items: TimelineItem[], cats: ShareCategories): Promise<ShareExtraPool> {
+  const history: RefConv[] = [];
+  const captionText: RefCaptionRun[] = [];
+  if (cats.history) {
+    for (const c of await listConvSessions().catch(() => [])) {
+      history.push({ id: `conv:${c.id}`, startedAt: c.startedAt, endedAt: c.endedAt, ...(c.title ? { title: c.title } : {}), items: c.items.map((l) => ({ at: l.at, lang: l.lang, original: l.original, translated: l.translated })) });
+    }
+  }
+  if (cats.captionText && oplogEnabled() && captionTextEnabled()) {
+    for (const it of items) {
+      if (it.kind !== 'captions' || it.hidden || !it.ops?.[0]) continue;
+      const t = await getCaptionText(it.ops[0].id).catch(() => undefined);
+      if (t?.lines.length) captionText.push({ id: it.id, at: it.start, lines: t.lines.map((l) => ({ at: l.at, en: l.en, ja: l.ja })) });
+    }
+  }
+  return { history, captionText };
 }
 
 /** Every saved caption summary (Issue #30) on this device, keyed by the captions item id. A pool only: what may be
@@ -83,7 +115,7 @@ export async function listShares(): Promise<ShareRecord[]> {
     .map((i) => ({
       shareId: i.sk as string, createdAt: i.createdAt as number, itemCount: i.itemCount as number, photoCount: i.photoCount as number,
       v: i.v as number | undefined, title: i.title as string | undefined, expiresAt: i.expiresAt as number | undefined, hasPasscode: !!i.passHash,
-      views: (i.views as number | undefined) ?? 0, lastViewedAt: i.lastViewedAt as number | undefined, summaryCount: i.summaryCount as number | undefined,
+      views: (i.views as number | undefined) ?? 0, lastViewedAt: i.lastViewedAt as number | undefined, summaryCount: i.summaryCount as number | undefined, hasMd: i.hasMd === true,
       state: i.revoked ? ('purge-pending' as const) : typeof i.expiresAt === 'number' && Date.now() > i.expiresAt ? ('expired' as const) : ('active' as const),
     }))
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -101,24 +133,41 @@ export async function publishShare(items: TimelineItem[], overrides: Override[],
   const photos = opts.categories.photos ? await sharePhotos(selected, data.blobs, shareHiddenIds) : {};
   // Summaries are decided here, not trusted from the caller: hidden / shareHidden runs and sessions never get in.
   const summaries = filterSummaries(opts.categories.summaries ? await loadSummaryPool(items) : [], items, shareHiddenIds, opts.categories);
-  const file = buildShareFile(items, shareHiddenIds, photos, { title: opts.title, description: opts.description, publishedAt: new Date().toISOString(), categories: opts.categories, summaries });
+  if (hasExtraCategory(opts.categories) && !opts.confirmExtra) throw new Error('会話の履歴・字幕の全文を共有するには、確認のチェックが必要です');
+  const extra = hasExtraCategory(opts.categories) ? await loadExtraPool(items, opts.categories) : undefined;
+  const file = buildShareFile(items, shareHiddenIds, photos, { title: opts.title, description: opts.description, publishedAt: new Date().toISOString(), categories: opts.categories, summaries, ...(extra ? { extra } : {}) });
   const exportItems = file.items;
   const reference = file.reference;
   const body = JSON.stringify(file);
   if (body.length > MAX_IMPORT_BYTES * 0.9) throw new Error('共有する内容が大きすぎます。写真のカテゴリを外すか、「共有に出さない」で減らしてください');
   const pass = opts.passcode ? await hashPasscode(opts.passcode) : undefined;
+  // The Markdown copy is rendered from the very same `file`, so it equals the JSON. Never for a passcode share.
+  const md = opts.markdown && !pass ? renderShareMarkdown(file) : undefined;
   const shareId = crypto.randomUUID();
-  await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.json`, Body: body, ContentType: 'application/json' }));
-  const rec: ShareRecord = { shareId, createdAt: Date.now(), itemCount: exportItems.length, photoCount: Object.keys(photos).length, v: REF_VERSION, title: reference.title, expiresAt: opts.expiresAt, hasPasscode: !!pass, views: 0, summaryCount: summaries.length };
+  if (md !== undefined) await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.md`, Body: md, ContentType: 'text/markdown; charset=utf-8' }));
+  try {
+    await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.json`, Body: body, ContentType: 'application/json' }));
+  } catch (e) {
+    if (md !== undefined) await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.md` })).catch(() => undefined);
+    throw e;
+  }
+  const rec: ShareRecord = { shareId, createdAt: Date.now(), itemCount: exportItems.length, photoCount: Object.keys(photos).length, v: REF_VERSION, title: reference.title, expiresAt: opts.expiresAt, hasPasscode: !!pass, views: 0, summaryCount: summaries.length, hasMd: md !== undefined };
   await ddb().send(new PutCommand({
     TableName: table(),
     Item: {
       pk: await myIdentityId(), sk: shareId, byShareId: shareId, createdAt: rec.createdAt, itemCount: rec.itemCount, photoCount: rec.photoCount, revoked: false,
-      v: REF_VERSION, summaryCount: summaries.length, ...(reference.title ? { title: reference.title } : {}), ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
+      v: REF_VERSION, summaryCount: summaries.length, ...(md !== undefined ? { hasMd: true } : {}), ...(reference.title ? { title: reference.title } : {}), ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
       ...(pass ? { passSalt: pass.salt, passHash: pass.hash, passIter: pass.iter, failCount: 0 } : {}),
     },
   }));
   return rec;
+}
+
+/** Deletes share/<id>.json and share/<id>.md (deleting a missing key succeeds). Both are attempted; the first error is thrown. */
+async function deleteStored(shareId: string): Promise<void> {
+  const r = await Promise.allSettled(['json', 'md'].map((ext) => s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.${ext}` }))));
+  const bad = r.find((x): x is PromiseRejectedResult => x.status === 'rejected');
+  if (bad) throw bad.reason;
 }
 
 /** Stops the public read Lambda from serving this share and removes the snapshot object.
@@ -131,7 +180,7 @@ export async function revokeShare(shareId: string): Promise<void> {
   const key = { pk: await myIdentityId(), sk: shareId };
   await ddb().send(new UpdateCommand({ TableName: table(), Key: key, UpdateExpression: 'SET revoked = :t', ExpressionAttributeValues: { ':t': true } }));
   try {
-    await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.json` }));
+    await deleteStored(shareId);
   } catch (e) {
     await ddb().send(new UpdateCommand({ TableName: table(), Key: key, UpdateExpression: 'SET purgePending = :t', ExpressionAttributeValues: { ':t': true } })).catch(() => undefined);
     throw new Error(`リンクは取り消しました (これ以上は開けません)。ただし保存されている内容の削除に失敗しました: ${e instanceof Error ? e.message : String(e)}。直前の 5 分以内に開かれた一時 URL は、期限 (最長 5 分) まで読める可能性があります。一覧の「削除をやり直す」を押してください`);
@@ -142,8 +191,10 @@ export async function revokeShare(shareId: string): Promise<void> {
 /** Removes the record entirely (for "一覧から消す"; the record itself carries no secret). Deletes the stored snapshot first,
  * so removing a row never leaves an object behind that nothing points to. */
 export async function deleteShareRecord(shareId: string): Promise<void> {
-  await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.json` }));
+  await deleteStored(shareId);
   await ddb().send(new DeleteCommand({ TableName: table(), Key: { pk: await myIdentityId(), sk: shareId } }));
 }
 
 export const shareViewerUrl = (shareId: string) => `${location.origin}/share/#${shareId}`;
+/** The AI-readable Markdown URL (no passcode, ever, in it). */
+export const shareMarkdownUrl = (shareId: string) => `${location.origin}/share-api/${shareId}/md`;
