@@ -334,6 +334,49 @@ export class TranslatorStack extends Stack {
     // CloudFront itself needs no viewer credentials, so the public internet reaches it with a plain GET.
     const shareFnUrl = shareFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
 
+    // ---------- MCP (read-only, personal access token) for Kiro / Claude: see MCP_DESIGN.md and lambda/mcp ----------
+    // pk = owner's Cognito identity id, sk = tokenId. Only the SHA-256 hex of a token is stored (GSI byHash).
+    const mcpTable = new dynamodb.TableV2(this, 'McpTokenTable', {
+      partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+      globalSecondaryIndexes: [{ indexName: 'byHash', partitionKey: { name: 'hash', type: dynamodb.AttributeType.STRING } }],
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // The signed-in browser mints, lists and revokes only its own identity's tokens. Not the GSI (no LeadingKeys match there).
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'McpTokensOwnRows',
+        actions: ['dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:Query'],
+        resources: [mcpTable.tableArn],
+        conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['${cognito-identity.amazonaws.com:sub}'] } },
+      }),
+    );
+    const mcpFn = new nodejs.NodejsFunction(this, 'McpFn', {
+      entry: path.join(__dirname, '../lambda/mcp/handler.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: Duration.seconds(15),
+      reservedConcurrentExecutions: 3,
+      logGroup: new logs.LogGroup(this, 'McpFnLogs', { retention: logs.RetentionDays.TWO_WEEKS, removalPolicy: RemovalPolicy.DESTROY }),
+      environment: { MCP_TABLE: mcpTable.tableName, BACKUP_BUCKET: backupBucket.bucketName },
+      bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
+    });
+    mcpFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'McpFindToken', actions: ['dynamodb:Query'], resources: [`${mcpTable.tableArn}/index/byHash`] }));
+    // lastUsedAt only (key attributes pk/sk are counted by IAM because the request names them).
+    mcpFn.addToRolePolicy(new iam.PolicyStatement({
+      sid: 'McpTouchToken', actions: ['dynamodb:UpdateItem'], resources: [mcpTable.tableArn],
+      conditions: {
+        'ForAllValues:StringEquals': { 'dynamodb:Attributes': ['pk', 'sk', 'lastUsedAt'] },
+        StringEqualsIfExists: { 'dynamodb:Select': 'SPECIFIC_ATTRIBUTES', 'dynamodb:ReturnValues': ['NONE', 'UPDATED_OLD', 'UPDATED_NEW'] },
+      },
+    }));
+    // data.json only (never the photos); the Lambda builds the key from the stored identity id.
+    mcpFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'McpReadBackupJson', actions: ['s3:GetObject'], resources: [backupBucket.arnForObjects('backup/*/data.json')] }));
+    // AuthType NONE: the bearer token is checked in the Lambda (CloudFront OAC would replace the Authorization header).
+    const mcpFnUrl = mcpFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
+
     // ---------- Hosting: private S3 + CloudFront (HTTPS is required for mic/camera) ----------
     const siteBucket = new s3.Bucket(this, 'SiteBucket', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
@@ -601,6 +644,8 @@ export class TranslatorStack extends Stack {
           backupBucket: backupBucket.bucketName,
           shareBucket: shareBucket.bucketName,
           shareTable: shareTable.tableName,
+          mcpTable: mcpTable.tableName,
+          mcpUrl: mcpFnUrl.url,
           knowledgeBaseId: props.knowledgeBaseId,
           knowledgeBaseCrawledAt: props.knowledgeBaseCrawledAt,
           askUrl: askUrl.url,
@@ -616,5 +661,6 @@ export class TranslatorStack extends Stack {
     new CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });
     new CfnOutput(this, 'Region', { value: this.region });
     new CfnOutput(this, 'AskUrl', { value: askUrl.url });
+    new CfnOutput(this, 'McpUrl', { value: mcpFnUrl.url });
   }
 }

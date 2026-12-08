@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "typecheck": "tsc -p .",
+    "test:mcp": "tsx test/mcp-local.mjs",
     "check": "tsc -p . && tsx scripts/ask-bench/check.ts",
     "venue-pack": "node scripts/venue-pack/build.mjs",
     "synth": "cdk synth",
