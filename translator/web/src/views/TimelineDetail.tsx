@@ -4,8 +4,10 @@ import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Spinner } from '@astryxdesign/core/Spinner';
+import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -39,6 +41,8 @@ interface Props {
   onClose: () => void;
   onChanged: () => Promise<void> | void;
   onOpen?: (id: string) => void;
+  /** Desktop: render in the right pane instead of a bottom sheet. */
+  docked?: boolean;
 }
 
 const EVIDENCE: Record<string, string> = {
@@ -49,6 +53,18 @@ const EVIDENCE: Record<string, string> = {
 /** Detail sheet: session overview, enlarged photo, edit memo, fix time, hide, delete, attach / detach, and the manual "I was here". */
 export function TimelineDetail(p: Props) {
   const { item } = p;
+  if (p.docked) {
+    return (
+      <VStack data-testid="tl-pane">
+        {(item || p.adding) && (
+          <HStack justify="end"><IconButton label="詳細を閉じる" icon={iconEl('close')} variant="ghost" onClick={p.onClose} data-testid="tl-pane-close" /></HStack>
+        )}
+        {p.adding ? <AddHere {...p} /> : item ? <ItemDetail key={item.id} {...p} item={item} /> : (
+          <VStack align="center" justify="center" padding={6} data-testid="tl-pane-empty"><Text color="secondary" textWrap="balance">左の一覧から項目を選ぶと、ここに詳細が出ます。</Text></VStack>
+        )}
+      </VStack>
+    );
+  }
   return (
     <BottomSheet isOpen={!!item || p.adding} onOpenChange={(o) => !o && p.onClose()} label={p.adding ? 'ここにいたを追加' : '詳細'} height="tall">
       {p.adding ? <AddHere {...p} /> : item ? <ItemDetail key={item.id} {...p} item={item} /> : null}

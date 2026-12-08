@@ -16,6 +16,9 @@ import { VENUES } from './lib/venues';
 import { AppIcon, type IconKey } from './ui/icons';
 import { authComponents } from './ui/AuthBrand';
 import { ErrorBoundary } from './ui/ErrorBoundary';
+import { DesktopShell } from './ui/DesktopShell';
+import { useDesktop } from './lib/useDesktop';
+import { VStack } from '@astryxdesign/core/Stack';
 
 // Only the conversation tab is needed for first paint. Every other view loads when its tab opens
 // (MapLibre and the Astryx pieces used only there stay out of the initial download).
@@ -78,6 +81,7 @@ function Shell({ onSignOut, account }: { onSignOut?: () => void; account?: strin
   useEffect(() => {
     if (new URLSearchParams(location.search).has('tab')) history.replaceState(history.state, '', location.pathname + location.hash);
   }, []);
+  const desktop = useDesktop();
   const [moreOpen, setMoreOpen] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const current = TABS.find((t) => t.id === tab)!;
@@ -103,6 +107,34 @@ function Shell({ onSignOut, account }: { onSignOut?: () => void; account?: strin
     if (!vt || matchMedia('(prefers-reduced-motion: reduce)').matches) return setTab(id);
     vt(() => flushSync(() => setTab(id)));
   };
+  const signOutDialog = (
+    <AlertDialog
+      isOpen={confirmOut}
+      onOpenChange={setConfirmOut}
+      title="サインアウトしますか?"
+      description="このアカウントからサインアウトします。もう一度使うにはサインインが必要です。"
+      actionLabel="サインアウト"
+      cancelLabel="キャンセル"
+      onAction={() => { setConfirmOut(false); onSignOut?.(); }}
+    />
+  );
+  if (desktop) {
+    return (
+      <>
+        <DesktopShell tabs={TABS} tab={tab} onTab={(id) => switchTab(id as TabId)} account={account} onSignOut={() => setConfirmOut(true)}>
+          {/* Only the active view is mounted, as on the phone. */}
+          <VStack as="section" className="view desk-view" aria-label={current.label}>
+            <ErrorBoundary key={tab} canRetry>
+              <Suspense fallback={<p className="empty"><Spinner label="読み込み中" /></p>}>
+                <View />
+              </Suspense>
+            </ErrorBoundary>
+          </VStack>
+        </DesktopShell>
+        {signOutDialog}
+      </>
+    );
+  }
   return (
     <div className="app">
       {inMore && (
@@ -171,15 +203,7 @@ function Shell({ onSignOut, account }: { onSignOut?: () => void; account?: strin
           />
         </List>
       </BottomSheet>
-      <AlertDialog
-        isOpen={confirmOut}
-        onOpenChange={setConfirmOut}
-        title="サインアウトしますか?"
-        description="このアカウントからサインアウトします。もう一度使うにはサインインが必要です。"
-        actionLabel="サインアウト"
-        cancelLabel="キャンセル"
-        onAction={() => { setConfirmOut(false); onSignOut?.(); }}
-      />
+      {signOutDialog}
     </div>
   );
 }

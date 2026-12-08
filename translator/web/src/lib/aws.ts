@@ -50,6 +50,12 @@ export function errorMessage(err: unknown): string {
   if (err instanceof DOMException && err.name === 'NotAllowedError') {
     return 'マイク/カメラの使用が許可されていません。ブラウザの設定で許可してください。';
   }
+  if (err instanceof DOMException && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) {
+    return 'マイクまたはカメラが見つかりません。この端末に接続されているか、ブラウザの設定で使う機器が選ばれているか確認してください。';
+  }
+  if (err instanceof DOMException && (err.name === 'NotReadableError' || err.name === 'TrackStartError')) {
+    return 'マイクまたはカメラを使えません。他のアプリが使用中でないか確認してください。';
+  }
   if (err instanceof Error) return err.message || err.name;
   return String(err);
 }

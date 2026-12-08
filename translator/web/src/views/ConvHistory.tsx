@@ -17,12 +17,15 @@ import type { Lang } from '../lib/transcribe';
 import { other } from '../lib/translate';
 import { speak, stopSpeaking } from '../lib/tts';
 import { AppIcon, iconEl } from '../ui/icons';
+import { SplitPane } from '../ui/SplitPane';
+import { useDesktop } from '../lib/useDesktop';
 
 const LANG_NAME: Record<Lang, string> = { 'ja-JP': '日本語', 'en-US': '英語' };
 export const sessionName = (c: ConvSession) => c.title || (c.partner ? `${c.partner} さんとの会話` : `会話 ${when(c.startedAt)}`);
 
 /** 会話 history: saved sessions (final utterances, text only), searchable, re-openable. */
 export function ConvHistory(props: { isOpen: boolean; onOpenChange: (o: boolean) => void; onNew: () => void; onDeleted: (id: string) => void }) {
+  const desktop = useDesktop();
   const [openId, setOpenId] = useState<string | null>(null);
   // Each opening remounts the list, so titles made in the background and new sessions show up (the sheet stays mounted while closed).
   const [opened, setOpened] = useState(0);
@@ -38,7 +41,15 @@ export function ConvHistory(props: { isOpen: boolean; onOpenChange: (o: boolean)
   };
   return (
     <BottomSheet isOpen={props.isOpen} onOpenChange={close} label="会話の履歴" height="tall">
-      {openId ? (
+      {desktop ? (
+        <SplitPane
+          testId="conv-hist-split"
+          listLabel="会話の履歴の一覧"
+          placeholder="左の一覧から会話を選ぶと、ここに内容が出ます。"
+          list={<SessionList key={opened} selectedId={openId ?? undefined} onOpen={setOpenId} onNew={() => { props.onNew(); close(false); }} />}
+          detail={openId ? <SessionDetail key={openId} id={openId} onSaved={() => setOpened((n) => n + 1)} onBack={() => setOpenId(null)} onDeleted={(id) => { setOpenId(null); setOpened((n) => n + 1); props.onDeleted(id); }} /> : null}
+        />
+      ) : openId ? (
         <SessionDetail id={openId} onBack={() => setOpenId(null)} onDeleted={(id) => { setOpenId(null); props.onDeleted(id); }} />
       ) : (
         <SessionList key={opened} onOpen={setOpenId} onNew={() => { props.onNew(); close(false); }} />
@@ -47,7 +58,7 @@ export function ConvHistory(props: { isOpen: boolean; onOpenChange: (o: boolean)
   );
 }
 
-function SessionList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () => void }) {
+function SessionList({ onOpen, onNew, selectedId }: { onOpen: (id: string) => void; onNew: () => void; selectedId?: string }) {
   const [q, setQ] = useState('');
   const [list, setList] = useState<ConvSession[] | null>(null);
   useEffect(() => {
@@ -80,6 +91,7 @@ function SessionList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
               label={sessionName(c)}
               description={[when(c.startedAt), c.langs.map((l) => LANG_NAME[l]).join('・'), `${c.items.length} 件`, c.items[0]?.original].filter(Boolean).join(' ・ ')}
               startContent={<AppIcon name="chat" size={24} />}
+              isSelected={selectedId === c.id}
               onClick={() => onOpen(c.id)}
               data-testid="conv-session"
             />
@@ -90,7 +102,7 @@ function SessionList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
   );
 }
 
-function SessionDetail({ id, onBack, onDeleted }: { id: string; onBack: () => void; onDeleted: (id: string) => void }) {
+function SessionDetail({ id, onBack, onDeleted, onSaved }: { id: string; onBack: () => void; onDeleted: (id: string) => void; onSaved?: () => void }) {
   const [c, setC] = useState<ConvSession | null>(null);
   const [naming, setNaming] = useState(false);
   const [title, setTitle] = useState('');
@@ -113,6 +125,7 @@ function SessionDetail({ id, onBack, onDeleted }: { id: string; onBack: () => vo
     await saveConvSession(next);
     setC(next);
     setNaming(false);
+    onSaved?.();
   };
 
   // Fills the title field with a fresh summary. Nothing is saved until 名前を保存, so a typed title is never lost silently.

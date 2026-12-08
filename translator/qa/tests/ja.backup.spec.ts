@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { goTab, shot, storeCount } from './helpers';
+import { clearBackup, goTab, shot, storeCount, trackBackup } from './helpers';
 
 // US125: opt-in cloud backup of the on-device data and restore after the browser data is cleared.
 
@@ -31,6 +31,11 @@ const wipe = (page: Page) =>
       await new Promise((res) => { const r = indexedDB.deleteDatabase(n); r.onsuccess = r.onerror = r.onblocked = () => res(null); });
     }
   });
+
+// Each test leaves a real backup in the test user's prefix; remove it so the next test (or run) starts from no backup.
+let backups = new Set<string>();
+test.beforeEach(({ page }) => { backups = trackBackup(page); });
+test.afterEach(() => clearBackup(backups));
 
 test('US125 クラウドバックアップ: バックアップ後にデータを消しても、復元で写真ごと戻る', async ({ page }) => {
   await page.goto('/');
@@ -94,6 +99,8 @@ test('US184 バックアップ: 同じサイズのトリミングでも再アッ
     });
   const backup = async () => {
     const last = await page.getByTestId('backup-last').textContent();
+    // backup-last shows whole seconds; two quick backups can land in the same second and show the same text.
+    await page.waitForTimeout(1_100);
     await page.getByTestId('backup-now').click();
     await expect(page.getByTestId('backup-last')).not.toHaveText(last!, { timeout: 60_000 });
   };

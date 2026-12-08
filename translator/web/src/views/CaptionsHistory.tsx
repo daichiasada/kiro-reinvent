@@ -12,6 +12,8 @@ import { getCaptionText, listOps, whenIdle } from '../lib/oplog/log';
 import type { CaptionLine, CaptionsData, OpRecord } from '../lib/oplog/types';
 import { AppIcon, iconEl } from '../ui/icons';
 import { OverlayIconButton, ZoomImage } from '../ui/ZoomFrame';
+import { SplitPane } from '../ui/SplitPane';
+import { useDesktop } from '../lib/useDesktop';
 import { NextSessions } from './NextSessions';
 import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
 import { SummaryPanel } from './CaptionSummary';
@@ -30,6 +32,7 @@ export interface LiveRun { id: string; at: number; getLines: () => CaptionLine[]
 
 /** Issue #22: 過去の字幕. Read-only view of the captions runs already kept in the operation log (and their photos). */
 export function CaptionsHistory(props: { isOpen: boolean; onOpenChange: (o: boolean) => void; openRun?: { id: string; next: boolean } | null; live?: LiveRun }) {
+  const desktop = useDesktop();
   const [openId, setOpenId] = useState<string | null>(null);
   const [startNext, setStartNext] = useState(false);
   const [liveOpen, setLiveOpen] = useState(false);
@@ -48,6 +51,14 @@ export function CaptionsHistory(props: { isOpen: boolean; onOpenChange: (o: bool
     <BottomSheet isOpen={props.isOpen} onOpenChange={props.onOpenChange} label="過去の字幕" height="tall">
       {props.isOpen && (liveOpen && props.live ? (
         <LiveSummary live={props.live} onBack={() => setLiveOpen(false)} />
+      ) : desktop ? (
+        <SplitPane
+          testId="cap-hist-split"
+          listLabel="過去の字幕の一覧"
+          placeholder="左の一覧から字幕を選ぶと、ここに本文が出ます。"
+          list={<RunList key={opened} selectedId={openId ?? undefined} onOpen={(id) => { setStartNext(false); setOpenId(id); }} onLive={props.live && props.live.getLines().length ? () => setLiveOpen(true) : undefined} />}
+          detail={openId ? <RunDetail key={openId} id={openId} startNext={startNext} onBack={() => { setOpenId(null); setStartNext(false); }} /> : null}
+        />
       ) : openId ? (
         <RunDetail key={openId} id={openId} startNext={startNext} onBack={() => { setOpenId(null); setStartNext(false); }} />
       ) : (
@@ -71,7 +82,7 @@ function LiveSummary({ live, onBack }: { live: LiveRun; onBack: () => void }) {
   );
 }
 
-function RunList({ onOpen, onLive }: { onOpen: (id: string) => void; onLive?: () => void }) {
+function RunList({ onOpen, onLive, selectedId }: { onOpen: (id: string) => void; onLive?: () => void; selectedId?: string }) {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -112,6 +123,7 @@ function RunList({ onOpen, onLive }: { onOpen: (id: string) => void; onLive?: ()
                 label={when(rec.at)}
                 description={[`${minutes(rec)}分`, `${d.lines} 行`, d.photoIds?.length ? `写真 ${d.photoIds.length} 枚` : '', first ?? (d.textSaved ? '' : '本文は保存されていません')].filter(Boolean).join(' ・ ')}
                 startContent={<AppIcon name="captions" size={24} />}
+                isSelected={selectedId === rec.id}
                 onClick={() => onOpen(rec.id)}
                 data-testid="cap-hist-run"
               />

@@ -1473,3 +1473,19 @@ US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は�
 - 回帰: `ja.share`、`ja.timeline`、`ja.timelinethumbs`、`ja.memo`、`ja.ui`、`ja.capsummary`、`ja.nextsessions`、`ja.backup` は、既知の失敗を除いて成功。`ja.share` US141 はメモが既定でオフになったため、発行前にメモのスイッチを入れるよう 1 行だけ直した (除外の確認は変えていない)。既知の失敗: `ja.ui` US34、`ja.timelinemap` US146/US147 (端末の日付)。`ja.backup` US125/US184 と `ja.memo` US11 は最初の実行で失敗した。`ja.backup` は前回と同じく一時ユーザーのバックアップに古い `data.json` と `blobs/` が残っていたのが原因で、削除後に成功した。`ja.memo` US11 は再実行で成功した (単発の失敗、原因は未調査)。
 - ビルド: `npm run build` (`share-check` を含む)、`astryx doctor --built dist` (25 pass、0 fail)、`infra` の `npx tsc --noEmit` が成功。`dist/config.json` なし。
 - 確認できていないこと・限界: (1) 取り消し時の S3 削除の失敗 (起こせないため、コードの手順だけ。自動試験は成功時のみ)。(2) 期限切れの内容の自動削除はなく、オーナーが消すまで残る。(3) 字幕タブの写真は、説明の先頭の `字幕:` で見分けている。ほかの説明は残る。(4) 失敗の回数は共有ごと。リンクを知る人は全員を最大 15 分ロックできる。(5) 同時の要求は予約済み同時実行 (10) でスロットルされることがある。(6) 社内の実際の PC、Edge・Safari、社内のプロキシ、紙への印刷は未確認 (前回と同じ)。
+
+## Issue #35 (PC 用シェル): 左サイドバー、2 ペイン、初回の復元、マイクの無い PC (US256〜US262)
+
+- 試験: `qa/tests/ja.pcshell.spec.ts`。PC は 1280x800 と 1920x1080 (isMobile false、hasTouch false、PC の User-Agent)、スマホは 412x915、360x780、915x412、740x360。
+- 内容: サイドバーから 10 タブと数字キー (US256)、タイムラインとメモの 2 ペイン (US257)、過去の字幕と会話の履歴の左右分割 (US258)、バックアップを作って別の空の PC 文脈で案内から復元 (US259)、マイクもカメラも無い PC の文言 (US260、`getUserMedia` を NotFoundError にする)、各タブのレイアウトとフォーカスの輪 (US261)、案内を閉じる (US262)。スマホ 4 サイズは下部タブバーのままでサイドバーが出ないことを確かめた (US256)。
+- 試験で見つけたアプリの問題: サイドバーの行の高さが 32px で、アプリの最小タップサイズ 40px (`checkLayout`) に届かなかった。`SideNavItem` に `size="lg"` を付け、`ui/desktop.css` で 40px にした (`web/src/ui/DesktopShell.tsx`、`web/src/ui/desktop.css`)。スマホ側のコードは変えていない。
+- 結果: 本番 (修正前のデプロイ) では、この問題の 32px を除いて成功。修正は `web/dist` を `vite preview` で配信したローカル実行で、15 件成功 (US259 以外)。US259 はバックアップ先の S3 が CloudFront のオリジンだけを許すためローカルでは動かず、本番で実行した。本番での US259 の失敗は、`checkLayout` の 32px だけで、案内・フォーカス・復元・案内の消去は成功した。**サイドバーの修正を本番に反映 (再デプロイ) するまで、`ja.pcshell` の US257、US258、US261 (各 2 サイズ) と US259、US260 は `checkLayout` で失敗する。**
+- ビルド: `npm run build`、`astryx doctor --built dist` (25 pass、0 fail)。`dist/config.json` なし。
+- 確認できていないこと・限界: (1) 会社の実際の PC、Edge と Safari。Chromium だけで確かめた。(2) 高 DPI (拡大率 125〜200%) の画面と、幅 900〜1100px の小さなノート PC の画面での 2 ペインの窮屈さ。(3) 実機のスマホ。スマホは Chromium のエミュレーションで、横向きの 915x412 と 740x360 も同じ。(4) タッチ画面のノート PC は pointer が coarse の場合モバイル画面になる。マウスとタッチの両方を持つ機器の挙動は未確認。(5) マイクの無い PC は `getUserMedia` の拒否で再現しただけで、機器の抜き差しや OS の許可の拒否は試していない。(6) 復元は一時ユーザーのバックアップに古いデータが残っていても動くが、大量のデータの復元の時間は測っていない。(7) 数字キーの切り替えは日本語入力 (IME) の変換中の挙動を確かめていない。
+
+## Issue #35 レビュー対応 (2026-12-08-150000)
+- 生の `div` を Astryx の `VStack`/`HStack` に置き換えた (`MemoView.tsx` の空ペイン、`TimelineDetail.tsx` の docked 表示)。未使用になった `.desk-placeholder` と `.desk-pane-head` は `desktop.css` から削除した。
+- 数字キーのタブ切替は残し、`PC_UI_DESIGN.md` に記載。listbox、combobox、textbox、menu、slider の中では動かないようにした。
+- 初回案内の空判定は、データが見つかったら結果を保持して再走査しない。
+- 既知の制限 (未修正、`lib/backup.ts` は変更しない): ブラウザの `data.json` キャッシュにより、PC の復元が直前のスマホのバックアップではなく古いものを読むことがある。別 Issue で追跡する。
+- バックアップ未設定の PC に案内を出さないのは意図した動作。

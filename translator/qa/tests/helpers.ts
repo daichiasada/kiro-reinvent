@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 
 export const shotDir = process.env.SHOT_DIR ?? 'screenshots';
 
@@ -121,6 +122,29 @@ export async function pickVenue(page: Page, venueId: string) {
 
 export async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${shotDir}/${name}.png` });
+}
+
+/**
+ * Records the cloud backup prefix (s3://<backup bucket>/backup/<this user's identity id>/) that the app touches in this test.
+ * Pair with clearBackup in afterEach: a data.json left over from an earlier test is served from the browser's HTTP cache
+ * in the next test (S3 sends no Cache-Control, so Chrome caches it heuristically by its age), and restore then reads the
+ * stale copy. Only the prefix the app itself used is removed, never anything else in the bucket.
+ */
+export function trackBackup(page: Page): Set<string> {
+  const seen = new Set<string>();
+  page.context().on('request', (r) => {
+    const u = new URL(r.url());
+    const bucket = /^([a-z0-9-]*backupbucket[a-z0-9-]*)\.s3[.-]/.exec(u.hostname)?.[1];
+    const prefix = /^\/(backup\/[a-z0-9-]+:[0-9a-f-]{36}\/)/.exec(decodeURIComponent(u.pathname))?.[1];
+    if (bucket && prefix) seen.add(`s3://${bucket}/${prefix}`);
+  });
+  return seen;
+}
+
+/** Deletes the backup prefixes recorded by trackBackup (uses the AWS CLI credentials of the test runner). */
+export function clearBackup(seen: Set<string>) {
+  for (const p of seen) execFileSync('aws', ['s3', 'rm', p, '--recursive', '--only-show-errors'], { stdio: 'inherit' });
+  seen.clear();
 }
 
 /** Number of records in one IndexedDB store of the app (opened without a version, so it never upgrades). */

@@ -1,9 +1,11 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { useToast } from '@astryxdesign/core/Toast';
+import { useDesktop } from '../lib/useDesktop';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import { laDate } from '../lib/eventsParse';
@@ -67,6 +69,7 @@ export function TimelineView() {
   const [reportOpen, setReportOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const showToast = useToast();
+  const desktop = useDesktop();
 
   const reload = useCallback(async () => {
     try {
@@ -164,7 +167,23 @@ export function TimelineView() {
   if (!all) return <p className="empty"><Spinner label="読み込み中" /></p>;
 
   const shown = rows.slice(0, limit);
-  return (
+  const detail = (
+    <TimelineDetail
+      item={open}
+      all={all}
+      data={imported ? null : data}
+      readOnly={!!imported}
+      photos={imported?.photos}
+      day={day}
+      adding={adding}
+      onClose={() => { setOpenId(null); setAdding(false); }}
+      onChanged={reload}
+      onOpen={setOpenId}
+      jst={jst}
+      docked={desktop}
+    />
+  );
+  const list = (
     <div className="timeline" data-testid="timeline">
       {imported && (
         <Banner
@@ -225,7 +244,7 @@ export function TimelineView() {
             <TimeCol item={item} jst={jst} />
             <span className="tl-rail" aria-hidden="true"><span className="tl-dot" /></span>
             <div className="tl-body">
-              <button type="button" className="tl-card" onClick={() => setOpenId(item.id)} aria-label={`${fmtTime(item.start)} ${kindName(item.kind)} ${item.title}`}>
+              <button type="button" className="tl-card" aria-current={desktop && openId === item.id ? 'true' : undefined} onClick={() => setOpenId(item.id)} aria-label={`${fmtTime(item.start)} ${kindName(item.kind)} ${item.title}`}>
                 <span className="tl-head">
                   <AppIcon name={KIND_ICON[item.kind]} size={16} color="accent" />
                   <Text size="sm" color="secondary">{kindName(item.kind)}</Text>
@@ -281,19 +300,7 @@ export function TimelineView() {
         </Text>
       )}
 
-      <TimelineDetail
-        item={open}
-        all={all}
-        data={imported ? null : data}
-        readOnly={!!imported}
-        photos={imported?.photos}
-        day={day}
-        adding={adding}
-        onClose={() => { setOpenId(null); setAdding(false); }}
-        onChanged={reload}
-        onOpen={setOpenId}
-        jst={jst}
-      />
+      {!desktop && detail}
       {!imported && (
         <TimelineReport isOpen={reportOpen} onOpenChange={setReportOpen} items={all} data={data} days={[...new Set(all.filter((i) => !i.hidden).map((i) => dayKey(i.start)))].sort()} />
       )}
@@ -307,5 +314,13 @@ export function TimelineView() {
         onImport={(items: ExportItem[], photos: Record<string, string>) => { setImported({ items: importedToTimeline(items), photos }); setDay(''); setFilter('all'); }}
       />
     </div>
+  );
+  if (!desktop) return list;
+  // Desktop: list on the left, the selected item's detail on the right instead of the bottom sheet.
+  return (
+    <Layout
+      content={<LayoutContent padding={0}>{list}</LayoutContent>}
+      end={<LayoutPanel width={440} hasDivider padding={4} label="詳細">{detail}</LayoutPanel>}
+    />
   );
 }

@@ -41,7 +41,10 @@ test('US11 voice memo + photo → AI report → export', async ({ page }) => {
   await checkLayout(page, 'memo-detail');
   await shot(page, '14-memo-detail');
 
-  // Generate report.
+  // Generate report. The 「写真を 1 枚追加しました」 toast sits over the bottom bar, where the mouse was left by the mic click;
+  // a toast pauses its auto-hide while hovered, so move the mouse off and let it go before clicking under it.
+  await page.mouse.move(1, 1);
+  await expect(page.getByText('写真を 1 枚追加しました')).toHaveCount(0, { timeout: 20_000 });
   await page.getByTestId('memo-report').click();
   const sheet = page.getByTestId('memo-sheet');
   await expect(sheet.locator('.md h1')).toBeVisible({ timeout: 60_000 });

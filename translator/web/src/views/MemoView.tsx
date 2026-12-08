@@ -21,10 +21,13 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Spinner } from '@astryxdesign/core/Spinner';
+import { VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea as Textarea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
+import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
+import { useDesktop } from '../lib/useDesktop';
 import { AppIcon, iconEl } from '../ui/icons';
 import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
 import './talk.css';
@@ -33,6 +36,7 @@ import './talk.css';
 export function MemoView() {
   const [reports, setReports] = useState<Report[] | null>(null);
   const [current, setCurrent] = useState<Report | null>(null);
+  const desktop = useDesktop();
 
   const refresh = useCallback(async () => {
     setReports(await listReports());
@@ -48,10 +52,26 @@ export function MemoView() {
   };
 
   if (!reports) return null;
+  if (desktop) {
+    // Desktop: the reports list stays on the left, the open report (entries, mic, report button) on the right.
+    const changed = (r: Report) => { setCurrent(r); setReports((rs) => rs?.map((x) => (x.id === r.id ? r : x)) ?? rs); };
+    return (
+      <Layout
+        start={<LayoutPanel width={380} hasDivider padding={0} label="メモ一覧"><ReportList reports={reports} onOpen={open} selectedId={current?.id} /></LayoutPanel>}
+        content={
+          <LayoutContent padding={0}>
+            {current ? <ReportDetail key={current.id} report={current} onBack={() => open(null)} onChange={changed} /> : (
+              <VStack height="100%" align="center" justify="center" padding={6} data-testid="memo-pane-empty"><Text color="secondary" textWrap="balance">左の一覧からメモを選ぶか、「新しいメモを始める」を押してください。</Text></VStack>
+            )}
+          </LayoutContent>
+        }
+      />
+    );
+  }
   return current ? <ReportDetail key={current.id} report={current} onBack={() => open(null)} onChange={setCurrent} /> : <ReportList reports={reports} onOpen={open} />;
 }
 
-function ReportList({ reports, onOpen }: { reports: Report[]; onOpen: (r: Report) => void }) {
+function ReportList({ reports, onOpen, selectedId }: { reports: Report[]; onOpen: (r: Report) => void; selectedId?: string }) {
   const [counts, setCounts] = useState<Record<string, { text: number; photo: number }>>({});
   useEffect(() => {
     void Promise.all(reports.map(async (r) => {
@@ -83,6 +103,7 @@ function ReportList({ reports, onOpen }: { reports: Report[]; onOpen: (r: Report
                 }
                 startContent={<AppIcon name={r.output ? 'file' : 'notebook'} size={24} />}
                 endContent={r.output ? <Badge variant="success" label="レポート済" icon={<AppIcon name="check" size={16} />} /> : undefined}
+                isSelected={selectedId === r.id}
                 onClick={() => onOpen(r)}
                 data-testid="memo-row"
               />
