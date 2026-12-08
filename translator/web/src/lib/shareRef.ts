@@ -139,18 +139,21 @@ export function buildShareFile(items: TimelineItem[], shareHiddenIds: ReadonlySe
 }
 
 /** One row of the owner's preview: exactly one published item (or summary), with the title as it will be published. */
-export interface PreviewEntry { id: string; cat: ShareCategory; start: number; title: string; text?: string; excluded: boolean; photo: boolean }
+export interface PreviewEntry { id: string; cat: ShareCategory; start: number; title: string; text?: string; points?: string[]; notes?: string[]; excluded: boolean; photo: boolean }
 
 /** Every item the enabled categories could publish, in time order, with `excluded` for 共有に出さない ones. */
 export function previewEntries(items: TimelineItem[], shareHiddenIds: ReadonlySet<string>, cats: ShareCategories, photoIds: ReadonlySet<string>, pool: RefSummary[]): PreviewEntry[] {
   const candidates = sanitizeShareItems(selectShareItems(items, new Set(), cats), cats);
   const catOf = (k: TimelineKind): ShareCategory => (k === 'session' ? 'sessions' : k === 'photo' ? 'photos' : k === 'memo' ? 'memos' : 'places');
   const out: PreviewEntry[] = candidates.map((i) => ({
-    id: i.id, cat: catOf(i.kind), start: i.start, title: i.title, ...(i.text && i.kind !== 'photo' ? { text: i.text.slice(0, 120) } : {}),
+    id: i.id, cat: catOf(i.kind), start: i.start, title: i.title, ...(i.text && i.kind !== 'photo' ? { text: i.text } : {}),
     excluded: shareHiddenIds.has(i.id), photo: cats.photos && i.kind === 'photo' && photoIds.has(i.id),
   }));
+  // A summary is published only when it passes the same rules with the real shareHidden set (including the session
+  // around it); the others are listed as excluded so the preview equals the publish.
+  const published = new Set(filterSummaries(pool, items, shareHiddenIds, cats).map((s) => s.id));
   for (const s of filterSummaries(pool, items, new Set(), cats)) {
-    out.push({ id: s.id, cat: 'summaries', start: s.at, title: s.overview.slice(0, 80), excluded: shareHiddenIds.has(s.id), photo: false });
+    out.push({ id: s.id, cat: 'summaries', start: s.at, title: s.overview, ...(s.points.length ? { points: s.points } : {}), ...(s.notes.length ? { notes: s.notes } : {}), excluded: !published.has(s.id), photo: false });
   }
   return out.sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1));
 }

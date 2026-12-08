@@ -46,6 +46,29 @@ function PreviewThumb({ blob }: { blob: Blob }) {
   return url ? <img className="share-pv-thumb" src={url} alt="共有される写真" width={48} height={48} /> : <span className="share-pv-thumb" />;
 }
 
+const CLAMP = 120;
+
+/** The full text that will be published, folded to a few lines until the owner opens it (the DOM always holds all of it). */
+function PreviewBody({ e }: { e: PreviewEntry }) {
+  const [open, setOpen] = useState(false);
+  const parts = [e.cat === 'summaries' ? e.title : e.text && e.text !== e.title ? e.text : '', ...(e.points ?? []), ...(e.notes ?? [])].filter(Boolean);
+  const long = parts.join('').length > CLAMP || parts.length > 2;
+  return (
+    <>
+      <span className={`share-pv-body${long && !open ? ' is-clamped' : ''}`} data-testid="tl-share-item-body">
+        {e.cat === 'summaries' ? (
+          <>
+            <Text size="sm" data-testid="tl-share-item-overview">{e.title}</Text>
+            {e.points?.map((p, i) => <Text key={`p${i}`} size="sm" color="secondary" data-testid="tl-share-item-point">{p}</Text>)}
+            {e.notes?.map((p, i) => <Text key={`n${i}`} size="sm" color="secondary" data-testid="tl-share-item-note">{p}</Text>)}
+          </>
+        ) : e.text && e.text !== e.title ? <Text size="sm" color="secondary" data-testid="tl-share-item-text">{e.text}</Text> : null}
+      </span>
+      {long && <Button label={open ? '折りたたむ' : '全文を表示'} size="sm" onClick={() => setOpen((v) => !v)} data-testid="tl-share-item-expand" />}
+    </>
+  );
+}
+
 /** 共有リンク (Issue #4): publish a read-only snapshot of the whole timeline, manage existing links, revoke. */
 export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, onChanged }: Props) {
   const [shares, setShares] = useState<ShareRecord[] | null>(null);
@@ -185,8 +208,8 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
                         {e.photo && data?.blobs.get(e.id) && <PreviewThumb blob={data.blobs.get(e.id)!.thumb} />}
                         <span className="share-pv-main">
                           <Text size="sm" color="secondary">{`${fmtTime(e.start)} ・ ${CATEGORY_SHORT[e.cat]}${e.excluded ? ' ・ 共有しません' : ''}`}</Text>
-                          <Text size="sm">{e.title}</Text>
-                          {e.text && e.text !== e.title && <Text size="sm" color="secondary">{e.text}</Text>}
+                          {e.cat !== 'summaries' && <Text size="sm">{e.title}</Text>}
+                          <PreviewBody e={e} />
                         </span>
                         <Button label={e.excluded ? '共有に出す' : '共有に出さない'} size="sm" onClick={() => void toggleHidden(e)} data-testid="tl-share-item-toggle" />
                       </li>

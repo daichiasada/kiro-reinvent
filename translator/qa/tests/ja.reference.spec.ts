@@ -15,13 +15,18 @@ const SECRET_TEXTS = ['qa-ref-conv-secret', 'qa-ref-transcript-secret', 'qa-ref-
 const PRIVATE_DEFAULT = ['qa-ref-subtitle-secret', '字幕:', 'qa-ref-manual-title', 'qa-ref-manual-text', 'qa-ref-summary-hidden-session', 'qa-ref-hidden-session-title'];
 const V1_FIXTURE = 'a2868cd8-d2d4-40fe-b8ce-67dca52df5f6';
 
-interface SeedOpts { noisePhotos?: number; hostile?: boolean }
+const LONG_MEMO = `qa-ref-longmemo ${'あいうえお'.repeat(40)} 末尾-memo-END`;
+const LONG_OVERVIEW = `qa-ref-summary ${'基調講演の長い要約。'.repeat(25)} 末尾-summary-END`;
+
+interface SeedOpts { noisePhotos?: number; hostile?: boolean; long?: boolean }
 
 async function seed(page: Page, o: SeedOpts = {}) {
+  const longMemo = o.long ? LONG_MEMO : '';
+  const longOverview = o.long ? LONG_OVERVIEW : '';
   await page.goto('/');
   await goTab(page, 'timeline');
   await expect(page.getByTestId('timeline')).toBeVisible();
-  await page.evaluate(async ({ b64, noise, hostile }) => {
+  await page.evaluate(async ({ b64, noise, hostile, longMemo, longOverview }) => {
     const open = (name: string, upgrade?: (d: IDBDatabase) => void) => new Promise<IDBDatabase>((res, rej) => {
       const q = indexedDB.open(name, ...(upgrade ? [1] : []));
       if (upgrade) q.onupgradeneeded = () => upgrade(q.result);
@@ -58,6 +63,7 @@ async function seed(page: Page, o: SeedOpts = {}) {
     ];
     // A photo taken in the 字幕 tab: saveCaptionPhoto stores `字幕: <the newest subtitle line>` as its caption.
     entries.push({ id: 'qa-ref-cap-photo', reportId: 'qa-ref-r1', at: t('2026-11-30T12:30:00-08:00'), kind: 'photo', photo, caption: '字幕: qa-ref-subtitle-secret the speaker said something under NDA' });
+    if (longMemo) entries.push({ id: 'qa-ref-long', reportId: 'qa-ref-r1', at: t('2026-11-30T12:45:00-08:00'), kind: 'text', text: longMemo });
     if (hostile) entries.push({ id: 'qa-ref-xss', reportId: 'qa-ref-r1', at: t('2026-11-30T13:00:00-08:00'), kind: 'text', text: '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>qa-ref-xss' });
     for (let i = 0; i < noise; i++) entries.push({ id: `qa-ref-noise-${i}`, reportId: 'qa-ref-r1', at: t('2026-11-30T14:00:00-08:00') + i * 1000, kind: 'photo', photo: await noisy(i), caption: `qa-ref-noise-${i}` });
     await put(main, 'entries', entries);
@@ -87,13 +93,13 @@ async function seed(page: Page, o: SeedOpts = {}) {
     await put(op, 'ops', [{ id: 'qa-ref-cap-hid', kind: 'captions', at: hidAt, end: hidAt + 20 * 60_000, updatedAt: hidAt + 20 * 60_000, done: true, v: 1, data: { lines: 1, ar: false, textSaved: true, stability: 'high', photoIds: [] } }, { id: 'qa-ref-cap', kind: 'captions', at, end: at + 60 * 60_000, updatedAt: at + 60 * 60_000, done: true, v: 1, data: { lines: 1, ar: false, textSaved: true, stability: 'high', photoIds: [] } }]);
     await put(op, 'texts', [{
       id: 'qa-ref-cap', at, bytes: 100, lines: [{ at, en: 'qa-ref-transcript-secret full transcript line', ja: 'qa-ref-transcript-secret 日本語' }],
-      summary: { overview: 'qa-ref-summary 基調講演の要約です。', points: ['qa-ref-point 要点 1'], notes: ['AgentCore'], createdAt: at, model: 'qa', sampled: false },
+      summary: { overview: longOverview || 'qa-ref-summary 基調講演の要約です。', points: ['qa-ref-point 要点 1'], notes: ['AgentCore'], createdAt: at, model: 'qa', sampled: false },
     }, {
       id: 'qa-ref-cap-hid', at: hidAt, bytes: 100, lines: [{ at: hidAt, en: 'qa-ref-transcript-secret hidden session line', ja: 'x' }],
       summary: { overview: 'qa-ref-summary-hidden-session 共有に出さないセッションの中の要約', points: [], notes: [], createdAt: hidAt, model: 'qa', sampled: false },
     }]);
     op.close();
-  }, { b64: png64, noise: o.noisePhotos ?? 0, hostile: !!o.hostile });
+  }, { b64: png64, noise: o.noisePhotos ?? 0, hostile: !!o.hostile, longMemo, longOverview });
   await page.reload();
   await goTab(page, 'timeline');
 }
@@ -510,5 +516,41 @@ test('US254 参照モード: 同時に間違えても失敗は 5 回までしか
   expect((await attemptState(request, second.id)).failCount).toBe(2);
   for (const c of ['wrong-c', 'wrong-d', 'wrong-e']) expect(await call2(c)).toMatchObject({ error: 'passcode', wrong: true });
   expect(await call2('qa-pass-5678')).toMatchObject({ ok: false, error: 'locked' });
+  await revokeAll(page);
+});
+
+test('US255 参照モード: 発行前の一覧は、長いメモと長い要約の全文を、発行されるスナップショットと同じ文字列で見せる。「共有に出さない」セッション内の要約は除外と表示される', async ({ page, request }) => {
+  await seed(page, { long: true });
+  await hideHidden(page);
+  await page.getByTestId('tl-share-open').click();
+  const sheet = page.getByTestId('tl-share-sheet');
+  await cat(page, 'memos').click();
+  const list = sheet.getByTestId('tl-share-items');
+  const memoRow = list.getByTestId('tl-share-item').filter({ hasText: 'qa-ref-longmemo' });
+  const sumRow = list.getByTestId('tl-share-item').filter({ hasText: 'qa-ref-summary 基調講演' });
+  await expect(memoRow.getByTestId('tl-share-item-expand')).toHaveText('全文を表示');
+  await memoRow.getByTestId('tl-share-item-expand').click();
+  await expect(memoRow.getByTestId('tl-share-item-expand')).toHaveText('折りたたむ');
+  const previewMemo = (await memoRow.getByTestId('tl-share-item-body').textContent())!;
+  const previewOverview = (await sumRow.getByTestId('tl-share-item-overview').textContent())!;
+  const previewPoints = await sumRow.getByTestId('tl-share-item-point').allTextContents();
+  const previewNotes = await sumRow.getByTestId('tl-share-item-note').allTextContents();
+  expect(previewMemo).toContain('末尾-memo-END');
+  expect(previewOverview).toContain('末尾-summary-END');
+  // 「共有に出さない」セッションの中の要約は、一覧に出るが除外と表示される。
+  const hidSum = list.getByTestId('tl-share-item').filter({ hasText: 'qa-ref-summary-hidden-session' });
+  await expect(hidSum).toHaveAttribute('data-excluded', '1');
+  await expect(hidSum).toContainText('共有しません');
+  const { id } = await publish(page);
+  const snap = JSON.parse(await snapshotText(request, id));
+  const memo = snap.items.find((i: { id: string }) => i.id === 'entry:qa-ref-long');
+  expect(previewMemo).toBe(memo.text);
+  expect(previewMemo).toBe(LONG_MEMO);
+  const summary = snap.reference.summaries.find((x: { id: string }) => x.id.includes('qa-ref-cap') && !x.id.includes('hid'));
+  expect(previewOverview).toBe(summary.overview);
+  expect(previewOverview).toBe(LONG_OVERVIEW);
+  expect(previewPoints).toEqual(summary.points);
+  expect(previewNotes).toEqual(summary.notes);
+  expect(JSON.stringify(snap)).not.toContain('qa-ref-summary-hidden-session');
   await revokeAll(page);
 });

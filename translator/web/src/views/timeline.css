@@ -60,3 +60,5 @@
 .share-pv-row.is-excluded .share-pv-main { opacity: .5; text-decoration: line-through; }
 .share-pv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .share-pv-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; flex: none; background: rgba(255,255,255,.08); }
+.share-pv-body { display: flex; flex-direction: column; gap: 2px; white-space: pre-wrap; }
+.share-pv-body.is-clamped { max-height: 4.2em; overflow: hidden; }
