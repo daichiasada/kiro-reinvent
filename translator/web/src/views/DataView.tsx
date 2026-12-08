@@ -12,7 +12,9 @@ import {
 } from '../lib/history';
 import { deleteAllCaptionTexts, deleteAllOps } from '../lib/oplog/log';
 import { deleteAllTimeline } from '../lib/timeline/locLog';
+import { isMcpConfigured } from '../lib/mcpToken';
 import { BackupPanel } from '../ui/BackupPanel';
+import { McpTokenPanel } from '../ui/McpTokenPanel';
 import { OplogSwitch } from '../ui/OplogSwitch';
 import { RecordSwitch } from '../ui/RecordSwitch';
 import { AppIcon, type IconKey } from '../ui/icons';
@@ -80,6 +82,7 @@ export function DataView() {
       <OplogSwitch />
       <Heading level={3}>クラウドバックアップ</Heading>
       <BackupPanel onChanged={refresh} />
+      {isMcpConfigured() && <McpTokenPanel />}
       <Heading level={3}>このアプリ全体</Heading>
       <Text data-testid="data-total" textWrap="pretty">
         {u.estimate

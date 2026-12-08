@@ -119,3 +119,6 @@ button { touch-action: manipulation; }
 
 /* Sign-in: password reveal button follows the field. */
 [data-amplify-authenticator] .amplify-field__show-password { color: var(--color-text-secondary); background: transparent; border-color: var(--color-border-emphasized); min-width: var(--target); min-height: var(--target); }
+
+/* AIツール(MCP)用トークンの有効期限: PC 表示でも指で押せる高さ (40px) にする */
+[data-testid="mcp-expiry"] .astryx-segmented-control-item { height: 40px; }

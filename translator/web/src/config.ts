@@ -14,6 +14,10 @@ export interface AppConfig {
   shareBucket?: string;
   /** 共有リンク: table of published shares (pk identity id, sk shareId), with a byShareId GSI for the public read Lambda. */
   shareTable?: string;
+  /** AIツール(MCP)用のトークン表 (pk identity id, sk tokenId). Absent until the MCP stack is deployed. */
+  mcpTable?: string;
+  /** Function URL of the read-only MCP server (backups only). */
+  mcpUrl?: string;
   mapStyleUrl: string;
   knowledgeBaseId: string;
   /** YYYY-MM-DD the aws.amazon.com/jp pages were last crawled (shown in the 質問 tab). */
