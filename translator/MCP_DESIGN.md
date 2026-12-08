@@ -10,7 +10,7 @@
 | 経路 | 場所 | 内容 | 鮮度 |
 | --- | --- | --- | --- |
 | クラウドバックアップ | S3 `backup/<identityId>/data.json` と `blobs/...` | 下の表 | 手動、または自動バックアップが ON のとき「アプリ起動時に前回から 12 時間以上経っていたら」 |
-| ハンズオンの受け渡し | S3 `backup/<identityId>/handson/inbox/` | スマホから送った写真と OCR テキスト | 14 日で自動削除 (タグ `handoff=1`) |
+| ハンズオンの受け渡し | S3 `backup/<identityId>/handson/inbox/` | スマホから送った写真と OCR テキスト | 期限なし (以前の 14 日の自動削除は廃止) |
 | 共有リンク (Issue #4) | ShareTable / ShareBucket | 公開用のスナップショット (`shareHidden` を除いた時刻表と写真) | 発行した時点 |
 
 ### data.json (lib/backup.ts, BACKUP_VERSION 1) に入っているもの
@@ -32,7 +32,7 @@
 
 ### 入っていない (Quick から見えない) もの = ギャップ
 
-1. **ハンズオンの記録 (Issue #16 Phase 1)**: 別 DB `retranslate-handson` (`labs`, `shots` = 画像、OCR テキスト、手順番号) は **バックアップ対象外**。サーバーに出るのは Phase 2 の「スマホから PC へ送った写真」だけで、`handson/inbox/<id>.jpg` と `<id>.json` (id, at, ocrText)、14 日で消える。ハンズオンの lab の名前、メモ、手順はどこにも無い。
+1. **ハンズオンの記録 (Issue #16 Phase 1)**: 別 DB `retranslate-handson` (`labs`, `shots` = 画像、OCR テキスト、手順番号) は **バックアップ対象外**。サーバーに出るのは Phase 2 の「スマホから PC へ送った写真」だけで、`handson/inbox/<id>.jpg` と `<id>.json` (id, at, ocrText)、自動では消えない。ハンズオンの lab の名前、メモ、手順はどこにも無い。
 2. **話してメモの下書き** (localStorage `memoDraft:*`)。確定前の文章。
 3. 上のリストに無い localStorage (位置共有の設定など) と、チームの位置情報 (DynamoDB に 24 時間だけ)。
 4. **公式セッションカタログ** は端末のアプリに同梱されたデータ (`web/src/data/events.json`, `titlesJa.json`)。バックアップにはない。サーバー側でセッション名を出すには同じファイルを Lambda に同梱する必要がある。
@@ -43,7 +43,7 @@
 ### ギャップへの対応 (提案、今回は実装しない)
 
 - ハンズオン DB を `data.json` に任意キー `handson` として追加する案は、バックアップの形式と復元に触るため、別の Issue として扱う。進め方は Issue #25 と同じ (キーを足すだけ、古い版は無視、復元は足りない行を足すだけ、バックアップを消さない、写真は `blobs/handson/...`)。今回の MCP は、`data.json` に `handson` が **あれば** 読む (無ければ「未バックアップ」と返す) ようにしておけば、後で追加しても MCP 側の変更は要らない。
-- 当面は inbox の写真と OCR を `get_handson_inbox` で見せる (14 日以内のものだけ)。
+- 当面は inbox の写真と OCR を `get_handson_inbox` で見せる 。
 
 ## 2. Quick の要件 (AWS ドキュメントで確認できたこと)
 

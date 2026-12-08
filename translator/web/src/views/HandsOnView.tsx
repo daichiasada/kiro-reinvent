@@ -16,7 +16,7 @@ import { listPlans, listUserEvents, loadBundled, type AppEvent } from '../lib/ev
 import { blobToDataUrl } from '../lib/image';
 import { download } from '../lib/report';
 import { listCamShots, type CamShot } from '../lib/history';
-import { HANDOFF_TTL_DAYS, isHandoffConfigured, pullInto, sendPhotos } from '../lib/handson/handoff';
+import { isHandoffConfigured, pullInto, sendPhotos } from '../lib/handson/handoff';
 import { isScreenCaptureSupported, ocrImage, startScreenCapture, type ScreenCapture } from '../lib/handson/capture';
 import {
   deleteLab, deleteShot, getLab, listLabs, listShots, newLabId, patchShot, saveLab, saveShot, type Lab, type Shot,
@@ -137,7 +137,7 @@ function PhoneSend() {
       <Button label={open ? '写真を選ぶのをやめる' : 'スマホの写真を PC に送る'} icon={iconEl('camera')} onClick={() => void toggleOpen()} data-testid="handson-send-toggle" />
       {open && (
         <Stack className="handson-send" gap={0} data-testid="handson-send">
-          <Text size="xsm" color="secondary" textWrap="pretty">カメラタブの写真から、送るものを選びます。選んだ写真は、あなただけが読めるクラウドの領域に置かれ、{HANDOFF_TTL_DAYS} 日で自動的に消えます。写真に写っているアカウント ID やキーに気をつけてください。</Text>
+          <Text size="xsm" color="secondary" textWrap="pretty">カメラタブの写真から、送るものを選びます。選んだ写真は、あなただけが読めるクラウドの領域に置かれ、自動では消えません。写真に写っているアカウント ID やキーに気をつけてください。</Text>
           {photos.length === 0 ? (
             <Text color="secondary">カメラタブで撮った写真がまだありません。</Text>
           ) : (
