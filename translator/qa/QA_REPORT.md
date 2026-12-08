@@ -1522,3 +1522,29 @@ US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は�
   2. ほかの AI ツールの取得の挙動。別オリジンや見知らぬドメインを拒否するもの、robots と noindex の扱い、JavaScript を実行しないもの、など。
   3. 非常に長い出張 (2 MB の上限と切り詰め)。上限の処理は `share-check` で試したが、実際の長い記録での AI の読み方は試していない。
   4. 実機のスマホ、社内の PC、Edge と Safari。Chromium のエミュレーションだけで確かめた。
+
+## AI ツール用の MCP サーバーとトークン (US272〜US275)
+
+- 内容: 個人用トークンで認証する読み取り専用の MCP サーバー (Lambda Function URL、`McpTokenTable`) と、アプリのトークン発行画面 (データ管理)。設計は [MCP_DESIGN.md](../MCP_DESIGN.md)、使い方は [AI_ACCESS.md](../AI_ACCESS.md)。本番にデプロイ済み。
+- 試験と結果:
+
+| 試験 | 結果 |
+| --- | --- |
+| `infra/test/mcp-local.mjs` (手元でハンドラーを動かす) | 16 件 |
+| `infra/test/mcp-call.mjs` (本番のエンドポイント) | 61/61 成功 |
+| `infra/test/mcp-seeded.mjs` (決まった内容のバックアップ、他ユーザーとの分離を含む) | 36/36 成功 |
+| `ja.mcp` (US272〜US275、412x915 と 1280x800) | 8 件成功 |
+| ja.backup、ja.pcshell、ja.reference、ja.aimd | 成功 |
+| ja.ui | US122 成功、US34 は既知の失敗 (変更前から) |
+| MCP Inspector の CLI | `tools/list` が動いた |
+
+- ログの確認: CloudWatch (直近 3 時間 4,626 行) に、トークン (`rtm_`)、Bearer、データの本文、identityId は出ていない。DynamoDB の行には SHA-256 だけがあり、生のトークンは無い (US274)。
+- 費用: 通常の利用は 1 日 $0.01 未満。漏れたトークンを制限の上限まで使われても 1 日 約 $0.7 まで。認証なしの大量アクセスは理論上の上限で 1 日 約 $28 (WAF なし。請求アラームは未設定)。内訳は MCP_DESIGN.md の 6 章。
+- 確認できていないこと (未確認、NOT VERIFIED):
+  1. **Kiro と Claude の実クライアントからの接続。** Inspector の CLI と自作のテストクライアントだけで確かめた。Claude Desktop と claude.ai のカスタムコネクタがカスタムヘッダーに対応するかも不明。
+  2. 数十 MB の非常に大きいバックアップ。本番で見た最大は約 1.9 MB。
+  3. バックアップの鮮度。自動バックアップは初期設定でオフで、アプリを開いたときだけ (前回から 12 時間以上経っていれば) 動く。実際の運用で、いつのバックアップが読まれるかは確かめていない。
+  4. ja.oplog US105、ja.timelinemap US146 と US147、ja.photogroup US149 は、今回は再実行していない (既知の無関係な失敗)。
+  5. 回数制限は Lambda のインスタンスごとの数えで、同時に複数のインスタンスが動くと上限は最大 3 倍になる。
+  6. AWS Quick からの接続 (Enterprise が必要で、契約が無いため)。
+
