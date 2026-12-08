@@ -12,13 +12,11 @@ import { addShotIfMissing, type Shot } from './db';
  *   backup/<identityId>/handson/inbox/<photoId>.jpg   (the photo)
  *   backup/<identityId>/handson/inbox/<photoId>.json  (meta, written last so a meta file always has its photo)
  * The IAM policy already allows backup/<own identity>/*; lib/backup.ts only ever touches data.json and blobs/, so the
- * two never meet. Objects carry the tag handoff=1; a lifecycle rule on that tag expires them (see translator-stack.ts).
+ * two never meet. Objects carry the tag handoff=1. They do not expire (the 14-day lifecycle rule was removed).
  * Additive only: the same photo id is never overwritten on the PC, and deleting something here deletes nothing remote.
  * See HANDSON_DESIGN.md.
  */
 export const HANDOFF_SCHEMA = 'retranslate-handson-handoff';
-/** Keep in sync with the lifecycle rule in infra/lib/translator-stack.ts. */
-export const HANDOFF_TTL_DAYS = 14;
 const TAGGING = 'handoff=1';
 const MAX_META_BYTES = 200_000;
 const MAX_IMAGE_BYTES = 15_000_000;
