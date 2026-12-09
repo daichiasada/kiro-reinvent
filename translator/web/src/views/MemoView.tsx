@@ -32,6 +32,7 @@ import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { useDesktop } from '../lib/useDesktop';
 import { AppIcon, iconEl } from '../ui/icons';
 import { PhotoCropper, RestoreOriginalButton, RotatePhotoButtons } from './PhotoCropper';
+import { loadOpen, saveOpen, segments } from '../lib/memoGroup';
 import { RotateBatch } from './RotateBatch';
 import './talk.css';
 
@@ -259,6 +260,59 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
   const output = sheet?.text || report.output || '';
   const photoNo = new Map(photosOf(entries).map((e, i) => [e.id, i + 1]));
 
+  const [openGroups, setOpenGroups] = useState(() => loadOpen(report.id));
+  const toggleGroup = (id: string) => setOpenGroups((cur) => { const n = new Set(cur); if (!n.delete(id)) n.add(id); saveOpen(report.id, n); return n; });
+  const renderEntry = (e: Entry, idx: number) => (
+    <>
+          <Card padding={3}>
+      <div className={`entry ${e.kind}`} data-testid="memo-entry">
+        <div className="entry-head">
+          <Text size="sm" color="secondary" hasTabularNumbers>
+            {new Date(e.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}
+            {e.kind === 'photo' && ` ・ 写真${photoNo.get(e.id)}`}
+          </Text>
+          <IconButton label="削除" icon={iconEl('trash')} size="sm" variant="ghost" onClick={() => remove(e)} data-testid="memo-entry-delete" />
+        </div>
+        {e.kind === 'text' ? (
+          <EntryField label="メモ" initial={e.text ?? ''} multiline onCommit={(v) => update(e, { text: v })} />
+        ) : (
+          <>
+            <Thumb
+              blob={e.photo!}
+              actions={
+                <>
+                  <RestoreOriginalButton id={e.id} refresh={e.rev ?? 0} testId="memo-entry-restore" iconOnly onRestored={() => void reload()} />
+                  <RotatePhotoButtons id={e.id} both onRotated={() => void reload()} testId="memo-entry-rotate" />
+                  <OverlayIconButton icon="crop" label="トリミング" onClick={() => setCrop(e)} testId="memo-entry-crop" />
+                </>
+              }
+            />
+            <CaptionField
+              id={e.id}
+              initial={e.caption ?? ''}
+              activeId={capActive}
+              setActiveId={setCapActive}
+              mainRecording={recording}
+              onCommit={(v) => update(e, { caption: v })}
+            />
+          </>
+        )}
+      </div>
+    </Card>
+    {idx < entries.length - 1 && (insertFor === e.id ? (
+      <Card padding={3} variant="teal">
+        <div className="entry draft" data-testid="memo-insert-box">
+          <Textarea label="挿入するメモ" isLabelHidden value={insertText} onChange={setInsertText} rows={3} placeholder="ここに入れるメモを入力" width="100%" controlClassName="ta-auto" hasAutoFocus />
+          <Button label="ここにメモを追加" variant="primary" isDisabled={!insertText.trim()} onClick={() => insertMemo(idx)} data-testid="memo-insert-save" />
+          <Button label="キャンセル" variant="ghost" onClick={() => { setInsertFor(null); setInsertText(''); }} data-testid="memo-insert-cancel" />
+        </div>
+      </Card>
+    ) : (
+      <Button label="ここにメモを追加" icon={iconEl('plus')} variant="ghost" width="100%" onClick={() => { setInsertFor(e.id); setInsertText(''); }} data-testid="memo-insert" />
+    ))}
+    </>
+  );
+
   return (
     <div className="memo">
       {crop && (
@@ -281,55 +335,18 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
             <Text color="secondary" textWrap="pretty">カメラボタンで写真を撮って添付できます。</Text>
           </div>
         )}
-        {entries.map((e, idx) => (
-          <Fragment key={e.id}>
-          <Card padding={3}>
-            <div className={`entry ${e.kind}`} data-testid="memo-entry">
-              <div className="entry-head">
-                <Text size="sm" color="secondary" hasTabularNumbers>
-                  {new Date(e.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}
-                  {e.kind === 'photo' && ` ・ 写真${photoNo.get(e.id)}`}
-                </Text>
-                <IconButton label="削除" icon={iconEl('trash')} size="sm" variant="ghost" onClick={() => remove(e)} data-testid="memo-entry-delete" />
-              </div>
-              {e.kind === 'text' ? (
-                <EntryField label="メモ" initial={e.text ?? ''} multiline onCommit={(v) => update(e, { text: v })} />
-              ) : (
-                <>
-                  <Thumb
-                    blob={e.photo!}
-                    actions={
-                      <>
-                        <RestoreOriginalButton id={e.id} refresh={e.rev ?? 0} testId="memo-entry-restore" iconOnly onRestored={() => void reload()} />
-                        <RotatePhotoButtons id={e.id} both onRotated={() => void reload()} testId="memo-entry-rotate" />
-                        <OverlayIconButton icon="crop" label="トリミング" onClick={() => setCrop(e)} testId="memo-entry-crop" />
-                      </>
-                    }
-                  />
-                  <CaptionField
-                    id={e.id}
-                    initial={e.caption ?? ''}
-                    activeId={capActive}
-                    setActiveId={setCapActive}
-                    mainRecording={recording}
-                    onCommit={(v) => update(e, { caption: v })}
-                  />
-                </>
-              )}
-            </div>
-          </Card>
-          {idx < entries.length - 1 && (insertFor === e.id ? (
-            <Card padding={3} variant="teal">
-              <div className="entry draft" data-testid="memo-insert-box">
-                <Textarea label="挿入するメモ" isLabelHidden value={insertText} onChange={setInsertText} rows={3} placeholder="ここに入れるメモを入力" width="100%" controlClassName="ta-auto" hasAutoFocus />
-                <Button label="ここにメモを追加" variant="primary" isDisabled={!insertText.trim()} onClick={() => insertMemo(idx)} data-testid="memo-insert-save" />
-                <Button label="キャンセル" variant="ghost" onClick={() => { setInsertFor(null); setInsertText(''); }} data-testid="memo-insert-cancel" />
-              </div>
-            </Card>
-          ) : (
-            <Button label="ここにメモを追加" icon={iconEl('plus')} variant="ghost" width="100%" onClick={() => { setInsertFor(e.id); setInsertText(''); }} data-testid="memo-insert" />
-          ))}
-          </Fragment>
+        {segments(entries).map((seg) => seg.kind === 'single' ? (
+          <Fragment key={seg.item.id}>{renderEntry(seg.item, seg.idx)}</Fragment>
+        ) : (
+          <PhotoGroup
+            key={seg.items[0].id}
+            items={seg.items}
+            start={seg.start}
+            open={openGroups.has(seg.items[0].id)}
+            onToggle={() => toggleGroup(seg.items[0].id)}
+            photoNo={photoNo}
+            renderEntry={renderEntry}
+          />
         ))}
         {(draft || partial || recording || textOpen) && (
           <Card padding={3} variant="teal">
@@ -489,4 +506,47 @@ function Thumb({ blob, actions }: { blob: Blob; actions: ReactNode }) {
     return () => URL.revokeObjectURL(u);
   }, [blob]);
   return url ? <ZoomImage className="entry-photo" src={url} alt="メモの写真" actions={actions} /> : null;
+}
+
+/** A run of consecutive photos as one compact card: a thumbnail grid; tap a thumbnail to edit that photo, or expand all. */
+function PhotoGroup({ items, start, open, onToggle, photoNo, renderEntry }: {
+  items: Entry[]; start: number; open: boolean; onToggle: () => void; photoNo: Map<string, number>; renderEntry: (e: Entry, idx: number) => ReactNode;
+}) {
+  const [sel, setSel] = useState<string | null>(null);
+  const selected = open ? undefined : items.find((x) => x.id === sel);
+  const first = photoNo.get(items[0].id), last = photoNo.get(items[items.length - 1].id);
+  return (
+    <div className="photo-group" data-testid="memo-group">
+      <Card padding={3}>
+        <div className="entry">
+          <div className="entry-head">
+            <Text size="sm" color="secondary" hasTabularNumbers>写真{first}〜{last} ・ {items.length}枚</Text>
+            <Button label={open ? 'まとめる' : '展開'} size="sm" variant="secondary" onClick={onToggle} data-testid="memo-group-toggle" />
+          </div>
+          {!open && (
+            <div className="group-grid" role="list" data-testid="memo-group-grid">
+              {items.map((x) => (
+                <GroupThumb key={x.id + (x.rev ?? 0)} entry={x} no={photoNo.get(x.id) ?? 0} selected={sel === x.id} onPick={() => setSel(sel === x.id ? null : x.id)} />
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
+      {open ? items.map((x, i) => <Fragment key={x.id}>{renderEntry(x, start + i)}</Fragment>) : selected && renderEntry(selected, start + items.indexOf(selected))}
+    </div>
+  );
+}
+
+function GroupThumb({ entry, no, selected, onPick }: { entry: Entry; no: number; selected: boolean; onPick: () => void }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const u = URL.createObjectURL(entry.photo!);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [entry.photo]);
+  return (
+    <button type="button" role="listitem" className={`group-thumb${selected ? ' sel' : ''}`} aria-pressed={selected} aria-label={`写真${no}を開く${entry.caption ? `: ${entry.caption}` : ''}`} onClick={onPick} data-testid="memo-group-thumb">
+      {url && <img src={url} alt="" loading="lazy" decoding="async" />}
+    </button>
+  );
 }

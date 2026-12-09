@@ -292,7 +292,8 @@ function suite(pc: boolean) {
     // Three photos with different times so the order is known (newest first in the tool).
     for (const [i, [name, buf]] of ([['a', portrait], ['b', portrait], ['c', landscape]] as const).entries()) {
       await photoInput(page).setInputFiles({ name: `${name}.jpg`, mimeType: 'image/jpeg', buffer: buf });
-      await expect(page.locator('.entry-photo')).toHaveCount(i + 1);
+      // Three consecutive photos show as one group card (Issue #37 phase C), so count the stored photos instead of the cards.
+      await expect.poll(async () => (await rows(page)).length).toBe(i + 1);
       await page.waitForTimeout(1_100);
     }
     await expect.poll(async () => (await rows(page)).length).toBe(3);
