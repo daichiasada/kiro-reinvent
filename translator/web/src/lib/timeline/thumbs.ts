@@ -38,7 +38,7 @@ function release() {
 }
 
 async function shrink(blob: Blob): Promise<Blob> {
-  const bmp = await createImageBitmap(blob, { resizeWidth: TIMELINE_THUMB_SIDE, resizeQuality: 'low' });
+  const bmp = await createImageBitmap(blob, { resizeWidth: TIMELINE_THUMB_SIDE, resizeQuality: 'low', imageOrientation: 'from-image' });
   try {
     const k = Math.min(1, TIMELINE_THUMB_SIDE / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas');

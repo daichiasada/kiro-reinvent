@@ -28,7 +28,7 @@ export function ZoomFrame({ src, alt, mode = 'cover', className, children, actio
 }
 
 /** A 40px icon-only button that sits inside a ZoomFrame's `actions` cluster, next to the zoom badge. */
-export function OverlayIconButton({ icon, label, onClick, testId, busy }: { icon: 'crop' | 'undo'; label: string; onClick: () => void; testId: string; busy?: boolean }): ReactNode {
+export function OverlayIconButton({ icon, label, onClick, testId, busy }: { icon: 'crop' | 'undo' | 'rotate' | 'rotateLeft'; label: string; onClick: () => void; testId: string; busy?: boolean }): ReactNode {
   return (
     <button type="button" className="zoom-action" aria-label={label} title={label} disabled={busy} onClick={onClick} data-testid={testId}>
       <span className="zoom-badge static" aria-hidden="true"><AppIcon name={icon} size={16} /></span>

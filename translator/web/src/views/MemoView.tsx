@@ -1,4 +1,5 @@
 import { OverlayIconButton, ZoomImage } from '../ui/ZoomFrame';
+import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { errorMessage } from '../lib/aws';
 import {
@@ -30,7 +31,8 @@ import { useToast } from '@astryxdesign/core/Toast';
 import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { useDesktop } from '../lib/useDesktop';
 import { AppIcon, iconEl } from '../ui/icons';
-import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
+import { PhotoCropper, RestoreOriginalButton, RotatePhotoButtons } from './PhotoCropper';
+import { RotateBatch } from './RotateBatch';
 import './talk.css';
 
 /** Voice memos (Japanese) + photos → AI-written trip report. */
@@ -81,11 +83,15 @@ function ReportList({ reports, onOpen, selectedId }: { reports: Report[]; onOpen
     })).then((kv) => setCounts(Object.fromEntries(kv)));
   }, [reports]);
 
+  const [fixing, setFixing] = useState(false);
   return (
     <div className="memo">
+      {/* Portalled to <body>: on PC a fixed overlay inside the Layout would sit under the side navigation. */}
+      {fixing && createPortal(<RotateBatch onClose={() => { setFixing(false); }} />, document.body)}
       <div className="memo-scroll">
         <Button label="新しいメモを始める" icon={iconEl('plus')} variant="primary" width="100%" onClick={async () => onOpen(await createReport())} data-testid="memo-new" />
         <Button label="タイムラインで見る" icon={iconEl('timeline')} width="100%" onClick={() => openTab('timeline')} data-testid="memo-timeline" />
+        <Button label="横向きの写真をまとめて直す" icon={iconEl('rotate')} variant="secondary" width="100%" onClick={() => setFixing(true)} data-testid="memo-fix-sideways" />
         {reports.length === 0 && (
           <div className="empty-note">
             <Text textWrap="pretty">セッションや商談ごとにメモを作り、話した内容と写真を記録します。最後に AI が報告書にまとめます。</Text>
@@ -295,6 +301,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
                     actions={
                       <>
                         <RestoreOriginalButton id={e.id} refresh={e.rev ?? 0} testId="memo-entry-restore" iconOnly onRestored={() => void reload()} />
+                        <RotatePhotoButtons id={e.id} both onRotated={() => void reload()} testId="memo-entry-rotate" />
                         <OverlayIconButton icon="crop" label="トリミング" onClick={() => setCrop(e)} testId="memo-entry-crop" />
                       </>
                     }

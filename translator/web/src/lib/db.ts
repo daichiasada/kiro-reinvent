@@ -23,6 +23,8 @@ export interface Entry {
   photoOriginal?: Blob;
   /** Counts how often `photo` was replaced (crop / restore). Lets the backup tell a same-size change from no change. */
   rev?: number;
+  /** Issue #37: net clockwise rotation (0/90/180/270) of `photo` relative to `photoOriginal`. Missing = 0. Lets a later crop start from the rotated original. */
+  rotation?: number;
 }
 
 const DB_NAME = 'retranslate';

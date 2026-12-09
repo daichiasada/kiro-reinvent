@@ -12,7 +12,7 @@ import {
   History, Info, Languages, Layers, Lock, LogOut, MapPin, MessageCircle, Mic, MicOff, Navigation,
   NotebookPen, Pencil, Play, Plus, RefreshCw, Route, Save, ScanText, Search, Send, Share2, Sparkles,
   Square, Star, Ticket, Trash2, TriangleAlert, Users, Volume2, X,
-  ArrowRight, ChevronDown, ChevronUp, Clock, Database, Footprints, LogIn, Map as MapIcon, Medal, Pause, SlidersHorizontal, Headphones, Zap, Trophy, Upload, ZoomIn, ZoomOut, Lightbulb, Milestone, RotateCw, Megaphone, Vibrate, Aperture, Link, Monitor, Maximize, Minimize,
+  ArrowRight, ChevronDown, ChevronUp, Clock, Database, Footprints, LogIn, Map as MapIcon, Medal, Pause, SlidersHorizontal, Headphones, Zap, Trophy, Upload, ZoomIn, ZoomOut, Lightbulb, Milestone, RotateCw, RotateCcw, Megaphone, Vibrate, Aperture, Link, Monitor, Maximize, Minimize,
   type LucideProps,
 } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
@@ -31,7 +31,7 @@ const glyphs = {
   image: ImageIcon, undo: Undo2, crop: Crop, external: ExternalLink,
   arrowRight: ArrowRight, chevronDown: ChevronDown, chevronUp: ChevronUp, clock: Clock, walk: Footprints, enter: LogIn,
   map: MapIcon, medal: Medal, pause: Pause, settings: SlidersHorizontal, trophy: Trophy, upload: Upload, zoomIn: ZoomIn, zoomOut: ZoomOut,
-  timeline: Milestone, hotel: BedDouble, idea: Lightbulb, database: Database, headphones: Headphones, zap: Zap, rotate: RotateCw, megaphone: Megaphone, vibrate: Vibrate, link: Link, monitor: Monitor, maximize: Maximize, minimize: Minimize,
+  timeline: Milestone, hotel: BedDouble, idea: Lightbulb, database: Database, headphones: Headphones, zap: Zap, rotate: RotateCw, rotateLeft: RotateCcw, megaphone: Megaphone, vibrate: Vibrate, link: Link, monitor: Monitor, maximize: Maximize, minimize: Minimize,
 } as const;
 
 export type IconKey = keyof typeof glyphs;

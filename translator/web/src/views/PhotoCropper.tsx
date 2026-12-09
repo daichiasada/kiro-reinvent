@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { OverlayIconButton } from '../ui/ZoomFrame';
 import { Spinner } from '@astryxdesign/core/Spinner';
-import { cropSource, isFullCrop, loadPhotoEntry, replaceCaptionPhoto, restoreCaptionPhoto } from '../lib/captionPhoto';
+import { cropSourceTurned, isFullCrop, loadPhotoEntry, replaceCaptionPhoto, restoreCaptionPhoto, rotateCaptionPhoto } from '../lib/captionPhoto';
 import { errorMessage } from '../lib/aws';
 import { run, type Entry } from '../lib/db';
 import { CaptionPhotoReview } from './CaptionPhotoReview';
@@ -16,6 +16,8 @@ import { CaptionPhotoReview } from './CaptionPhotoReview';
  */
 export function PhotoCropper({ id, onDone }: { id: string; onDone: (replaced?: Blob) => void }) {
   const [entry, setEntry] = useState<Entry | null | undefined>(undefined);
+  // Issue #37: the crop starts from the kept original WITH the entry's rotation applied (rotate + crop combine).
+  const [source, setSource] = useState<Blob | undefined>(undefined);
   // The bottom tab bar (App level) would cover the crop screen's save/cancel row in the memo; hide it while open.
   useEffect(() => {
     const root = document.documentElement;
@@ -24,10 +26,15 @@ export function PhotoCropper({ id, onDone }: { id: string; onDone: (replaced?: B
   }, []);
   useEffect(() => {
     let alive = true;
-    void loadPhotoEntry(id).then((e) => alive && setEntry(e ?? null)).catch(() => alive && setEntry(null));
+    void loadPhotoEntry(id)
+      .then(async (e) => {
+        const src = e ? await cropSourceTurned(e) : undefined;
+        if (alive) { setSource(src); setEntry(e ?? null); }
+      })
+      .catch(() => alive && setEntry(null));
     return () => { alive = false; };
   }, [id]);
-  if (entry === undefined) return <div className="cap-review" role="status"><Spinner label="読み込み中" /></div>;
+  if (entry === undefined || (entry && !source)) return <div className="cap-review" role="status"><Spinner label="読み込み中" /></div>;
   if (entry === null) {
     return (
       <div className="cap-review" role="alert" data-testid="cap-crop-missing">
@@ -38,11 +45,12 @@ export function PhotoCropper({ id, onDone }: { id: string; onDone: (replaced?: B
   }
   return (
     <CaptionPhotoReview
-      photo={cropSource(entry)!}
+      photo={source!}
       onCancel={() => onDone()}
       onSave={async (cropped, rect) => {
-        if (isFullCrop(rect)) {
+        if (isFullCrop(rect) && !(entry.rotation && entry.rotation % 360)) {
           // Whole picture: nothing to crop. If a crop was made before, this puts the original back; otherwise no write.
+          // (A rotated photo is different: "whole" is the rotated original, saved below, not the unrotated original.)
           onDone(entry.photoOriginal ? await restoreCaptionPhoto(id) : undefined);
           return;
         }
@@ -85,6 +93,32 @@ export function RestoreOriginalButton({ id, refresh = 0, onRestored, testId, ico
         <Button label="元に戻す" size="sm" variant="secondary" isLoading={busy} onClick={doRestore} data-testid={testId} />
       )}
       {err && <span role="alert" data-testid={`${testId}-error`}>{err}</span>}
+    </>
+  );
+}
+
+/** Issue #37: 回転 icon buttons for the thumbnail overlay, next to トリミング. 右に回転 turns the photo 90 degrees clockwise; with
+ * `both`, 左に回転 is offered too. Non-destructive (see rotateCaptionPhoto): 元に戻す gives back the original bytes. */
+export function RotatePhotoButtons({ id, both, onRotated, testId }: { id: string; both?: boolean; onRotated: () => void; testId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const go = async (step: 90 | -90) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await rotateCaptionPhoto(id, step);
+      onRotated();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      {both && <OverlayIconButton icon="rotateLeft" label="左に回転" busy={busy} onClick={() => void go(-90)} testId={`${testId}-left`} />}
+      <OverlayIconButton icon="rotate" label="右に回転" busy={busy} onClick={() => void go(90)} testId={both ? `${testId}-right` : testId} />
+      {err && <span role="alert" className="rotate-err" data-testid={`${testId}-error`}>{err}</span>}
     </>
   );
 }

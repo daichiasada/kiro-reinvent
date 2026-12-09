@@ -327,7 +327,7 @@ html[data-cap-focus] .tabbar, html[data-cap-focus] .page-title { display: none; 
 .status { align-items: center; gap: var(--spacing-1); }
 .cap-hist-lines { display: flex; flex-direction: column; gap: var(--spacing-3); }
 .cap-hist-photos { display: flex; gap: var(--spacing-2); overflow-x: auto; }
-.cap-hist-photo { height: 8rem; width: auto; border-radius: var(--radius-2); display: block; }
+.cap-hist-photo { height: 8rem; width: auto; min-width: 11.5rem; object-fit: contain; background: var(--color-background-subtle, rgba(127, 127, 127, 0.12)); border-radius: var(--radius-2); display: block; } /* wide enough for the 回転 / 元に戻す / トリミング icons (Issue #37) */
 
 /* Issue #25: あとからトリミング (メモ・過去の字幕)。 */
 html[data-crop-open] .tabbar { display: none; }
@@ -357,3 +357,14 @@ html[data-crop-open] .tabbar { display: none; }
   .captions.focus:not(.sideways) .captions-footer { inline-size: 64%; }
   .captions.focus:not(.sideways) .cap-toast { inset-inline: var(--spacing-2) 38%; inset-block-end: 4.5rem; }
 }
+
+/* Issue #37: 横向きの写真をまとめて直す。 */
+.rb-root { overflow: hidden; }
+.rb-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.rb-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--spacing-3); }
+.rb-cell { display: flex; flex-direction: column; gap: var(--spacing-1); min-width: 0; }
+.rb-img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--color-background-subtle, rgba(127, 127, 127, 0.12)); border-radius: var(--radius-2); }
+.rotate-err { color: var(--color-text-error, inherit); font-size: 0.75rem; }
+/* Above the PC side navigation, and 40px targets on the PC density too. */
+.rb-root { z-index: 200; }
+.rb-root button { min-block-size: 40px; }

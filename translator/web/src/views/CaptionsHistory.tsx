@@ -15,7 +15,7 @@ import { OverlayIconButton, ZoomImage } from '../ui/ZoomFrame';
 import { SplitPane } from '../ui/SplitPane';
 import { useDesktop } from '../lib/useDesktop';
 import { NextSessions } from './NextSessions';
-import { PhotoCropper, RestoreOriginalButton } from './PhotoCropper';
+import { PhotoCropper, RestoreOriginalButton, RotatePhotoButtons } from './PhotoCropper';
 import { SummaryPanel } from './CaptionSummary';
 
 /** One past captions run: the op-log record plus its saved lines (undefined = switch was off, or the text was pruned). */
@@ -210,6 +210,7 @@ function RunDetail({ id, onBack, startNext }: { id: string; onBack: () => void; 
                 actions={
                   <>
                     <RestoreOriginalButton id={p.id} refresh={reloaded} testId="cap-hist-restore-btn" iconOnly onRestored={() => setReloaded((n) => n + 1)} />
+                    <RotatePhotoButtons id={p.id} onRotated={() => setReloaded((n) => n + 1)} testId="cap-hist-rotate-btn" />
                     <OverlayIconButton icon="crop" label="トリミング" onClick={() => setCrop({ id: p.id })} testId="cap-hist-crop-btn" />
                   </>
                 }

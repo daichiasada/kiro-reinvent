@@ -26,6 +26,8 @@ const key = (r: ThumbRef) => `${r.source}:${r.id}`;
 /** Map keeps insertion order: first key is the least recently used. */
 const cache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
+/** Bumped by dropThumb: a job that started before the bump must not cache its (old) picture. */
+const gens = new Map<string, number>();
 
 function touch(k: string, url: string) {
   cache.delete(k);
@@ -40,7 +42,7 @@ function touch(k: string, url: string) {
 }
 
 async function shrink(blob: Blob): Promise<Blob> {
-  const bmp = await createImageBitmap(blob);
+  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
   try {
     const k = Math.min(1, THUMB_SIDE / Math.max(bmp.width, bmp.height));
     const w = Math.max(1, Math.round(bmp.width * k));
@@ -82,16 +84,33 @@ export async function getThumb(ref: ThumbRef): Promise<string | null> {
   }
   let p = inflight.get(k);
   if (!p) {
-    p = make(ref)
+    const g = gens.get(k) ?? 0;
+    const mine: Promise<string | null> = make(ref)
       .then((url) => {
-        if (url) touch(k, url);
+        if (url && (gens.get(k) ?? 0) === g) touch(k, url);
+        else if (url) setTimeout(() => URL.revokeObjectURL(url), 5000); // stale: the picture changed while this job ran
         return url;
       })
       .catch(() => null)
-      .finally(() => inflight.delete(k));
+      .finally(() => { if (inflight.get(k) === mine) inflight.delete(k); });
+    p = mine;
     inflight.set(k, p);
   }
   return p;
+}
+
+/** Forgets the cached thumbnail of one entry photo (its picture was just rotated, cropped or restored, Issue #37). A view that
+ * still shows the old object URL keeps it until it re-renders; the next getThumb makes a fresh one. */
+export function dropThumb(id: string) {
+  const k = key({ source: 'entry', id });
+  inflight.delete(k);
+  gens.set(k, (gens.get(k) ?? 0) + 1);
+  const url = cache.get(k);
+  if (url) {
+    cache.delete(k);
+    stats.cached = cache.size;
+    setTimeout(() => URL.revokeObjectURL(url), 5000); // an open view may still be painting it
+  }
 }
 
 /** Revokes everything (e.g. when the map view unmounts). */

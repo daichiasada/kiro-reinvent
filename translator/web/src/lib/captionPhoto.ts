@@ -1,6 +1,8 @@
 import { ensureCurrentReport, newId, run, saveEntry, updateEntry, type Entry } from './db';
 import { clampCrop, isFullCrop, type CropRect } from './cropMath';
 import { toJpeg } from './image';
+import { addTurn, normalizeTurn, turnedSize, turnTransform, type Step } from './rotateMath';
+import { dropThumb } from './photomap/thumbs';
 import { zoomCrop } from './zoomMath';
 
 export { FULL_CROP, clampCrop, dragBox, dragCorner, isFullCrop, type CropRect } from './cropMath';
@@ -56,8 +58,83 @@ export async function saveCaptionPhoto(photo: Blob, caption: string, at = Date.n
   return id;
 }
 
-/** The picture a later crop starts from: the true original when one is kept (so a crop can be widened), else the photo. */
+/** The picture a later crop starts from: the true original when one is kept (so a crop can be widened), else the photo.
+ * When the photo was rotated (Issue #37) this is the original as stored, still unrotated: see `cropSourceTurned`. */
 export const cropSource = (e: Pick<Entry, 'photo' | 'photoOriginal'>) => e.photoOriginal ?? e.photo;
+
+/** Turns a picture clockwise by `turn` degrees and re-encodes it as JPEG (EXIF applied first). turn 0 returns it as is. */
+export async function rotateJpeg(src: Blob, turn: number, quality = 0.88): Promise<Blob> {
+  if (normalizeTurn(turn) === 0) return src;
+  const bmp = await createImageBitmap(src, { imageOrientation: 'from-image' });
+  const out = turnedSize(bmp.width, bmp.height, turn);
+  const canvas = document.createElement('canvas');
+  canvas.width = out.w;
+  canvas.height = out.h;
+  const ctx = canvas.getContext('2d')!;
+  const t = turnTransform(bmp.width, bmp.height, turn);
+  ctx.translate(t.tx, t.ty);
+  ctx.rotate(t.angle);
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close();
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('画像を回転できません'))), 'image/jpeg', quality));
+}
+
+/** What the crop screen starts from: the kept original with the entry's rotation applied (so rotate + crop combine). */
+export async function cropSourceTurned(e: Pick<Entry, 'photo' | 'photoOriginal' | 'rotation'>): Promise<Blob> {
+  return rotateJpeg(cropSource(e)!, e.rotation ?? 0);
+}
+
+/** Pixel size of a picture (EXIF applied). */
+export async function photoSize(b: Blob): Promise<{ w: number; h: number }> {
+  const bmp = await createImageBitmap(b, { imageOrientation: 'from-image' });
+  const r = { w: bmp.width, h: bmp.height };
+  bmp.close();
+  return r;
+}
+
+/** What a rotation wrote, so a batch can be undone exactly. */
+export interface RotationUndo { id: string; before: Pick<Entry, 'photo' | 'photoOriginal' | 'rotation' | 'rev'>; writtenRev: number }
+
+/** Issue #37: rotates the picture of a saved photo entry by a step (right 90 / left 90 / 180). Non-destructive: the picture
+ * from before the FIRST edit (crop or rotation) is kept once in `photoOriginal` and is never overwritten, so 元に戻す gives
+ * back the exact original bytes. The rotated JPEG is made OUTSIDE the transaction (an IndexedDB transaction cannot wait on
+ * an encode), so the write re-checks `rev` inside its own readwrite transaction and throws, writing nothing, when the
+ * photo changed meanwhile (a crop, a restore, another tab). `rev` is bumped so the backup uploads the new picture even when
+ * its byte size is unchanged. */
+export async function rotateCaptionPhoto(id: string, step: Step): Promise<RotationUndo> {
+  const cur = await run<Entry | undefined>('entries', 'readonly', (s) => s.get(id));
+  if (!cur || cur.kind !== 'photo' || !cur.photo) throw new Error('写真が見つかりません');
+  const baseRev = cur.rev ?? 0;
+  const rotated = await rotateJpeg(cur.photo, step);
+  let undo: RotationUndo | undefined;
+  const ok = await updateEntry(id, (e) => {
+    if (e.kind !== 'photo' || !e.photo) throw new Error('写真が見つかりません');
+    if ((e.rev ?? 0) !== baseRev) throw new Error('写真が別の操作で変更されました。もう一度お試しください');
+    const rev = baseRev + 1;
+    undo = { id, before: { photo: e.photo, photoOriginal: e.photoOriginal, rotation: e.rotation, rev: e.rev }, writtenRev: rev };
+    return { ...e, photo: rotated, photoOriginal: e.photoOriginal ?? e.photo, rotation: addTurn(e.rotation, step), rev };
+  });
+  if (!ok || !undo) throw new Error('写真が見つかりません');
+  dropThumb(id);
+  return undo;
+}
+
+/** Batch undo for one photo: writes back exactly what was there before the rotation (same blobs, so original bytes stay exact).
+ * Skipped (returns false) when the photo was changed after the rotation or no longer exists. */
+export async function undoRotation(u: RotationUndo): Promise<boolean> {
+  let done = false;
+  await updateEntry(u.id, (e) => {
+    if (e.kind !== 'photo' || (e.rev ?? 0) !== u.writtenRev) return e;
+    done = true;
+    const { photoOriginal: _o, rotation: _r, ...rest } = e;
+    const next: Entry = { ...rest, photo: u.before.photo, rev: u.writtenRev + 1 };
+    if (u.before.photoOriginal) next.photoOriginal = u.before.photoOriginal;
+    if (u.before.rotation) next.rotation = u.before.rotation;
+    return next;
+  });
+  dropThumb(u.id);
+  return done;
+}
 
 /** Reads the current photo entry for the crop screen (never a blob held by the UI from before an earlier crop). */
 export async function loadPhotoEntry(id: string): Promise<Entry | undefined> {
@@ -75,6 +152,7 @@ export async function replaceCaptionPhoto(id: string, photo: Blob): Promise<void
     return { ...e, photo, photoOriginal: e.photoOriginal ?? e.photo, rev: (e.rev ?? 0) + 1 };
   });
   if (!ok) throw new Error('写真が見つかりません');
+  dropThumb(id);
 }
 
 /** 元に戻す: puts the kept original back as the displayed photo in one atomic write. The original is then the photo
@@ -85,9 +163,10 @@ export async function restoreCaptionPhoto(id: string): Promise<Blob | undefined>
   const ok = await updateEntry(id, (e) => {
     if (e.kind !== 'photo' || !e.photoOriginal) return e;
     restored = e.photoOriginal;
-    const { photoOriginal: _gone, ...rest } = e;
+    const { photoOriginal: _gone, rotation: _turn, ...rest } = e;
     return { ...rest, photo: restored, rev: (e.rev ?? 0) + 1 };
   });
   if (!ok) throw new Error('写真が見つかりません');
+  dropThumb(id);
   return restored;
 }
