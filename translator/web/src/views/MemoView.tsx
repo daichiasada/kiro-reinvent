@@ -1,5 +1,5 @@
 import { OverlayIconButton, ZoomImage } from '../ui/ZoomFrame';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { errorMessage } from '../lib/aws';
 import {
   createReport, defaultTitle, deleteEntry, deleteReport, getCurrentReportId, getMemoDraft, getReport, listEntries, listReports, newId,
@@ -8,6 +8,7 @@ import {
 import { openTab } from '../lib/events';
 import { useTranscriber, useWakeLock } from '../lib/hooks';
 import { toJpeg } from '../lib/image';
+import { insertAt, shouldScrollToEnd } from '../lib/memoInsert';
 import { logReport } from '../lib/oplog/reportLog';
 import { getConfig } from '../config';
 import { download, exportHtml, fileName, generateReport, markdownToHtml, photosOf, shareReport } from '../lib/report';
@@ -138,9 +139,26 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
 
   const reload = useCallback(async () => setEntries(await listEntries(report.id)), [report.id]);
   useEffect(() => void reload(), [reload]);
+  // Scroll down only when an entry was appended at the end; deleting, editing or inserting in the middle keeps the position (Issue #37).
+  const seen = useRef<{ lastId?: string; count: number }>({ count: 0 });
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
-  }, [entries.length]);
+    const lastId = entries[entries.length - 1]?.id;
+    if (shouldScrollToEnd(seen.current.lastId, seen.current.count, lastId, entries.length)) {
+      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+    }
+    seen.current = { lastId, count: entries.length };
+  }, [entries]);
+  // Insert a memo after an existing entry (Issue #37).
+  const [insertFor, setInsertFor] = useState<string | null>(null);
+  const [insertText, setInsertText] = useState('');
+  const insertMemo = async (idx: number) => {
+    const text = insertText.trim();
+    if (!text) return;
+    await saveEntry({ id: newId(), reportId: report.id, at: insertAt(entries[idx].at, entries[idx + 1]?.at), kind: 'text', text });
+    setInsertFor(null);
+    setInsertText('');
+    await reload();
+  };
 
   const flash = (msg: string, type: 'info' | 'error' = 'info') => showToast({ body: msg, type, isAutoHide: true });
 
@@ -257,8 +275,9 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
             <Text color="secondary" textWrap="pretty">カメラボタンで写真を撮って添付できます。</Text>
           </div>
         )}
-        {entries.map((e) => (
-          <Card key={e.id} padding={3}>
+        {entries.map((e, idx) => (
+          <Fragment key={e.id}>
+          <Card padding={3}>
             <div className={`entry ${e.kind}`} data-testid="memo-entry">
               <div className="entry-head">
                 <Text size="sm" color="secondary" hasTabularNumbers>
@@ -292,6 +311,18 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
               )}
             </div>
           </Card>
+          {idx < entries.length - 1 && (insertFor === e.id ? (
+            <Card padding={3} variant="teal">
+              <div className="entry draft" data-testid="memo-insert-box">
+                <Textarea label="挿入するメモ" isLabelHidden value={insertText} onChange={setInsertText} rows={3} placeholder="ここに入れるメモを入力" width="100%" controlClassName="ta-auto" hasAutoFocus />
+                <Button label="ここにメモを追加" variant="primary" isDisabled={!insertText.trim()} onClick={() => insertMemo(idx)} data-testid="memo-insert-save" />
+                <Button label="キャンセル" variant="ghost" onClick={() => { setInsertFor(null); setInsertText(''); }} data-testid="memo-insert-cancel" />
+              </div>
+            </Card>
+          ) : (
+            <Button label="ここにメモを追加" icon={iconEl('plus')} variant="ghost" width="100%" onClick={() => { setInsertFor(e.id); setInsertText(''); }} data-testid="memo-insert" />
+          ))}
+          </Fragment>
         ))}
         {(draft || partial || recording || textOpen) && (
           <Card padding={3} variant="teal">
