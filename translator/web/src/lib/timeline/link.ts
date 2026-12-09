@@ -99,3 +99,38 @@ export function openTimelineAt(req: TimelineRequest) {
 }
 /** Read once by TimelineView on mount. */
 export const takeTimelineRequest = (): TimelineRequest | null => parseTimelineRequest(take(TIMELINE_KEY));
+
+// ---------- own location history (Issue #37 phase D) ----------
+/** Opens the map's 自分の記録 view. `at` is the moment to select on that day. */
+export interface OwnRequest { day: string; at?: number }
+const OWN_KEY = 'openOwnAt';
+
+/** Validates untrusted input (sessionStorage text). */
+export function parseOwnRequest(raw: unknown): OwnRequest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.day !== 'string' || !DAY_RE.test(r.day)) return null;
+  const out: OwnRequest = { day: r.day };
+  if (typeof r.at === 'number' && Number.isFinite(r.at)) out.at = r.at;
+  return out;
+}
+
+/** Items older than the team replay window open the owner's own local history for that day and time. Null for newer or future items. */
+export function ownTargetOf(item: Pick<TimelineItem, 'start'>, now: number): OwnRequest | null {
+  if (!Number.isFinite(item.start) || item.start > now) return null;
+  if (now - item.start <= MAP_WINDOW_MS - MAP_WINDOW_MARGIN_MS) return null;
+  return { day: dayKey(item.start), at: item.start };
+}
+
+export function openOwnHistoryAt(req: OwnRequest) {
+  put(OWN_KEY, req);
+  openTab('map');
+}
+let lastOwn: { req: OwnRequest; at: number } | null = null;
+export const settleOwnRequest = () => { lastOwn = null; };
+/** Read once by MapView on mount (kept briefly for a discarded first mount, see takeMapRequest). */
+export function takeOwnRequest(): OwnRequest | null {
+  const req = parseOwnRequest(take(OWN_KEY));
+  if (req) { lastOwn = { req, at: Date.now() }; return req; }
+  return lastOwn && Date.now() - lastOwn.at < REMOUNT_MS ? lastOwn.req : null;
+}

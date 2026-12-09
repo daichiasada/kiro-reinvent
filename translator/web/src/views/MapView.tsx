@@ -5,7 +5,8 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { takeFloorRequest, noteCheckin } from '../lib/events';
 import { laDate } from '../lib/eventsParse';
-import { openTimelineAt, settleMapRequest, takeMapRequest } from '../lib/timeline/link';
+import { openTimelineAt, settleMapRequest, settleOwnRequest, takeMapRequest, takeOwnRequest } from '../lib/timeline/link';
+import { OwnHistory } from './OwnHistory';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { getConfig } from '../config';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -69,7 +70,9 @@ export function MapView() {
   const [requested] = useState(() => takeFloorRequest());
   // The タイムライン tab can open the map at a place (and the time of an item, within the 24 h replay window).
   const [fromTimeline, setFromTimeline] = useState(() => takeMapRequest());
-  const [mode, setMode] = useState<'map' | 'floor'>(requested ? 'floor' : 'map');
+  // Old timeline items open 自分の記録 (the owner's own local history) for that day.
+  const [ownReq] = useState(() => takeOwnRequest());
+  const [mode, setMode] = useState<'map' | 'floor' | 'own'>(ownReq ? 'own' : requested ? 'floor' : 'map');
   const [floorVenue, setFloorVenue] = useState<string | null>(requested?.venue ?? null);
   const [floorId, setFloorId] = useState<string | null>(null);
   const openFloor = useCallback((venue: string | null, mapId: string | null = null) => { setFloorVenue(venue); setFloorId(mapId); setMode('floor'); }, []);
@@ -85,7 +88,7 @@ export function MapView() {
   const [flyTo] = useState(() => (fromTimeline ? { place: fromTimeline.place, nonce: 1 } : null));
   // Photos are switched on only for the first map shown after arriving from the timeline; a floor round trip must not re-apply it.
   const arrival = useRef(fromTimeline !== null);
-  useEffect(() => settleMapRequest(), []);
+  useEffect(() => { settleMapRequest(); settleOwnRequest(); }, []);
   const lastTs = useRef(0);
 
   // ---- data sync (polling; tiny team, so a GSI Query every 10 s is cheap) ----
@@ -161,14 +164,17 @@ export function MapView() {
   return (
     <div className="mapview">
       <div className="map-modes">
-        <SegmentedControl label="表示" layout="fill" value={mode} onChange={(v) => setMode(v as 'map' | 'floor')}>
+        <SegmentedControl label="表示" layout="fill" value={mode} onChange={(v) => setMode(v as 'map' | 'floor' | 'own')}>
           <SegmentedControlItem value="map" label="会場マップ" icon={iconEl('map', 16)} data-testid="map-mode-map" />
           <SegmentedControlItem value="floor" label="フロア図" icon={iconEl('building', 16)} data-testid="map-mode-floor" />
+          <SegmentedControlItem value="own" label="自分の記録" icon={iconEl('clock', 16)} data-testid="map-mode-own" />
         </SegmentedControl>
       </div>
       {error && <div className="map-note"><Banner status="error" title="位置を同期できません" description={error} collapsible={false} /></div>}
 
-      {mode === 'map' ? (
+      {mode === 'own' ? (
+        <OwnHistory initial={ownReq} tokenColor={tokenColor} />
+      ) : mode === 'map' ? (
         <MapCanvas flyTo={flyTo} arrival={arrival} events={visible} at={at} me={me} focus={focus} nameOf={nameOf} colorOf={colorOf} onVenue={(v) => openFloor(v)} />
       ) : (
         <FloorPanel maps={floorMaps} events={visible} at={at} me={me} nameOf={nameOf} colorOf={colorOf}
@@ -177,7 +183,7 @@ export function MapView() {
           onCheckin={async (e) => { await postEvent(e); noteCheckin(e.venue); await refresh(); }} />
       )}
 
-      {fromTimeline && (
+      {mode !== 'own' && fromTimeline && (
         <div className="map-note inline" data-testid="map-from-timeline">
           <Banner status="info" collapsible={false}
             title={`タイムラインから: ${placeById(fromTimeline.place)?.name ?? fromTimeline.place}`}
@@ -185,6 +191,7 @@ export function MapView() {
             isDismissable onDismiss={() => setFromTimeline(null)} dismissLabel="閉じる" />
         </div>
       )}
+      {mode !== 'own' && <>
       <div className="map-timeline-link">
         <Button label="タイムラインで見る" icon={iconEl('timeline')} onClick={() => openTimelineAt({ day: laDate(at), ...(mode === 'floor' && floorVenue ? { placeId: floorVenue } : {}) })} data-testid="map-open-timeline" />
       </div>
@@ -196,6 +203,7 @@ export function MapView() {
         onFocus={(id) => { setMode('map'); setFocus(id); setTimeout(() => setFocus(null), 100); }}
         onRenamed={(p) => setProfiles((ps) => [...ps.filter((x) => x.id !== p.id), p])}
         onDeleted={() => refresh(true)} collapseKey={mode === 'floor' && floorVenue ? `${floorVenue}` : ''} />
+      </>}
     </div>
   );
 }

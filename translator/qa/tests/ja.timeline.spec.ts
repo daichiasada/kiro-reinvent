@@ -133,6 +133,8 @@ test('US90 セッションの詳細: 概要・公式リンク・付いたメモ�
   await expect(page.getByTestId('tl-source')).toHaveAttribute('href', /search=SNR302/);
   await expect(page.getByTestId('tl-kid')).toHaveCount(2);
   await expect(sheet(page).getByText('qa-tl-memo-1')).toBeVisible();
+  // Thumbnails render only near the viewport (Photo in TimelineParts.tsx); the old-item 自分の記録 button can push the row below the fold.
+  await sheet(page).locator('.tl-kid-photo').first().scrollIntoViewIfNeeded();
   await expect(sheet(page).locator('img.tl-kid-photo')).toBeVisible();
   await checkLayout(page, 'timeline-session-412');
   await shot(page, '91-timeline-session');

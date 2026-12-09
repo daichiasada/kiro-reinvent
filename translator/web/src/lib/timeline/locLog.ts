@@ -15,8 +15,8 @@ export const MIN_FIX_INTERVAL_MS = 60_000;
 export const MIN_FIX_MOVE_M = 50;
 /** While standing still, one sample every few minutes is enough to prove presence. */
 export const FIX_HEARTBEAT_MS = 5 * 60_000;
-/** Newest samples kept (about 14 days at one per 5 min). */
-export const MAX_FIXES = 4000;
+// No cap on stored samples: the owner's own track is kept for as long as the device keeps it
+// (about 60 bytes per sample). Nothing here deletes old samples; only deleteAllTimeline does.
 
 /** IndexedDB version of this database. Independent of TIMELINE_SCHEMA_VERSION (the export file format). */
 const DB_VERSION = 1;
@@ -87,25 +87,11 @@ export async function recordPosition(lat: number, lng: number, ts = Date.now()):
   lastFix = fix;
   try {
     await run('fixes', 'readwrite', (s) => void s.put(fix));
-    await trimFixes();
     return true;
   } catch {
     lastFix = undefined;
     return false;
   }
-}
-
-async function trimFixes() {
-  const n = await run<number>('fixes', 'readonly', (s) => s.count());
-  if (n <= MAX_FIXES) return;
-  await run('fixes', 'readwrite', (s) => {
-    let drop = n - MAX_FIXES;
-    const c = s.openCursor();
-    c.onsuccess = () => {
-      const cur = c.result;
-      if (cur && drop-- > 0) { cur.delete(); cur.continue(); }
-    };
-  });
 }
 
 export const listFixes = async (): Promise<Fix[]> => (await run<Fix[]>('fixes', 'readonly', (s) => s.getAll())).sort((a, b) => a.ts - b.ts);

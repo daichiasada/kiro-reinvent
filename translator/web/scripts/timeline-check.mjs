@@ -19,6 +19,7 @@ const entryFile = join(dir, 'entry.ts');
   `export * from '${lib}/timeline/export.ts';`,
   `export * from '${lib}/timeline/aiFacts.ts';`,
   `export * from '${lib}/timeline/link.ts';`,
+  `export * from '${lib}/timeline/ownTrack.ts';`,
   `export * from '${lib}/timeline/photoGroups.ts';`,
   `export { toFix, shouldRecord, isRecording } from '${lib}/timeline/locLog.ts';`,
   `export { VENUES, HOTELS } from '${lib}/venues.ts';`,
@@ -288,6 +289,24 @@ if (process.env.TIMELINE_SAMPLE) {
   eq(tgt('venetian', NOW - 24 * 3600_000 - 1), { place: 'venetian' }, 'older than 24h: place only');
   eq(tgt('venetian', NOW - 24 * 3600_000 + 6 * 60_000), { place: 'venetian', at: NOW - 24 * 3600_000 + 6 * 60_000 }, 'just inside margin carries at');
   eq(tgt('venetian', NOW + 1), { place: 'venetian' }, 'future: place only');
+  // own history link (Issue #37 phase D): only items older than the team window
+  const own = (start) => T.ownTargetOf({ start }, NOW);
+  eq(own(NOW - 3 * 3600_000), null, 'recent item has no own-history target');
+  eq(own(NOW - 3 * 86400_000), { day: '2026-11-28', at: NOW - 3 * 86400_000 }, 'old item opens own history for that LA day');
+  eq(own(NOW + 1), null, 'future item has no own-history target');
+  eq(T.parseOwnRequest({ day: '2026-11-28', at: 5 }), { day: '2026-11-28', at: 5 }, 'own request ok');
+  eq(T.parseOwnRequest({ day: '11/28' }), null, 'own request needs a day key');
+  eq(T.parseOwnRequest({ day: '2026-11-28', at: 'x' }), { day: '2026-11-28' }, 'bad at dropped');
+  {
+    const f = (iso) => ({ ts: at(iso), lat: 36.12, lng: -115.17 });
+    const fx = [f('2026-11-28T09:00:00-08:00'), f('2026-11-28T23:59:00-08:00'), f('2026-11-29T00:01:00-08:00'), f('2026-11-10T12:00:00-08:00')];
+    eq(T.daysWithFixes(fx), ['2026-11-29', '2026-11-28', '2026-11-10'], 'days with fixes, newest first, split at LA midnight');
+    eq(T.fixesOfDay(fx, '2026-11-28').length, 2, 'fixes of one LA day');
+    eq(T.fixesOfDay(fx, '2026-11-20').length, 0, 'empty day');
+    eq(T.indexAt(T.fixesOfDay(fx, '2026-11-28'), at('2026-11-28T12:00:00-08:00')), 0, 'indexAt picks the last fix before t');
+    eq(T.indexAt([], 1), -1, 'indexAt on empty');
+    eq(T.shiftDay('2026-12-01', -1), '2026-11-30', 'shiftDay back'); eq(T.shiftDay('2026-12-31', 1), '2027-01-01', 'shiftDay over year');
+  }
   eq(tgt('nowhere', NOW), null, 'unknown place has no target');
   eq(tgt(undefined, NOW), null, 'no placeId has no target');
   ok(!!hotel && tgt(hotel.id, NOW - MIN)?.place === hotel.id, 'hotel place resolves');
@@ -395,6 +414,24 @@ ok(!covB.find((i) => i.id === 'entry:m-in').cover, 'cover on a memo is ignored')
   ok(T.importedToTimeline(imp.items)[0].cover === true, 'imported display items keep cover');
   const bad = T.parseImport(JSON.stringify({ app: 're:Translate', schema: 'retranslate-timeline-export', version: 1, exportedAt: 'x', timezone: 'America/Los_Angeles', items: [{ ...ex[0], cover: 'yes' }, { ...ex[1], kind: 'memo', cover: true }] }));
   ok(bad.ok && !('cover' in bad.items[0]) && !('cover' in bad.items[1]), 'non-boolean cover and cover on a memo are dropped');
+}
+
+// 50,000 own fixes (no 4000-fix cap any more): building a day and the day list stays fast
+{
+  const N = 50_000;
+  const t0 = at('2026-06-01T00:00:00-07:00');
+  const many = Array.from({ length: N }, (_, i) => ({ ts: t0 + i * 5 * MIN, lat: 36.1 + (i % 100) * 1e-4, lng: -115.17, ...(i % 3 ? { placeId: 'venetian' } : {}) }));
+  const s = performance.now();
+  const lap = (l, f) => { const a = performance.now(); const r = f(); console.log(`  ${l}: ${Math.round(performance.now() - a)} ms`); return r; };
+  const days = lap('daysWithFixes', () => T.daysWithFixes(many));
+  const day = lap('fixesOfDay', () => T.fixesOfDay(many, days[Math.floor(days.length / 2)]));
+  const idx = T.indexAt(day, day[day.length >> 1].ts);
+  const built = lap('buildTimeline', () => T.buildTimeline({ ...base, entries: [], camShots: [], fixes: many }));
+  const gaps = lap('timelineGaps', () => T.timelineGaps(many));
+  const ms = performance.now() - s;
+  ok(days.length > 150 && day.length > 100 && idx === day.length >> 1 && Array.isArray(built) && Array.isArray(gaps), '50k fixes: day list and day track are right');
+  ok(ms < 3000, `50k fixes: days + day + build + gaps in ${Math.round(ms)} ms (< 3000)`);
+  console.log(`perf 50k fixes: ${Math.round(ms)} ms`);
 }
 
 if (failures) process.exit(1);

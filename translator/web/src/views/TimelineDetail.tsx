@@ -21,7 +21,7 @@ import { canDelete, deleteSource, editEntryText, patchOverride, setCover } from 
 import { summarizeSession, type Draft } from '../lib/timeline/aiReport';
 import { timeLabel } from '../lib/timeline/export';
 import type { TimelineData } from '../lib/timeline/load';
-import { mapTargetOf, openMapAt } from '../lib/timeline/link';
+import { mapTargetOf, openMapAt, openOwnHistoryAt, ownTargetOf } from '../lib/timeline/link';
 import { dayKey, fmtDay, fmtTime } from '../lib/timeline/time';
 import { groupIndex, photoGroups } from '../lib/timeline/photoGroups';
 import { isOpKind, type TimelineItem } from '../lib/timeline/types';
@@ -136,6 +136,7 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
   const photoSrc = (id: string) => (photos?.[id] ? { url: photos[id] } : data?.blobs.get(id) ? { blob: data.blobs.get(id)!.thumb } : undefined);
   const s = item.session;
   const mapTarget = readOnly ? null : mapTargetOf(item, Date.now());
+  const ownTarget = readOnly ? null : ownTargetOf(item, Date.now());
 
   useEffect(() => setText(item.text ?? ''), [item.text]);
 
@@ -171,6 +172,11 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
         <div className="tl-maplink" data-testid="tl-map-link">
           <Button label={mapTarget.at !== undefined ? '地図で見る (この時刻)' : '地図で見る'} icon={iconEl('map')} onClick={() => { openMapAt(mapTarget); onClose(); }} data-testid="tl-open-map" />
           {mapTarget.at === undefined && <Text size="sm" color="secondary" textWrap="pretty">地図は24時間分の位置しか残らないため、場所だけを表示します。</Text>}
+        </div>
+      )}
+      {ownTarget && (
+        <div className="tl-maplink" data-testid="tl-own-link">
+          <Button label="自分の記録で見る (この日この時刻)" icon={iconEl('clock')} onClick={() => { openOwnHistoryAt(ownTarget); onClose(); }} data-testid="tl-open-own" />
         </div>
       )}
       {item.edited && <Text size="sm" color="secondary">時刻は手で直しています</Text>}

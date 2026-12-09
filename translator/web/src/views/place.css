@@ -268,3 +268,16 @@
 /* Tap targets of the 写真 toggle and the period control stay >= 40px at 360px. */
 .map-photo-bar button { min-height: 2.5rem; }
 .photo-selected { outline: 2px solid var(--color-info); outline-offset: 2px; }
+
+/* 自分の記録 (Issue #37 phase D): own local location history for any past day. */
+.own-history { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.own-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--spacing-2); padding: var(--spacing-2) var(--spacing-3); background: var(--color-background-surface); border-block-end: var(--border-width, 1px) solid var(--color-border); }
+.own-bar button { min-height: var(--target); }
+.own-date { flex: 1; min-width: 0; }
+.own-date input { min-height: var(--target); width: 100%; }
+.own-empty { position: absolute; inset-inline: var(--spacing-2); inset-block-start: var(--spacing-2); z-index: 3; }
+.own-time { display: flex; flex-direction: column; gap: var(--spacing-1); padding: var(--spacing-1) var(--spacing-3); background: var(--color-background-surface); border-block-start: var(--border-width, 1px) solid var(--color-border); }
+.own-time input[type=range] { width: 100%; min-height: var(--target); height: var(--target); accent-color: var(--color-accent); }
+.own-note { padding: var(--spacing-1) var(--spacing-3) var(--spacing-2); background: var(--color-background-surface); }
+/* The 表示 switch keeps 40px targets in the denser PC shell (Issue #35) too; the phone layout is unchanged. */
+.desk-frame .map-modes [role=radio] { min-height: 2.5rem; }
