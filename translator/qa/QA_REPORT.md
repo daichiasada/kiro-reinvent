@@ -1631,3 +1631,24 @@ US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は�
 
 ### 確認できていないこと
 - 実機の GPS での記録、実機 (スマホ、PC の実ブラウザ) での表示、何か月分もの実データでの件数と速さ (5 万件の合成データだけで確認)。
+
+## Issue #16 (フェーズ 3 の一部): ハンズオンの記録をバックアップに入れる (US294〜US297、2026-12-13)
+
+要望: 「ハンズオンの取り込みのバックアップ: 含めてよい」。
+
+### 変更
+- `web/src/lib/backup.ts`、`backupDiff.ts`、`handson/db.ts`、`ui/BackupPanel.tsx`: `data.json` の任意キー `handson` と `blobs/handson/` を追加。復元は追加のみ。画面の件数をクラウドの内容に表示。
+- `infra/lambda/mcp/tools.ts`: 写真の数にハンズオンの画像を含めない。MCP のツールは `handson` を読まない。
+- cdk diff は DeploySite の SourceObjectKeys と McpFn のコードだけ。
+
+### 自動確認
+- `npm run build` (`backup-check.mjs` を含む)、`astryx doctor`: 成功。
+- 本番: ja.handsonbackup16 の US294、US295、US296、US297 が各 1 件成功。ja.backup 3 件、ja.mcp 9 件、ja.rotate37 (412) 6 件も成功。
+- US294 は最初失敗した。試験の `dump` と `edit` の補助が、消した DB を `onupgradeneeded` なしで開き、ストアの無い空の DB を作っていた (アプリの不具合ではない)。補助に同じストア作成を足して直した。
+
+### 既知のリスク (混在版)
+- 古い版のアプリが、新しい版のあとにバックアップすると、`handson` キーと `blobs/handson/` が消える。端末のデータは残るので、新しい版で取り直せば戻る。
+
+### 確認できていないこと
+- `ja.handson.spec.ts` は、Issue #35 の PC の左メニュー (`nav-more` が無い) 以降、`openHandson` の 1 行目で止まる。今回の変更とは無関係の古い試験で、今回は直していない。
+- 実機での確認。

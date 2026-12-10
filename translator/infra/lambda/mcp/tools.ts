@@ -117,10 +117,10 @@ export const TOOLS: Tool[] = [
     const counts = Object.fromEntries(Object.entries(main).map(([k, v]) => [k, v.length]));
     return {
       counts: { ...counts, fixes: m.fixes.length, overrides: m.file.timeline?.overrides?.length ?? 0, ops: m.ops.size, captionTexts: m.texts.size },
-      photos: Object.keys(m.file.blobs ?? {}).filter((k) => !k.endsWith('/photoOriginal')).length,
+      photos: Object.keys(m.file.blobs ?? {}).filter((k) => !k.endsWith('/photoOriginal') && !k.includes('/blobs/handson/')).length,
       hiddenItems: m.items.filter((i) => i.hidden).length,
       hasHandson: m.file.handson !== undefined,
-      notIncluded: ['最後のバックアップ以降の記録', 'ハンズオンの記録 (バックアップ対象外)', '話してメモの未確定の下書き', '写真の画像データ (メタデータと説明文のみ)'],
+      notIncluded: ['最後のバックアップ以降の記録', 'ハンズオンの記録 (バックアップには入るが、この AI 連携では読めない)', '話してメモの未確定の下書き', '写真の画像データ (メタデータと説明文のみ)'],
       ageHours: Math.round(((now - num(m.file.createdAt)) / 3_600_000) * 10) / 10,
     };
   }),

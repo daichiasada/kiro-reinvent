@@ -36,7 +36,7 @@ Quick から使いたくなった場合も、Enterprise が必要な点は変わ
 
 ### 入っていない (MCP から見えない) もの = ギャップ
 
-1. **ハンズオンの記録 (Issue #16 Phase 1)**: 別 DB `retranslate-handson` は **バックアップ対象外**。lab の名前、メモ、手順はどこにも無い。`data.json` に `handson` が後から追加されれば、`get_backup_status` の `hasHandson` で分かる (ツール側の追加は今は無い)。
+1. **ハンズオンの記録 (Issue #16 Phase 1)**: 別 DB `retranslate-handson` は **バックアップに入る** (`data.json` の `handson` キーと `blobs/handson/`、Issue #16)。ただし MCP のツールは `handson` を読まない。`get_backup_status` の `hasHandson` で有無が分かり、写真の数にはハンズオンの画像を含めない。
 2. **話してメモの下書き** (localStorage `memoDraft:*`)。確定前の文章。
 3. 上のリストに無い localStorage (位置共有の設定など) と、チームの位置情報 (DynamoDB に 24 時間だけ)。
 4. **公式セッションカタログ**: 端末のアプリに同梱したデータで、バックアップにはない。MCP は、セッション名を `data.json` の予定の題名から出す。
@@ -176,5 +176,5 @@ claude mcp add --transport http retranslate <ENDPOINT> --header "Authorization: 
 - **Kiro と Claude の実クライアントからの接続は、未確認。** Inspector の CLI と、自作のテストクライアントだけで確かめた。
 - 数十 MB の非常に大きいバックアップは試していない。本番で見た最大の `data.json` は約 1.9 MB。大きすぎると `Backup too large` を返す。
 - 読めるのは最後のバックアップだけで、古いことがある (1 章の 5)。
-- ハンズオンの記録、話してメモの下書きは見えない (1 章のギャップ)。
+- ハンズオンの記録はバックアップに入るが、MCP のツールでは読めない。話してメモの下書きは見えない (1 章のギャップ)。
 - AWS Quick からの接続は、Enterprise が必要で、この方式 (カスタムヘッダー) も使えない。

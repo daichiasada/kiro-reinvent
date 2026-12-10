@@ -11,3 +11,14 @@ export function needsUpload(key: string, stamp: string, prev?: { blobs?: Record<
   const was = prev.blobStamps?.[key] ?? blobStamp(prev.blobs[key]);
   return was !== stamp;
 }
+
+/**
+ * Keys of the previous backup that this backup no longer refers to (rows or photos deleted on the phone). Only keys under
+ * `<prefix>blobs/` are ever returned, so nothing else in the bucket (data.json, the phone-to-PC `handson/inbox/` objects)
+ * can be deleted by this cleanup, whatever an old data.json listed.
+ */
+export function staleKeys(had: Iterable<string>, now: Record<string, number>, prefix: string): string[] {
+  const out: string[] = [];
+  for (const k of had) if (k.startsWith(`${prefix}blobs/`) && !(k in now)) out.push(k);
+  return out;
+}

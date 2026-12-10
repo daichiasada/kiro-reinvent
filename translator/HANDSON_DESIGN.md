@@ -103,3 +103,11 @@ IndexedDB `retranslate-handson` v1。
 - 読み取り: Rekognition は小さい文字や、コードの細かい記号に弱い。コンソールの画面は読めるが、コマンドの一字違いは保証できない。編集できるようにしてあるのはそのため。
 - 保存量: 1 取り込みあたり数百 KB。端末の保存容量の上限は、ブラウザ任せ。
 - 画面に写る機密 (アカウント ID、キー): 画像と文字は端末の中にだけ保存し、外には送らない。書き出し (Markdown) とメモに入れる前に、ユーザーが編集できる。フェーズ 2・3 で外に出すときは、確認の画面を必ず挟む。
+
+## バックアップへの追加 (Issue #16)
+
+- 別 DB `retranslate-handson` の中身 (ラボ、画面、読み取った文字、メモ) を、クラウドバックアップの `data.json` の任意キー `handson` (`{version:1, labs, shots}`) に入れる。画面の画像とサムネイルは Blob なので、`shots` では `{$blob, type}` に置き換え、実体は `backup/<id>/blobs/handson/<shotId>/{image,thumb}` に置く。受け渡し用の `backup/<id>/handson/inbox/` は触らない。
+- 復元は追加のみ (`addLabIfMissing` と `addShotIfMissing`)。端末で直した文字・メモ・題名は上書きしない。端末で消した画面だけが戻る。`handson` キーの無い古いバックアップも、これまでどおり復元できる。
+- 端末で消した画面の写真データは、次のバックアップでクラウドからも消える (前回の `data.json` に載っていたキーだけ)。
+- 混在版の注意: 古い版のアプリが、新しい版のあとにバックアップすると、`handson` キーと `blobs/handson/` が消える (古い版は `handson` を知らないため)。端末のデータは残るので、新しい版で取り直せば戻る。
+- MCP のツール (`infra/lambda/mcp/tools.ts`) は `handson` を読まない。写真の数から `blobs/handson/` を除いている。

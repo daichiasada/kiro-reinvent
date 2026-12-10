@@ -118,3 +118,31 @@ export function addShotIfMissing(s: Shot): Promise<boolean> {
     tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
   }));
 }
+
+/** Every lab and every shot (for the cloud backup). */
+export async function dumpHandson(): Promise<{ labs: Lab[]; shots: Shot[] }> {
+  const labs = await run<Lab[]>('labs', 'readonly', (s) => s.getAll());
+  const shots = await run<Shot[]>('shots', 'readonly', (s) => s.getAll());
+  return { labs, shots };
+}
+
+/** Ids already stored (for the cloud restore, so blobs are downloaded only for missing shots). */
+export async function handsonIds(): Promise<{ labs: Set<string>; shots: Set<string> }> {
+  const labs = await run<IDBValidKey[]>('labs', 'readonly', (s) => s.getAllKeys());
+  const shots = await run<IDBValidKey[]>('shots', 'readonly', (s) => s.getAllKeys());
+  return { labs: new Set(labs as string[]), shots: new Set(shots as string[]) };
+}
+
+/** Adds a lab only when its id is not stored yet (never overwrites, keeps updatedAt). Returns whether it was added. */
+export function addLabIfMissing(l: Lab): Promise<boolean> {
+  return db().then((d) => new Promise<boolean>((resolve, reject) => {
+    const tx = d.transaction('labs', 'readwrite');
+    let added = false;
+    const req = tx.objectStore('labs').add(l);
+    req.onsuccess = () => { added = true; };
+    req.onerror = (e) => { if (req.error?.name === 'ConstraintError') e.preventDefault(); };
+    tx.oncomplete = () => resolve(added);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
+  }));
+}

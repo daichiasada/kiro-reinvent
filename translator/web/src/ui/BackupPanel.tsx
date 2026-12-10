@@ -26,7 +26,7 @@ export function BackupPanel({ onChanged }: { onChanged: () => void }) {
   useEffect(() => {
     if (!ok) return;
     remoteInfo()
-      .then((r) => setRemote(r ? `${when(r.createdAt)} ・ ${r.rows} 件 ・ 写真 ${r.photos} 枚` : 'まだありません'))
+      .then((r) => setRemote(r ? `${when(r.createdAt)} ・ ${r.rows} 件 ・ 写真 ${r.photos} 枚${r.handsonLabs || r.handsonShots ? ` ・ ハンズオン ${r.handsonLabs} 件 (画面 ${r.handsonShots} 枚)` : ''}` : 'まだありません'))
       .catch(() => setRemote('確認できませんでした'));
   }, [ok, last]);
 
@@ -47,7 +47,7 @@ export function BackupPanel({ onChanged }: { onChanged: () => void }) {
     task('backup', async () => {
       const r = await backupNow((d, t) => setBusy(`backup ${d}/${t}`));
       setLast(r.at);
-      return `バックアップしました (${r.rows} 件、写真 ${r.photos} 枚)`;
+      return `バックアップしました (${r.rows} 件、写真 ${r.photos} 枚${r.handsonLabs || r.handsonShots ? `、ハンズオン ${r.handsonLabs} 件 (画面 ${r.handsonShots} 枚)` : ''})`;
     });
   const doRestore = () =>
     task('restore', async () => {
@@ -89,7 +89,7 @@ export function BackupPanel({ onChanged }: { onChanged: () => void }) {
       <span className="with-icon">
         <AppIcon name="lock" size={16} />
         <Text size="sm" color="secondary" textWrap="pretty">
-          オンにしてバックアップしたときだけ、このアカウント専用の非公開の保存先 (米国西部) に、履歴・メモ・写真・位置記録・操作記録を送ります。他の人は読めません。復元は、この端末にないものだけを追加し、今あるデータは消しません。端末で消した写真は次のバックアップでクラウドからも消えます。
+          オンにしてバックアップしたときだけ、このアカウント専用の非公開の保存先 (米国西部) に、履歴・メモ・写真・位置記録・操作記録・ハンズオンの記録を送ります。他の人は読めません。復元は、この端末にないものだけを追加し、今あるデータは消しません。端末で消した写真は次のバックアップでクラウドからも消えます。
         </Text>
       </span>
       <AlertDialog

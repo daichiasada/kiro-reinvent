@@ -54,5 +54,36 @@ ok(!D.needsUpload(ko, D.blobStamp(5000, 1), { blobs: { [ko]: 5000 }, blobStamps:
   }
 }
 
+// Hands-on blobs (Issue #16 phase 3): blobs/handson/<shotId>/{image,thumb} use the same stamp scheme; the cleanup of deleted
+// blobs (staleKeys) may only ever return keys under <prefix>blobs/, never data.json or the phone-to-PC handson/inbox/ objects.
+{
+  const P = 'backup/id/';
+  const ki = `${P}blobs/handson/s1/image`, kt = `${P}blobs/handson/s1/thumb`;
+  ok(D.needsUpload(ki, D.blobStamp(500, undefined), { blobs: {}, blobStamps: {} }), 'new handson image: upload');
+  const prevH = { blobs: { [ki]: 500, [kt]: 50 }, blobStamps: { [ki]: D.blobStamp(500), [kt]: D.blobStamp(50) } };
+  ok(!D.needsUpload(ki, D.blobStamp(500, undefined), prevH), 'unchanged handson image: no upload');
+  ok(D.needsUpload(ki, D.blobStamp(501, undefined), prevH), 'changed handson image: upload');
+  const inbox = [`${P}handson/inbox/a.jpg`, `${P}handson/inbox/a.json`];
+  const had = [ki, kt, `${P}blobs/entries/e1/photo`, `${P}data.json`, ...inbox, 'backup/other/blobs/x'];
+  // handson shot s1 deleted on the phone, entry photo kept
+  const del = D.staleKeys(had, { [`${P}blobs/entries/e1/photo`]: 1 }, P);
+  ok(JSON.stringify(del.sort()) === JSON.stringify([kt, ki].sort()), `stale = deleted handson blobs only, got ${JSON.stringify(del)}`);
+  ok(!del.some((k) => k.includes('handson/inbox/')), 'inbox objects are never deleted');
+  ok(D.staleKeys(had, { [ki]: 1, [kt]: 1, [`${P}blobs/entries/e1/photo`]: 1 }, P).length === 0, 'nothing deleted when all blobs are still referenced');
+  ok(D.staleKeys(inbox, {}, P).length === 0, 'inbox keys in a (corrupt) previous data.json are still not deleted');
+}
+// Old data.json without `handson`, and old apps reading a new one: source-level guards.
+{
+  const { readFileSync } = await import('node:fs');
+  const bk = readFileSync(join(root, 'src/lib/backup.ts'), 'utf8');
+  ok(!/inbox/.test(bk.replace(/\/\*[\s\S]*?\*\//g, '')), 'backup.ts code never touches the hand-off inbox prefix');
+  ok(/if \(!h \|\| !Array\.isArray\(h\.labs\)/.test(bk), 'restore ignores a data.json without handson');
+  ok(/handson\?: \{/.test(bk), 'handson is an optional key of the backup file');
+  const share = readFileSync(join(root, 'src/lib/share.ts'), 'utf8');
+  ok(!/handson/i.test(share), 'share.ts does not read hands-on data');
+  const mcp = readFileSync(join(root, '../infra/lambda/mcp/data.ts'), 'utf8');
+  ok(!/handson\.(labs|shots)/i.test(mcp), 'the MCP reader exposes no hands-on rows (only the hasHandson flag)');
+}
+
 if (failures) { console.error(`${failures} backup check(s) failed`); process.exit(1); }
 console.log('backup-check: ok');
