@@ -1,4 +1,4 @@
-import { OverlayIconButton, ZoomImage } from '../ui/ZoomFrame';
+import { OverlayIconButton, PhotoGalleryProvider, ZoomImage } from '../ui/ZoomFrame';
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { errorMessage } from '../lib/aws';
@@ -334,6 +334,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
       </header>
 
       <div className="memo-scroll" ref={listRef}>
+        <PhotoGalleryProvider>
         {entries.length === 0 && !draft && !textOpen && (
           <div className="empty-note">
             <Text textWrap="pretty">下のマイクボタンを押して日本語で話すか、鉛筆ボタンで文字を入力するとメモになります。</Text>
@@ -370,6 +371,7 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
             </div>
           </Card>
         )}
+        </PhotoGalleryProvider>
       </div>
 
       {t.error && t.state === 'error' && (

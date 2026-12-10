@@ -591,7 +591,7 @@ test('US183 書き出しと共有には、トリミング後の写真だけが�
 
 // ---- Issue #29: the crop and undo actions are icons inside the thumbnail, next to the zoom icon (no labelled buttons) ----
 for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }]) {
-  test(`US205 メモの写真のトリミングは、サムネイル内の拡大アイコンの隣のアイコン (${vp.width}px)`, async ({ page }) => {
+  test(`US205 メモの写真のトリミングは、サムネイル内のアイコン (${vp.width}px)`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize(vp);
     await seedPhoto(page);
@@ -605,7 +605,6 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }]) {
     const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
     const thumb = (await entry.locator('.zoom-frame').boundingBox())!;
     const crop = await box('memo-entry-crop');
-    const zoomBadge = (await entry.getByTestId('zoom-open').locator('.zoom-badge').boundingBox())!;
     for (const b of [crop]) {
       expect(b.width).toBeGreaterThanOrEqual(40);
       expect(b.height).toBeGreaterThanOrEqual(40);
@@ -614,8 +613,8 @@ for (const vp of [{ width: 412, height: 915 }, { width: 360, height: 780 }]) {
       expect(b.x + b.width).toBeLessThanOrEqual(thumb.x + thumb.width + 0.5);
       expect(b.y + b.height).toBeLessThanOrEqual(thumb.y + thumb.height + 0.5);
     }
-    expect(crop.x + crop.width, 'does not overlap the zoom icon').toBeLessThanOrEqual(zoomBadge.x + 0.5);
     expect(crop.width * crop.height, 'does not cover the thumbnail').toBeLessThan(thumb.width * thumb.height * 0.1);
+    await expect(entry.locator('.zoom-hit .zoom-badge')).toHaveCount(0);
     await shot(page, `205-memo-icons-${vp.width}`);
     await checkLayout(page, `memo-photo-icons-${vp.width}`);
 

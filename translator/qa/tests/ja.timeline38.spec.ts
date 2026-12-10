@@ -181,20 +181,21 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
 }
 
 for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
-  test(`US306 写真のズームバッジ: 開くボタンは無く、バッジで拡大する (${vp.w}x${vp.h})`, async ({ page }) => {
+  test(`US306 写真はアイコンなしで拡大でき、ボタンの中にボタンが入らない (${vp.w}x${vp.h})`, async ({ page }) => {
     await page.setViewportSize({ width: vp.w, height: vp.h });
     await seedDay(page);
-    // no button nests another button, and no photo has an 開く button
+    // no button nests another button, and no photo has an 開く button or a zoom badge icon
     expect(await page.locator('.tl-list button button').count()).toBe(0);
+    expect(await page.locator('.zoom-hit .zoom-badge').count()).toBe(0);
     const photoRow = page.getByTestId('tl-item').filter({ hasText: 'qa-i38-p2' });
     await photoRow.scrollIntoViewIfNeeded();
-    const badge = photoRow.getByTestId('zoom-open').first();
-    await expect(badge).toBeVisible();
-    const box = (await badge.boundingBox())!;
+    const zoom = photoRow.getByTestId('zoom-open').first();
+    await expect(zoom).toBeVisible();
+    const box = (await zoom.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(40);
     expect(box.height).toBeGreaterThanOrEqual(40);
     // the full image is not loaded until the viewer opens: only thumbnails are object URLs while the list is shown
-    await badge.click();
+    await zoom.click();
     const big = page.locator('dialog[open] img, [role="dialog"] img').last();
     await expect(big).toBeVisible();
     expect(await big.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
@@ -205,14 +206,23 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
     await photoRow.getByRole('button').first().click();
     await expect(page.getByTestId('tl-detail')).toBeVisible();
     await expect(page.getByRole('button', { name: '開く', exact: true })).toHaveCount(0);
-    // a burst: the grid tiles zoom too
+    // a burst: the grid tiles open one gallery, with next/previous controls and arrow keys
     await page.keyboard.press('Escape');
     const burst = page.getByTestId('tl-item').filter({ hasText: 'qa-i38-b0' });
     await burst.scrollIntoViewIfNeeded();
     const tiles = burst.getByTestId('zoom-open');
     expect(await tiles.count()).toBeGreaterThanOrEqual(5);
     await tiles.nth(2).click();
-    await expect(page.locator('dialog[open] img, [role="dialog"] img').last()).toBeVisible();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Next' })).toBeVisible();
+    const currentSrc = () => page.locator('[data-lightbox-page][data-current] img').getAttribute('src');
+    const first = await currentSrc();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.poll(currentSrc).not.toBe(first);
+    const second = await currentSrc();
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(currentSrc).not.toBe(second);
     await page.keyboard.press('Escape');
     await checkLayout(page, `306-${vp.w}`);
   });
@@ -309,38 +319,48 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
 for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
   test.describe(`US308 ${vp.w}`, () => {
   if (vp.w >= 900) test.use({ isMobile: false, hasTouch: false, userAgent: DESKTOP_UA });
-  test(`US308 字幕の詳細: ${vp.w >= 900 ? '2 列 (左に写真、右に字幕)' : '縦積み'}で、写真を選ぶと近くの字幕が強調される (${vp.w}x${vp.h})`, async ({ page }) => {
+  test(`US308 字幕の詳細: 中央の写真と字幕が対応し、写真を選ぶと近くの字幕が強調される (${vp.w}x${vp.h})`, async ({ page }) => {
     await page.setViewportSize({ width: vp.w, height: vp.h });
     await seedConvCaps(page);
     await page.locator('[data-item-id="op:qa-i38-cap"]').locator('.tl-main').click();
     const run = page.getByTestId('tl-detail').getByTestId('cap-run');
     await expect(run).toBeVisible();
-    await expect(run).toHaveAttribute('data-layout', vp.w >= 900 ? 'two' : 'stack');
+    await expect(run).toHaveAttribute('data-layout', 'stack');
+    await expect(run).not.toHaveClass(/two/);
+    if (vp.w >= 900) {
+      await expect(page.getByTestId('tl-cap-full')).toBeVisible();
+      await expect(page.getByTestId('timeline')).toHaveCount(0); // the list is hidden so the reading surface is centered
+    }
     const photos = run.getByTestId('tl-op-photos');
     const subs = run.getByTestId('tl-op-text');
-    await expect(run.getByTestId('cap-run-photo')).toHaveCount(2);
+    await expect(run.getByTestId('cap-run-photo')).toHaveCount(1); // one large current photo, not a strip
     await expect(run.getByTestId('tl-op-line')).toHaveCount(30);
     const [pb, sb] = await page.evaluate(([a, b]) => [a, b].map((id) => { const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }), ['tl-op-photos', 'tl-op-text']);
-    if (vp.w >= 900) { expect(pb.x + pb.width).toBeLessThanOrEqual(sb.x + 1); } // photos left of subtitles
-    else { expect(pb.y + pb.height).toBeLessThanOrEqual(sb.y + 1); expect(sb.x + sb.width).toBeLessThanOrEqual(vp.w); } // photos above subtitles
+    expect(pb.y + pb.height).toBeLessThanOrEqual(sb.y + 1); // photo above the transcript
+    expect(Math.abs((pb.x + pb.width / 2) - (sb.x + sb.width / 2))).toBeLessThanOrEqual(2); // both centered
+    expect(sb.x + sb.width).toBeLessThanOrEqual(vp.w);
+    const photoBox = (await run.getByTestId('cap-run-photo').boundingBox())!;
+    const detailBox = (await page.getByTestId('tl-detail').boundingBox())!;
+    expect(photoBox.width).toBeGreaterThanOrEqual(detailBox.width * 0.49);
     // ja is larger than en by 1.3
     const sizes = await run.getByTestId('tl-op-line').first().evaluate((el) => [parseFloat(getComputedStyle(el.querySelector('.ja')!).fontSize), parseFloat(getComputedStyle(el.querySelector('.en')!).fontSize)]);
     expect(sizes[0] / sizes[1]).toBeCloseTo(1.3, 1);
-    // choosing photo 2 (13:00:50) highlights the lines around line 25, photo 1 (13:00:07) those around line 3
-    await run.getByTestId('cap-run-photo-select').nth(1).click();
-    await expect(run.getByTestId('cap-run-photo').nth(1)).toHaveAttribute('data-active', 'true');
+    // the first photo highlights lines around line 3; next moves to the second photo and line 25
+    await expect(run.locator('[data-testid="tl-op-line"][data-near="true"]').nth(2)).toContainText('qa-i38-ja3');
+    await run.getByTestId('cap-run-next').click();
+    await expect(run.getByTestId('cap-run-photo')).toHaveAttribute('data-photo-index', '1');
     const near = run.locator('[data-testid="tl-op-line"][data-near="true"]');
     await expect(near).toHaveCount(5); // lines 23 to 27 around line 25
     await expect(near.nth(2)).toContainText('qa-i38-ja25');
     await expect(near.nth(2)).toBeInViewport();
-    await run.getByTestId('cap-run-photo-select').nth(0).click();
-    await expect(run.getByTestId('cap-run-photo').nth(0)).toHaveAttribute('data-active', 'true');
+    await run.getByTestId('cap-run-prev').click();
+    await expect(run.getByTestId('cap-run-photo')).toHaveAttribute('data-photo-index', '0');
     await expect(run.locator('[data-testid="tl-op-line"][data-near="true"]').nth(2)).toContainText('qa-i38-ja3');
     // scrolling the subtitles to the end follows with the nearest photo (the later one). The move made by choosing a photo is
     // not mistaken for the reader's own scroll for a short quiet window, so scroll again until the highlight follows.
     await expect(async () => {
       await subs.evaluate((el) => { el.scrollTop = 0; el.scrollTop = el.scrollHeight; });
-      await expect(run.getByTestId('cap-run-photo').nth(1)).toHaveAttribute('data-active', 'true', { timeout: 1000 });
+      await expect(run.getByTestId('cap-run-photo')).toHaveAttribute('data-photo-index', '1', { timeout: 1000 });
     }).toPass({ timeout: 10_000 });
     await shot(page, `308-capdetail-${vp.w}`);
     await checkLayout(page, `308-${vp.w}`, { tabbar: vp.w < 900 });
@@ -409,6 +429,7 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
     await checkLayout(page, `309-${vp.w}`, { tabbar: vp.w < 900 });
     // with the operation log hidden the photos are loose rows again
     if (vp.w < 900) await page.keyboard.press('Escape');
+    else await page.getByTestId('tl-pane-close').click();
     await page.getByTestId('tl-show-ops').click();
     await expect(card).toHaveCount(0);
     // (the three photos are one burst, so one row stands for them, as before)
@@ -478,7 +499,15 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
       return page.getByTestId('tl-detail');
     };
     let detail = await openRun();
-    await expect(page.locator('[data-item-id="op:qa-i38-cap"]').getByTestId('tl-linked')).toContainText('(推定)');
+    if (vp.w >= 900) {
+      await expect(detail.getByTestId('run-link-guess')).toBeVisible();
+      await expect(detail.getByTestId('run-link-title')).toContainText(/./);
+      await page.getByTestId('tl-pane-close').click();
+      await expect(page.locator('[data-item-id="op:qa-i38-cap"]').getByTestId('tl-linked')).toContainText('(推定)');
+      detail = await openRun();
+    } else {
+      await expect(page.locator('[data-item-id="op:qa-i38-cap"]').getByTestId('tl-linked')).toContainText('(推定)');
+    }
     await expect(detail.getByTestId('run-link-guess')).toBeVisible();
     await expect(detail.getByTestId('run-link-title')).toContainText(/./);
     // pick another session (overlapping sessions are listed first)
@@ -487,10 +516,10 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
     await detail.getByRole('textbox', { name: 'セッションを検索' }).fill('TNC322');
     await detail.locator(`[data-testid="run-link-cand"][data-event-id="${PICK}"]`).click();
     await expect(detail.getByTestId('run-link-guess')).toHaveCount(0);
-    await expect(page.locator('[data-item-id="op:qa-i38-cap"]').getByTestId('tl-linked')).not.toContainText('(推定)');
     await shot(page, `310-linked-${vp.w}`);
     await checkLayout(page, `310-${vp.w}`, { tabbar: vp.w < 900 });
-    if (vp.w < 900) await page.keyboard.press('Escape');
+    if (vp.w >= 900) await page.getByTestId('tl-pane-close').click(); else await page.keyboard.press('Escape');
+    await expect(page.locator('[data-item-id="op:qa-i38-cap"]').getByTestId('tl-linked')).not.toContainText('(推定)');
     await page.getByTestId('tl-filter-all').click();
     await expect(pickCard.getByTestId('tl-attached').filter({ hasText: '字幕で聞いた' })).toHaveCount(1);
     await expect(keyCard.getByTestId('tl-attached').filter({ hasText: '字幕で聞いた' })).toHaveCount(0);
@@ -506,7 +535,7 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
     // clear: back to the guess (keynote)
     await detail.getByTestId('run-link-clear').click();
     await expect(detail.getByTestId('run-link-guess')).toBeVisible();
-    if (vp.w < 900) await page.keyboard.press('Escape');
+    if (vp.w >= 900) await page.getByTestId('tl-pane-close').click(); else await page.keyboard.press('Escape');
     await page.getByTestId('tl-filter-all').click();
     await expect(keyCard.getByTestId('tl-attached').filter({ hasText: '字幕で聞いた' })).toHaveCount(1);
 
@@ -515,8 +544,8 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
     await detail.getByTestId('run-link-pick').click();
     await detail.getByTestId('run-link-null').click();
     await expect(detail.getByTestId('run-link-title')).toContainText('セッションなし');
+    if (vp.w >= 900) await page.getByTestId('tl-pane-close').click(); else await page.keyboard.press('Escape');
     await expect(page.locator('[data-item-id="op:qa-i38-cap"]').getByTestId('tl-linked')).toHaveCount(0);
-    if (vp.w < 900) await page.keyboard.press('Escape');
     await page.getByTestId('tl-filter-all').click();
     await expect(keyCard.getByTestId('tl-attached').filter({ hasText: '字幕で聞いた' })).toHaveCount(0);
     await expect(page.locator('[data-item-id="op:qa-i38-cap"]')).toHaveCount(1);
@@ -638,6 +667,7 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
     if (vp.w < 900) await page.keyboard.press('Escape');
     await cap.locator('.tl-main').click();
     await detail.getByTestId('tl-mksum-start').click();
+    if (vp.w >= 900) await page.getByTestId('tl-pane-close').click();
     await expect(cap.getByTestId('tl-summary')).toContainText('qa-i38 要約: 新サービス');
     expect(ok.caps).toBe(1);
     await page.reload();
@@ -754,7 +784,7 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
     if (vp.w < 900) await page.keyboard.press('Escape');
     await page.locator('[data-item-id="op:qa-i38-k2"] .tl-main').click();
     await expect(detail.getByTestId('tl-mksum')).toHaveCount(0);
-    if (vp.w < 900) await page.keyboard.press('Escape');
+    if (vp.w < 900) await page.keyboard.press('Escape'); else await page.getByTestId('tl-pane-close').click();
     await page.locator('[data-item-id="op:qa-i38-k1"] .tl-main').click();
     await expect(detail.getByTestId('tl-mksum-off')).toBeVisible();
     await expect(detail.getByTestId('tl-mksum-start')).toHaveCount(0);

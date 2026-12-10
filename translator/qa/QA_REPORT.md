@@ -1826,3 +1826,19 @@ cdk diff は McpFn のコードと DeploySite の SourceObjectKeys だけ。
 - 本番の確認 (一時ユーザー、デプロイ後): ja.backup 3/3、ja.rotate37 -g US282 5/5、ja.dedupe39 の US320〜US325 すべて、ja.memo.spec.ts 6/6、ja.handsonbackup16 -g US294 2/2、ja.mcp 9/9。通しの確認 US326 (モックなし、本物の Lambda と S3): 3 枚 (2 枚が同一) を取り込み、バックアップ、重複検索 (完全に同じ 1 組)、1 枚をごみ箱へ、バックアップ (`blobs/trash/` 1 件、`main.trash` 1 行、`blobs/entries/` 2 件、バイト合計は取り込み時の 53,956 と同じ)、戻す、バックアップ (`blobs/trash/` 0 件、`blobs/entries/` 3 件、同じバイト数) で、何も失われなかった。
 - 手動確認 (自動化していない): 2 タブの upgrade。旧版のタブを開いたまま新版を開くと、旧タブが「アプリが更新されました。再読み込みしてください」を出して DB を閉じる。1 つのブラウザで旧版と新版を同時に開くテストを安く作れないため。
 - 未確認: 実機 (Pixel 7 など) での取り込み、ハッシュ、バックアップの時間。写真が数千枚の大きなライブラリ (Lambda の 30 秒と 512 MB、data.json の大きさ、端末での移動の時間)。5,000 行の合成データでは Lambda の処理は 40 ms。
+## Issue #41: 字幕の写真と文字起こしを中央に、写真の前後移動、拡大アイコンの削除 (US329〜US333、2026-12-10)
+
+- 対応 1: `CaptionsRunView` を PC の左右 2 列 / スマホの横並びから、中央の 1 枚 + その下の全文に変更した。写真は最大 32rem / 55vh、本文は最大 48rem で中央寄せ。写真の前後ボタンで現在の写真が変わり、近くの字幕 (±2 行) が強調される。字幕をスクロールすると最も近い写真に切り替わる。PC のタイムラインでは字幕の詳細を開いている間だけ一覧を隠し、440px の右ペインではなく全幅 (`tl-cap-full`) で中央表示する。閉じると一覧に戻る。
+- 対応 3: `ZoomFrame` に `PhotoGalleryProvider` を追加。各 `ZoomFrame` / `ZoomPhoto` / `ZoomImage` が `{src, alt}` を登録し、プロバイダが Astryx `Lightbox` の media 配列を 1 つだけ描画する。Next / Previous、矢印キー、スワイプは Astryx の標準動作。遅延写真はビューアを開いた時にフルサイズの Object URL を作り、登録を更新する。空・失敗した src は media から除く。1 枚だけのときは media オブジェクトを渡し、Next / Previous を出さない。タイムラインの `ThumbGrid`・字幕カードの写真群・字幕詳細の写真群・写真グループの詳細・メモの写真にプロバイダを置いた。共有ビューアは元から独自のギャラリーを持つため変更していない。
+- 対応 4: サムネイルの `zoom-hit` から `.zoom-badge` の拡大アイコンを削除した。透明なボタン自体、aria-label、キーボードフォーカス、40px 以上の当たり判定は残し、カーソルは `zoom-in`。トリミング・回転・元に戻すの `OverlayIconButton` は残した。
+- 未対応 2: b.png を削除・変更していない。OCR は「15:02、15:03、15:06…」という縦の時刻一覧とメニューラベルだけを示す。最有力はタイムライン左の時刻列 (`TimeCol` / `.tl-time`)、次点は字幕カードの写真ごとの時刻表示だが、画面と操作を特定できていない。どの要素か、時刻が不要なのか、写真との関連付け自体が不要なのかを確認する必要があるため、推測で消していない。
+- 追加・更新した確認: `ja.ui41.spec.ts` (US329〜US333)、`ja.timeline38.spec.ts` (US306 / US308 / US309 / US310 / US312 / US314)、`ja.pcshell.spec.ts` (US257)、`en.capphoto.spec.ts` (US205) と `USER_STORIES.md`。
+- ローカル (`vite` + Playwright Chromium、一時 Cognito ユーザー): US329 (412 / 1280)、US330 (360 / 1280)、US331 (412 / 1280)、US332 (360 / 1280)、US333 は成功。回帰は `ja.timeline38` (US303〜US315)、`en.capphoto` 全件、`en.capsaved` 5/5、`ja.capsummary` 8/8、`ja.photogroup` 2/2、`ja.timelinethumbs` の US216 / US217、`ja.pcshell` の US256 / US257 / US258 / US261 / US262 / スマホ、`ja.photomap` 12/12、`ja.memo` 6/6、`en.captions`、`ja.zoom`、`ja.memogroup37` 17/17、`ja.rotate37` の US279〜US281 / US283 / US284 が成功。
+- ローカルの未成功・未確認: `ja.timelinethumbs` US218 は共有発行が 30 秒で URL を出さず失敗 (共有 API 側の応答待ちで、今回の写真表示変更の前後比較は未実施)。`ja.pcshell` US259 はバックアップ完了待ちが 60 秒でタイムアウト、US260 は fake media がある環境で「マイクまたはカメラが見つかりません」を確認できず失敗。`ja.rotate37` US282 (バックアップ) は 1 画面で 60 秒を超え、残りの PC 画面は個別に US280 を確認した。これらは写真の中央表示・ギャラリー・アイコン削除の操作とは別の領域。US34 / US105 / US146 / US147 は既知の無関係な失敗として実行していない。
+- `npm run build` 成功、`npx astryx doctor --built dist` は 25 pass / 0 fail。
+- 確認できていないこと: 実機の iOS / Android、Safari、実タッチのスワイプ、物理カメラ / マイク。Playwright の viewport emulation と Chromium のみ。遅延 src が壊れた写真を混ぜた場合の「スキップ」は実装済みだが、専用の故障注入テストは無い。
+### Issue #41 本番確認 (CloudFront `https://d2bf5zclm989ck.cloudfront.net`)
+
+- `cdk diff` (no `-c modelId`): `DeploySite/CustomResource` の `SourceObjectKeys` だけ。strict では CloudFront Function `ShareRewrite` のコメントの文字化け (日本語が `?????` と表示される既存の非機能差分) も出るが、リソース・コード・モデル・Lambda の変更は無い。`cdk deploy --require-approval never` 成功 (約 77 秒)。デプロイ前に `dist/config.json` が無いことを確認した。
+- `ja.ui41.spec.ts` 10/10 成功 (US329〜US333、360 / 412 / 1280)。
+- 本番回帰: `ja.timeline38 -g "US306|US308|US309|US310|US312|US314"` 13/13、`en.capphoto -g "US205|US177|US138"` 5/5、`en.capsaved` 5/5、`ja.pcshell -g "US257|US258"` 5/5 成功。

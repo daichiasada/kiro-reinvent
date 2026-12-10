@@ -22,6 +22,7 @@ import { setShowOpsPref, showOpsPref } from '../lib/oplog/settings';
 import { DayTabs } from '../ui/DayTabs';
 import { RecordSwitch } from '../ui/RecordSwitch';
 import { iconEl } from '../ui/icons';
+import { PhotoGalleryProvider } from '../ui/ZoomFrame';
 import { TimelineDetail } from './TimelineDetail';
 import { TimelineExport } from './TimelineExport';
 import { TimelineReport } from './TimelineReport';
@@ -316,14 +317,16 @@ export function TimelineView() {
                 {(burstOf(item) || photoOf(item.id) || photoKids.length > 0 || runThumbs.length > 0) && (
                   <div className="tl-media">
                     {runThumbs.length > 0 && (
-                      <span className="tl-runphotos" data-testid="tl-run-photos">
-                        {runThumbs.map((p) => (
-                          <span key={p.id} className="tl-runphoto" data-testid="tl-run-photo">
-                            <ZoomPhoto src={photoOf(p.id)} alt={`${fmtTime(p.at)} の写真`} className="tl-kid-photo" />
-                            <Text size="sm" color="secondary">{fmtTime(p.at)}</Text>
-                          </span>
-                        ))}
-                      </span>
+                      <PhotoGalleryProvider>
+                        <span className="tl-runphotos" data-testid="tl-run-photos">
+                          {runThumbs.map((p) => (
+                            <span key={p.id} className="tl-runphoto" data-testid="tl-run-photo">
+                              <ZoomPhoto src={photoOf(p.id)} alt={`${fmtTime(p.at)} の写真`} className="tl-kid-photo" />
+                              <Text size="sm" color="secondary">{fmtTime(p.at)}</Text>
+                            </span>
+                          ))}
+                        </span>
+                      </PhotoGalleryProvider>
                     )}
                     {burstOf(item)
                       ? <ThumbGrid members={burstOf(item)!.members} cover={burstOf(item)!.cover} photoOf={photoOf} coverClass="tl-photo" />
@@ -378,6 +381,14 @@ export function TimelineView() {
     </div>
   );
   if (!desktop) return list;
+  // Issue #41: the captions detail is a reading surface, not a 440px side panel. Use the whole content width while it is open.
+  if (open?.kind === 'captions' && !adding) {
+    return (
+      <div className="tl-cap-full" data-testid="tl-cap-full">
+        {detail}
+      </div>
+    );
+  }
   // Desktop: list on the left, the selected item's detail on the right instead of the bottom sheet.
   return (
     <Layout
