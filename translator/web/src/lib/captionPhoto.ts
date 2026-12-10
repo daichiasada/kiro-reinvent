@@ -1,6 +1,7 @@
 import { ensureCurrentReport, newId, run, saveEntry, updateEntry, type Entry } from './db';
 import { clampCrop, isFullCrop, type CropRect } from './cropMath';
 import { toJpeg } from './image';
+import type { PhotoMeta39 } from './exif';
 import { addTurn, normalizeTurn, turnedSize, turnTransform, type Step } from './rotateMath';
 import { dropThumb } from './photomap/thumbs';
 import { zoomCrop } from './zoomMath';
@@ -51,10 +52,10 @@ export async function cropJpeg(src: Blob, rect: CropRect, maxSide = CAPTION_PHOT
 }
 
 /** Saves the photo as a memo entry in the current report (created when there is none). Returns the entry id. */
-export async function saveCaptionPhoto(photo: Blob, caption: string, at = Date.now()): Promise<string> {
+export async function saveCaptionPhoto(photo: Blob, caption: string, at = Date.now(), meta: PhotoMeta39 = {}): Promise<string> {
   const report = await ensureCurrentReport();
   const id = newId();
-  await saveEntry({ id, reportId: report.id, at, kind: 'photo', photo, caption });
+  await saveEntry({ id, reportId: report.id, at, kind: 'photo', photo, caption, ...meta });
   return id;
 }
 

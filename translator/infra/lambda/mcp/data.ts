@@ -118,7 +118,7 @@ export function buildModel(file: BackupFile): Model {
     list.push(e);
     entriesByReport.set(String(e.reportId), list);
     const photo = e.kind === 'photo';
-    add({ id: `entry:${e.id}`, kind: photo ? 'photo' : 'memo', start: num(e.at), end: num(e.at), title: photo ? (str(e.caption) || '写真') : str(e.text).slice(0, 60), text: photo ? str(e.caption) || undefined : str(e.text), reportId: String(e.reportId) });
+    add({ id: `entry:${e.id}`, kind: photo ? 'photo' : 'memo', start: photo && typeof e.takenAt === 'number' ? e.takenAt : num(e.at), end: photo && typeof e.takenAt === 'number' ? e.takenAt : num(e.at), title: photo ? (str(e.caption) || '写真') : str(e.text).slice(0, 60), text: photo ? str(e.caption) || undefined : str(e.text), reportId: String(e.reportId) });
   }
   for (const l of entriesByReport.values()) l.sort((a, b) => num(a.at) - num(b.at));
   const cams = new Map<string, Row>();

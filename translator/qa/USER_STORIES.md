@@ -345,3 +345,7 @@
 | US313 | 浅田として、要約のないものをまとめて作るとき、件数と費用を確認し、途中でやめられてほしい (Issue #38) | 確認の画面に件数・上限 (会話 20、字幕 10)・費用が出る。失敗と短い字幕は数えて報告する。キャンセルするとできた分は残り、新しい呼び出しは始まらない。 | `ja.timeline38.spec.ts` (US313) |
 | US314 | 浅田として、自分で付けた題名と既存の要約は上書きされず、字幕の本文を保存しない設定では字幕が対象外になってほしい (Issue #38) | 自分の題名・AI の題名・既存の要約は変わらない。字幕の本文を残さない設定では字幕の run は対象にならない。 | `ja.timeline38.spec.ts` (US314) |
 | US315 | 浅田として、実際の Bedrock で会話の題名と字幕の要約を作れてほしい (Issue #38) | 実際の Bedrock (モックなし) で、会話の題名と字幕の要約を 1 件ずつ作り、保存される。 | `ja.timeline38.spec.ts` (US315) |
+| US316 | 浅田として、メモのギャラリーから選んだ写真が、取り込んだ時刻ではなく写真の撮影時刻 (EXIF) でタイムラインに出て、撮影位置 (GPS) で地図に出てほしい (Issue #39) | 撮影時刻が 2 日前で位置が Venetian 付近の EXIF つき JPEG を選ぶと、タイムラインのその日にその時刻で出て、写真の地図でその位置に 1 つ出る (近くの位置記録がなくても)。保存された項目の at は変わらず、takenAt と takenPos が付く。 | `ja.photometa39.spec.ts` (US316) |
+| US317 | 浅田として、EXIF のない写真は今までどおりに扱われてほしい (Issue #39) | takenAt と takenPos は付かず、at の時刻で出て、位置記録がなければ地図には出ない。 | `ja.photometa39.spec.ts` (US317) |
+| US318 | 浅田として、EXIF が壊れた写真でも取り込みが止まらないでほしい (Issue #39) | 壊れた EXIF の写真も取り込まれ、takenAt も takenPos も付かず、at の時刻で入る。 | `ja.photometa39.spec.ts` (US318) |
+| US319 | 浅田として、写真の撮影位置が共有 (JSON)・AI 用 Markdown に入らないでほしい (Issue #39) | 位置つきの写真を共有 (写真と AI 用 Markdown を入れて) 発行し、アップロードされたスナップショット JSON と Markdown の本文を取得すると、takenPos・takenAt・座標 (36.12、115.16 など) が含まれず、写真の start は撮影時刻になっている。後片付けで共有は取り消す。単体では exif-check (GPS UTC、日付の検証)、timeline-check (override.start > takenAt > at) が確かめる。 | `ja.photometa39.spec.ts` (US319)、`exif-check.mjs`、`timeline-check.mjs` |

@@ -111,9 +111,11 @@ export function buildTimeline(inp: BuildInput): TimelineItem[] {
   for (const e of inp.entries) {
     const photo = e.kind === 'photo';
     const refs: TimelineRef[] = [{ type: 'entry', id: e.id }, { type: 'report', id: e.reportId }];
-    const pid = placeAtTime(e.at, inp.fixes);
+    // Issue #39: a photo's EXIF time wins over `at` (an override.start still wins over both, applied below).
+    const when = photo && typeof e.takenAt === 'number' && Number.isFinite(e.takenAt) ? e.takenAt : e.at;
+    const pid = placeAtTime(when, inp.fixes);
     loose.push({
-      id: `entry:${e.id}`, kind: photo ? 'photo' : 'memo', start: e.at, end: e.at + (photo ? PHOTO_SPAN_MS : 0), placeId: pid, placeName: placeName(pid),
+      id: `entry:${e.id}`, kind: photo ? 'photo' : 'memo', start: when, end: when + (photo ? PHOTO_SPAN_MS : 0), placeId: pid, placeName: placeName(pid),
       status: 'confirmed', title: photo ? (e.caption || '写真') : (e.text ?? '').split('\n')[0].slice(0, 60) || 'メモ',
       text: photo ? e.caption : e.text, refs, attachments: [], evidence: [photo ? 'photo' : 'memo'],
     });

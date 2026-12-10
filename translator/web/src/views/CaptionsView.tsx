@@ -16,6 +16,7 @@ import { useCameraZoom } from '../lib/zoom';
 import { ZoomControl } from './ZoomControl';
 import { isLandscapeNow, useCamera, useLandscape, useSimCaptions, useTranscriber, useWakeLock } from '../lib/hooks';
 import { errorMessage } from '../lib/aws';
+import { readPhotoMeta, type PhotoMeta39 } from '../lib/exif';
 import { fileJpeg, frameJpeg, photoCaption, saveCaptionPhoto } from '../lib/captionPhoto';
 import { PhotoCropper } from './PhotoCropper';
 import { logCaptions, type CaptionsLogHandle } from '../lib/oplog/captionsLog';
@@ -144,10 +145,10 @@ export function CaptionsView() {
   // Issue #25: the photo is saved as taken, with no review screen (Issue #1 asked for crop before saving; that is replaced).
   // Cropping (and the optional OCR translation) happens later: the icons on each photo in 過去の字幕 or the memo. Issue #31: no toast on save (flash, vibration, thumbnail, count badge and the sr-only status instead).
   const showThumb = (b: Blob) => setThumb((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(b); });
-  const keep = async (cropped: Blob) => {
+  const keep = async (cropped: Blob, meta?: PhotoMeta39) => {
     const last = [...live.items].reverse().find((u) => !u.partial && u.original);
     const at = Date.now();
-    const id = await saveCaptionPhoto(cropped, photoCaption(last?.translated, last?.original), at);
+    const id = await saveCaptionPhoto(cropped, photoCaption(last?.translated, last?.original), at, meta);
     const linked = !!logRef.current;
     if (linked) {
       photoIds.current = [...photoIds.current, id];
@@ -186,7 +187,8 @@ export function CaptionsView() {
     if (!f) return;
     setSaving(true);
     try {
-      await keep(await fileJpeg(f));
+      const meta = await readPhotoMeta(f); // before re-encoding
+      await keep(await fileJpeg(f), meta);
     } catch (err) {
       showToast({ body: `写真を保存できませんでした: ${errorMessage(err)}`, type: 'error', isAutoHide: true });
     } finally {

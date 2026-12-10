@@ -503,5 +503,19 @@ ok(!covB.find((i) => i.id === 'entry:m-in').cover, 'cover on a memo is ignored')
   eq(get(old).linked?.guess, true, 'old override without linkEvent behaves as before');
 }
 
+// ---- Issue #39: photo start precedence override.start > takenAt > at ----
+{
+  const t39 = at('2026-11-30T10:30:00-08:00'), ov39 = at('2026-11-30T11:15:00-08:00');
+  const ph = [
+    entry('x-at', '2026-11-30T20:00:00-08:00', { kind: 'photo', text: undefined, caption: 'a' }),
+    entry('x-taken', '2026-11-30T20:00:00-08:00', { kind: 'photo', text: undefined, caption: 'b', takenAt: t39 }),
+    entry('x-over', '2026-11-30T20:00:00-08:00', { kind: 'photo', text: undefined, caption: 'c', takenAt: t39 }),
+  ];
+  const r39 = Object.fromEntries(T.buildTimeline({ ...base, entries: ph, overrides: [{ id: 'entry:x-over', start: ov39 }] }).map((i) => [i.id, i]));
+  eq(r39['entry:x-at'].start, at('2026-11-30T20:00:00-08:00'), 'photo without takenAt starts at `at`');
+  eq(r39['entry:x-taken'].start, t39, 'photo with takenAt starts at takenAt, not at the import time');
+  eq(r39['entry:x-over'].start, ov39, 'a manual start override beats takenAt');
+}
+
 if (failures) process.exit(1);
 console.log('timeline-check ok');

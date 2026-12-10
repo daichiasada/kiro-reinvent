@@ -12,6 +12,10 @@ export interface PhotoMeta {
   source: PhotoSource;
   id: string;
   at: number;
+  /** Issue #39: EXIF time (UTC ms). Preferred over `at` (an edited time still wins). */
+  takenAt?: number;
+  /** Issue #39: EXIF position. Preferred over the nearest fix. */
+  takenPos?: { lat: number; lng: number };
 }
 
 export interface PhotoPoint extends PhotoMeta {
@@ -23,6 +27,8 @@ export interface PhotoPoint extends PhotoMeta {
   lng: number;
   /** Distance in time to the fix that supplied the position. */
   gapMs: number;
+  /** Where the position came from: the photo's own EXIF GPS or the nearest location fix. */
+  from: 'exif' | 'fix';
 }
 
 export interface LocateResult {
@@ -33,6 +39,10 @@ export interface LocateResult {
   total: number;
   capped: boolean;
 }
+
+const validTime = (t: unknown): t is number => typeof t === 'number' && Number.isFinite(t);
+const validPos = (q: { lat: number; lng: number } | undefined) =>
+  q && typeof q.lat === 'number' && typeof q.lng === 'number' && Math.abs(q.lat) <= 90 && Math.abs(q.lng) <= 180 && !(q.lat === 0 && q.lng === 0) ? q : undefined;
 
 export const itemIdOf = (m: PhotoMeta) => `${m.source}:${m.id}`;
 
@@ -51,8 +61,8 @@ export function nearestFixIndex(fixes: readonly Fix[], t: number): number {
 }
 
 /**
- * Pure. Photos carry only a timestamp, so the position is the nearest recorded fix within NEAR_MS.
- * Photos without such a fix are dropped. Hidden photos (timeline override) are skipped. Never reads blobs.
+ * Pure. Photos carry only a timestamp, so the position is the photo's EXIF position (takenPos) or else the nearest recorded fix within NEAR_MS.
+ * Photos with neither are dropped. Hidden photos (timeline override) are skipped. Never reads blobs.
  * An edited time (override.start) is honoured, like on the timeline.
  */
 export function locatePhotos(
@@ -72,12 +82,17 @@ export function locatePhotos(
     const o = ov.get(itemId);
     if (o?.hidden) continue;
     total++;
-    const t = o?.start ?? p.at;
+    const t = o?.start ?? (validTime(p.takenAt) ? p.takenAt : p.at);
+    const pos = validPos(p.takenPos);
+    if (pos) {
+      points.push({ ...p, itemId, effectiveAt: t, lat: pos.lat, lng: pos.lng, gapMs: 0, from: 'exif' });
+      continue;
+    }
     const i = nearestFixIndex(sorted, t);
     if (i < 0) continue;
     const gapMs = Math.abs(sorted[i].ts - t);
     if (gapMs > nearMs) continue;
-    points.push({ ...p, itemId, effectiveAt: t, lat: sorted[i].lat, lng: sorted[i].lng, gapMs });
+    points.push({ ...p, itemId, effectiveAt: t, lat: sorted[i].lat, lng: sorted[i].lng, gapMs, from: 'fix' });
   }
   points.sort((a, b) => b.effectiveAt - a.effectiveAt || (a.itemId < b.itemId ? -1 : 1));
   const located = points.length;

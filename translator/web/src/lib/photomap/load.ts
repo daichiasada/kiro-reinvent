@@ -30,10 +30,19 @@ function scan(store: 'entries' | 'camShots', pick: (v: Record<string, unknown>) 
   }).then(() => out);
 }
 
+/** Issue #39: optional EXIF fields, kept only when well formed. */
+function exifOf(v: Record<string, unknown>): { takenAt?: number; takenPos?: { lat: number; lng: number } } {
+  const out: { takenAt?: number; takenPos?: { lat: number; lng: number } } = {};
+  if (typeof v.takenAt === 'number' && Number.isFinite(v.takenAt)) out.takenAt = v.takenAt;
+  const q = v.takenPos as { lat?: unknown; lng?: unknown } | undefined;
+  if (q && typeof q.lat === 'number' && typeof q.lng === 'number') out.takenPos = { lat: q.lat, lng: q.lng };
+  return out;
+}
+
 export const loadEntryPhotoMetas = () =>
   scan('entries', (v) =>
     v.kind === 'photo'
-      ? { source: 'entry', id: String(v.id), at: Number(v.at), reportId: String(v.reportId), caption: typeof v.caption === 'string' ? v.caption : undefined }
+      ? { source: 'entry', id: String(v.id), at: Number(v.at), ...exifOf(v), reportId: String(v.reportId), caption: typeof v.caption === 'string' ? v.caption : undefined }
       : null,
   );
 

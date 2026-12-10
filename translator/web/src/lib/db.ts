@@ -25,6 +25,10 @@ export interface Entry {
   rev?: number;
   /** Issue #37: net clockwise rotation (0/90/180/270) of `photo` relative to `photoOriginal`. Missing = 0. Lets a later crop start from the rotated original. */
   rotation?: number;
+  /** Issue #39: EXIF DateTimeOriginal (UTC ms), read from the picked file before re-encoding. `at` is never changed. Absent on old photos. */
+  takenAt?: number;
+  /** Issue #39: EXIF GPS position. Stays on the device and in the backup: never in shares, AI Markdown or MCP output. */
+  takenPos?: { lat: number; lng: number };
 }
 
 const DB_NAME = 'retranslate';
