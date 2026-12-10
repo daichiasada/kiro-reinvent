@@ -14,6 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppIcon, iconEl } from '../ui/icons';
 import './talk.css';
 import { errorMessage } from '../lib/aws';
+import { hashEntryLater } from '../lib/photoHashStore';
 import { ensureCurrentReport, newId, saveEntry } from '../lib/db';
 import { recentCheckin } from '../lib/events';
 import { useGeoShare } from '../lib/geoShare';
@@ -90,7 +91,9 @@ export function CameraView() {
       const r = await ensureCurrentReport();
       if (what === 'photo' && frozen) {
         const caption = detected?.boxes.slice(0, 6).map((b) => b.translated).join(' / ');
-        await saveEntry({ id: newId(), reportId: r.id, at: Date.now(), kind: 'photo', photo: new Blob([frozen.bytes as BlobPart], { type: 'image/jpeg' }), caption });
+        const pid = newId();
+        await saveEntry({ id: pid, reportId: r.id, at: Date.now(), kind: 'photo', photo: new Blob([frozen.bytes as BlobPart], { type: 'image/jpeg' }), caption });
+        void hashEntryLater(pid);
       } else if (what === 'explain' && sheet?.text) {
         await saveEntry({ id: newId(), reportId: r.id, at: Date.now(), kind: 'text', text: `[AI 解説] ${plain(sheet.text)}` });
       }

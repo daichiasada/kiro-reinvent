@@ -29,6 +29,8 @@ export interface Entry {
   takenAt?: number;
   /** Issue #39: EXIF GPS position. Stays on the device and in the backup: never in shares, AI Markdown or MCP output. */
   takenPos?: { lat: number; lng: number };
+  /** Issue #39: fingerprints of the CURRENT `photo` (exact SHA-256 and a 64-bit look-alike hash) for finding duplicates. Added after the save, never changes the photo or `rev`; dropped when the photo changes and made again. Absent on old photos until the backfill. */
+  hash?: { sha256: string; dhash: string; v: 1 };
 }
 
 const DB_NAME = 'retranslate';

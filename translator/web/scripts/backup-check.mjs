@@ -71,6 +71,8 @@ ok(!D.needsUpload(ko, D.blobStamp(5000, 1), { blobs: { [ko]: 5000 }, blobStamps:
   ok(!del.some((k) => k.includes('handson/inbox/')), 'inbox objects are never deleted');
   ok(D.staleKeys(had, { [ki]: 1, [kt]: 1, [`${P}blobs/entries/e1/photo`]: 1 }, P).length === 0, 'nothing deleted when all blobs are still referenced');
   ok(D.staleKeys(inbox, {}, P).length === 0, 'inbox keys in a (corrupt) previous data.json are still not deleted');
+  // Issue #39: the duplicate report written by the DedupeFn is never cleaned up, even if a (corrupt) data.json lists it.
+  ok(D.staleKeys([`${P}dedupe/report.json`, `${P}dedupe/`], {}, P).length === 0, 'dedupe/report.json is never deleted by the orphan cleanup');
 }
 // Old data.json without `handson`, and old apps reading a new one: source-level guards.
 {

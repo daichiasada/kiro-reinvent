@@ -601,6 +601,53 @@ export class TranslatorStack extends Stack {
       }),
     );
 
+    // ---------- 重複写真の検出 (Issue #39): reads data.json, writes only dedupe/report.json, never deletes ----------
+    const dedupeFn = new nodejs.NodejsFunction(this, 'DedupeFn', {
+      entry: path.join(__dirname, '../lambda/dedupe/index.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: Duration.seconds(30),
+      reservedConcurrentExecutions: 2,
+      logGroup: new logs.LogGroup(this, 'DedupeFnLogs', { retention: logs.RetentionDays.TWO_WEEKS, removalPolicy: RemovalPolicy.DESTROY }),
+      environment: {
+        BACKUP_BUCKET: backupBucket.bucketName,
+        IDENTITY_POOL_ID: identityPool.identityPoolId,
+        USER_POOL_PROVIDER: `cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`,
+      },
+      bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
+    });
+    dedupeFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'DedupeReadBackupJson', actions: ['s3:GetObject'], resources: [backupBucket.arnForObjects('backup/*/data.json')] }));
+    // ListBucket (limited to the data.json key) makes a missing backup a 404 NoSuchKey instead of AccessDenied.
+    dedupeFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'DedupeListForMissing', actions: ['s3:ListBucket'], resources: [backupBucket.bucketArn], conditions: { StringLike: { 's3:prefix': 'backup/*/data.json' } } }));
+    dedupeFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'DedupeWriteReport', actions: ['s3:PutObject'], resources: [backupBucket.arnForObjects('backup/*/dedupe/report.json')] }));
+    const dedupeUrl = dedupeFn.addFunctionUrl({
+      authType: lambda.FunctionUrlAuthType.AWS_IAM,
+      cors: {
+        allowedOrigins: [appOrigin],
+        allowedMethods: [lambda.HttpMethod.POST],
+        allowedHeaders: ['authorization', 'content-type', 'x-amz-date', 'x-amz-security-token', 'x-amz-content-sha256', 'x-id-token'],
+        maxAge: Duration.hours(1),
+      },
+    });
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'DedupeInvokeUrl',
+        actions: ['lambda:InvokeFunctionUrl'],
+        resources: [dedupeFn.functionArn],
+        conditions: { StringEquals: { 'lambda:FunctionUrlAuthType': 'AWS_IAM' } },
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'DedupeInvokeViaUrl',
+        actions: ['lambda:InvokeFunction'],
+        resources: [dedupeFn.functionArn],
+        conditions: { Bool: { 'lambda:InvokedViaFunctionUrl': 'true' } },
+      }),
+    );
+
     // Amazon Location map tiles via an API key that only works from this site.
     const mapKey = new location.CfnAPIKey(this, 'MapKey', {
       keyName: `${this.stackName}-map`,
@@ -649,6 +696,7 @@ export class TranslatorStack extends Stack {
           knowledgeBaseId: props.knowledgeBaseId,
           knowledgeBaseCrawledAt: props.knowledgeBaseCrawledAt,
           askUrl: askUrl.url,
+          dedupeUrl: dedupeUrl.url,
           voiceModelId: props.voiceModelId,
           simModelId,
           convModelId,
@@ -662,5 +710,6 @@ export class TranslatorStack extends Stack {
     new CfnOutput(this, 'Region', { value: this.region });
     new CfnOutput(this, 'AskUrl', { value: askUrl.url });
     new CfnOutput(this, 'McpUrl', { value: mcpFnUrl.url });
+    new CfnOutput(this, 'DedupeUrl', { value: dedupeUrl.url });
   }
 }

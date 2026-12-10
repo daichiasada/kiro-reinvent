@@ -9,6 +9,7 @@ import {
 import { openTab } from '../lib/events';
 import { useTranscriber, useWakeLock } from '../lib/hooks';
 import { toJpeg } from '../lib/image';
+import { hashEntryLater } from '../lib/photoHashStore';
 import { readPhotoMeta } from '../lib/exif';
 import { insertAt, shouldScrollToEnd } from '../lib/memoInsert';
 import { logReport } from '../lib/oplog/reportLog';
@@ -207,7 +208,9 @@ function ReportDetail({ report, onBack, onChange }: { report: Report; onBack: ()
       for (const f of files) {
         const meta = await readPhotoMeta(f); // before toJpeg: re-encoding drops EXIF
         const photo = await toJpeg(f, 2048, 0.88);
-        await saveEntry({ id: newId(), reportId: report.id, at: f.lastModified || Date.now(), kind: 'photo', photo, ...meta });
+        const id = newId();
+        await saveEntry({ id, reportId: report.id, at: f.lastModified || Date.now(), kind: 'photo', photo, ...meta });
+        void hashEntryLater(id); // after the save, in the background: the import is not slowed
       }
       await reload();
       flash(`写真を ${files.length} 枚追加しました`);

@@ -14,6 +14,7 @@ import { deleteAllCaptionTexts, deleteAllOps } from '../lib/oplog/log';
 import { deleteAllTimeline } from '../lib/timeline/locLog';
 import { isMcpConfigured } from '../lib/mcpToken';
 import { BackupPanel } from '../ui/BackupPanel';
+import { PhotoHashPanel } from '../ui/PhotoHashPanel';
 import { McpTokenPanel } from '../ui/McpTokenPanel';
 import { OplogSwitch } from '../ui/OplogSwitch';
 import { RecordSwitch } from '../ui/RecordSwitch';
@@ -83,6 +84,8 @@ export function DataView() {
       <Heading level={3}>クラウドバックアップ</Heading>
       <BackupPanel onChanged={refresh} />
       {isMcpConfigured() && <McpTokenPanel />}
+      <Heading level={3}>写真の照合データ</Heading>
+      <PhotoHashPanel />
       <Heading level={3}>このアプリ全体</Heading>
       <Text data-testid="data-total" textWrap="pretty">
         {u.estimate

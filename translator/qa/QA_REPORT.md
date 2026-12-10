@@ -1800,3 +1800,12 @@ cdk diff は McpFn のコードと DeploySite の SourceObjectKeys だけ。
 ### 確認できていないこと
 - 実機の写真 (iOS / Android) で時刻と位置が取れること。
 - HEIC、複数の APP1、256 KB を超える Exif。分母 0 の秒 (0/0) を持つ位置は捨てる。
+
+## Issue #39 第2部: 写真ハッシュと重複検出 Lambda (検出のみ)
+
+- 写真のハッシュ (SHA-256 と dHash) を取り込み、回転、トリミングで計算し、バックアップの data.json に含める。重複検出 Lambda (DedupeFn) は data.json を読み、`backup/<identityId>/dedupe/report.json` だけを書く。写真、data.json、blob は変更も削除もしない。
+- 呼び出し元の特定 (調査結果): Function URL (AWS_IAM) の requestContext には Cognito の identity id が入らない (`cognitoIdentity` は空、ロールのセッション名は固定の `CognitoIdentityCredentials`)。そのため、IAM の呼び出し元から identity id は取れない。
+- 採用した方式 (案 A): クライアントが Cognito ID トークンをヘッダー `x-id-token` で送る。Lambda が cognito-identity の GetId (IdentityPoolId と Logins) を呼び、Cognito がトークンの署名と期限を検証して identity id を返す。S3 キーはこの id だけから作る (形式 `us-west-2:<uuid>` を検証)。トークンはログに出さない。Function URL は AWS_IAM のまま。
+- 署名した IAM 資格情報の本人とトークンの本人が違う場合は、トークンの本人を使う。トークンは本人しか持たないので安全である (本人確認はトークンが行う)。実測: 利用者 A の資格情報と利用者 B のトークンで呼ぶと B のプレフィックスが使われた。
+- 追加した IAM は、バックアップが無いときに AccessDenied ではなく 404 になるための `s3:ListBucket` (`backup/*/data.json` に限定) のみ。GetId は認証不要の API で、IAM は不要。
+- 本番での確認 (一時ユーザー2名): 署名なし 403、トークンなし 403、偽トークン 403、バックアップなし `no_backup`、合成 data.json (写真3件、完全一致の組1) で groups 1 件と report.json の書き込み、A の資格情報と B のトークンで B を使用。確認後に data.json と report.json の全バージョンと2人目のユーザーを削除した。

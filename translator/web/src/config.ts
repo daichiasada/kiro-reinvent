@@ -18,6 +18,8 @@ export interface AppConfig {
   mcpTable?: string;
   /** Function URL of the read-only MCP server (backups only). */
   mcpUrl?: string;
+  /** Function URL of the duplicate photo finder (AuthType AWS_IAM, plus x-id-token). */
+  dedupeUrl?: string;
   mapStyleUrl: string;
   knowledgeBaseId: string;
   /** YYYY-MM-DD the aws.amazon.com/jp pages were last crawled (shown in the 質問 tab). */

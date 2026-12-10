@@ -12,6 +12,7 @@ import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { useToast } from '@astryxdesign/core/Toast';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../lib/aws';
+import { hashEntryLater } from '../lib/photoHashStore';
 import { ensureCurrentReport, newId, saveEntry } from '../lib/db';
 import { CAM_MAX_SHOTS, deleteCamShot, getCamShot, listCamShots, when, type CamShot } from '../lib/history';
 import { speak, stopSpeaking } from '../lib/tts';
@@ -98,7 +99,9 @@ function ShotDetail({ id, onBack, onDeleted }: { id: string; onBack: () => void;
     try {
       const r = await ensureCurrentReport();
       const caption = shot.boxes.slice(0, 6).map((b) => b.translated).join(' / ');
-      await saveEntry({ id: newId(), reportId: r.id, at: Date.now(), kind: 'photo', photo: shot.image, caption });
+      const pid = newId();
+      await saveEntry({ id: pid, reportId: r.id, at: Date.now(), kind: 'photo', photo: shot.image, caption });
+      void hashEntryLater(pid);
       if (shot.explain) await saveEntry({ id: newId(), reportId: r.id, at: Date.now(), kind: 'text', text: `[AI 解説] ${shot.explain.text}` });
       showToast({ body: `「${r.title}」に保存しました`, isAutoHide: true });
     } catch (err) {

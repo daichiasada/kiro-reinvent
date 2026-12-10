@@ -9,5 +9,5 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["bin", "lib", "lambda", "scripts/ask-bench"]
+  "include": ["bin", "lib", "lambda", "scripts/ask-bench", "scripts/dedupe-check.ts"]
 }

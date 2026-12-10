@@ -1,3 +1,4 @@
+import { hashEntryLater } from './photoHashStore';
 import { ensureCurrentReport, newId, run, saveEntry, updateEntry, type Entry } from './db';
 import { clampCrop, isFullCrop, type CropRect } from './cropMath';
 import { toJpeg } from './image';
@@ -56,6 +57,7 @@ export async function saveCaptionPhoto(photo: Blob, caption: string, at = Date.n
   const report = await ensureCurrentReport();
   const id = newId();
   await saveEntry({ id, reportId: report.id, at, kind: 'photo', photo, caption, ...meta });
+  void hashEntryLater(id);
   return id;
 }
 
@@ -113,10 +115,12 @@ export async function rotateCaptionPhoto(id: string, step: Step): Promise<Rotati
     if ((e.rev ?? 0) !== baseRev) throw new Error('写真が別の操作で変更されました。もう一度お試しください');
     const rev = baseRev + 1;
     undo = { id, before: { photo: e.photo, photoOriginal: e.photoOriginal, rotation: e.rotation, rev: e.rev }, writtenRev: rev };
-    return { ...e, photo: rotated, photoOriginal: e.photoOriginal ?? e.photo, rotation: addTurn(e.rotation, step), rev };
+    const { hash: _h, ...rest } = e; // the old hash describes the old picture
+    return { ...rest, photo: rotated, photoOriginal: e.photoOriginal ?? e.photo, rotation: addTurn(e.rotation, step), rev };
   });
   if (!ok || !undo) throw new Error('写真が見つかりません');
   dropThumb(id);
+  void hashEntryLater(id);
   return undo;
 }
 
@@ -127,13 +131,14 @@ export async function undoRotation(u: RotationUndo): Promise<boolean> {
   await updateEntry(u.id, (e) => {
     if (e.kind !== 'photo' || (e.rev ?? 0) !== u.writtenRev) return e;
     done = true;
-    const { photoOriginal: _o, rotation: _r, ...rest } = e;
+    const { photoOriginal: _o, rotation: _r, hash: _h, ...rest } = e;
     const next: Entry = { ...rest, photo: u.before.photo, rev: u.writtenRev + 1 };
     if (u.before.photoOriginal) next.photoOriginal = u.before.photoOriginal;
     if (u.before.rotation) next.rotation = u.before.rotation;
     return next;
   });
   dropThumb(u.id);
+  if (done) void hashEntryLater(u.id);
   return done;
 }
 
@@ -150,10 +155,12 @@ export async function loadPhotoEntry(id: string): Promise<Entry | undefined> {
 export async function replaceCaptionPhoto(id: string, photo: Blob): Promise<void> {
   const ok = await updateEntry(id, (e) => {
     if (e.kind !== 'photo' || !e.photo) throw new Error('写真が見つかりません');
-    return { ...e, photo, photoOriginal: e.photoOriginal ?? e.photo, rev: (e.rev ?? 0) + 1 };
+    const { hash: _h, ...rest } = e;
+    return { ...rest, photo, photoOriginal: e.photoOriginal ?? e.photo, rev: (e.rev ?? 0) + 1 };
   });
   if (!ok) throw new Error('写真が見つかりません');
   dropThumb(id);
+  void hashEntryLater(id);
 }
 
 /** 元に戻す: puts the kept original back as the displayed photo in one atomic write. The original is then the photo
@@ -164,10 +171,11 @@ export async function restoreCaptionPhoto(id: string): Promise<Blob | undefined>
   const ok = await updateEntry(id, (e) => {
     if (e.kind !== 'photo' || !e.photoOriginal) return e;
     restored = e.photoOriginal;
-    const { photoOriginal: _gone, rotation: _turn, ...rest } = e;
+    const { photoOriginal: _gone, rotation: _turn, hash: _h, ...rest } = e;
     return { ...rest, photo: restored, rev: (e.rev ?? 0) + 1 };
   });
   if (!ok) throw new Error('写真が見つかりません');
   dropThumb(id);
+  if (restored) void hashEntryLater(id);
   return restored;
 }
