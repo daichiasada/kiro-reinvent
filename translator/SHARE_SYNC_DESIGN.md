@@ -36,6 +36,16 @@
 - 入力: 「作成者が今見ている」データ (`loadTimeline`) から作る。バックアップの `data.json` から作り直さない。バックアップの直後に実行するので、同期との差は数秒。ごみ箱の行は読まない (ごみ箱の写真は `entries` にない)。
 - 会話の本文と字幕の全文は、作成者の画面で参照できる情報として含める。AI 用の応答では日別に分けて上限を設ける。
 
+## 共有の API とビューア
+
+- Lambda: `infra/lambda/sharesync/` (旧 `lambda/share` は変更しない)。`GET /share-sync-api/<shareId>/manifest`、`/<syncId>/day/<日付>`、`/<syncId>/photo/<hash>`。経路は CloudFront の `/share-sync-api/*` で、旧 `/share-api/*` とは別。
+- パスコード必須: パスコードの無い共有の行は配信しない。照合は旧共有と同じ PBKDF2 (600k)、`x-share-code` ヘッダー、共有ごとに 15 分に 5 回の失敗上限 (`reserveAttempt` を複製)。
+- 日別・写真の要求ごとに PBKDF2 と失敗回数の予約を繰り返さないよう、manifest の応答に 10 分有効のセッショントークン (共有 ID と期限の HMAC。鍵は保存済みのハッシュとソルト) を付ける。取り消し・期限・ポインタは要求ごとに確認する。
+- 同期の切り替え: 日別・写真の要求にはその manifest の syncId をパスに含める。サーバーは現在と 1 つ前の syncId だけを受け付け、それ以外は `stale` を返す。manifest と日別が別の同期結果になることはない。写真の署名付き URL (300 秒) は、その syncId の manifest に載っているハッシュだけに出す。
+- 全応答に `syncedAt` を含める。応答はつねに HTTP 200 で `ok:false` を返す (CloudFront の 403/404 書き換えのため)。
+- ビューア: `/ref/#<shareId>` (`web/ref/index.html`, `web/src/ref/`)。AWS SDK、Amplify、`lib/db`、変更操作を一切 import しない。`scripts/sharesync-shares-check.mjs` が import グラフとビルド出力を検査する。外部リソースは読まない (CSP は `connect-src 'self'` と署名付き S3 URL のみ)。旧ビューアの部品を取り込むと `lib/events` 経由で `lib/db` が入るため、時刻・種別表示の小さな部品は `src/ref/parts.tsx` に複製した。
+- 作成者の画面: `views/TimelineSyncShare.tsx` (題名、パスコード必須、期限、一覧、取り消し)。作成直後に最初の投影を公開する。取り消すと、その共有の AI トークン (`ai:` 行の `shareId`) も取り消す。
+
 ## 未決・後続
 
 - 共有の作成・取り消しとポインタの組み合わせ (後続の実装)。

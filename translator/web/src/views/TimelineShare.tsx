@@ -25,6 +25,7 @@ import type { TimelineData } from '../lib/timeline/load';
 import type { Override, TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
 import { AppIcon } from './TimelineParts';
+import { TimelineSyncShare } from './TimelineSyncShare';
 
 interface Props {
   isOpen: boolean;
@@ -250,6 +251,7 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
     <BottomSheet isOpen={isOpen} onOpenChange={onOpenChange} label="共有リンク" height="tall">
       <div className="sheet-col" data-testid="tl-share-sheet">
         <Heading level={3}><span className="with-icon"><AppIcon name="link" size={20} color="accent" />共有リンク</span></Heading>
+        <TimelineSyncShare isOpen={isOpen} />
         {!configured ? (
           <Banner status="info" title="この環境ではまだ使えません" description="共有リンクの機能がデプロイされていません。" collapsible={false} />
         ) : (

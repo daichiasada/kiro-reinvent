@@ -389,6 +389,33 @@ export class TranslatorStack extends Stack {
       maxAge: 3600,
     });
 
+    // Public read Lambda for synced shares. Its OWN role: Query on the sync table GSIs, GetItem/UpdateItem on that table,
+    // GetObject on sync/* of the sync bucket. No permission on BackupBucket, ShareBucket or ShareTable (legacy).
+    const shareSyncFn = new nodejs.NodejsFunction(this, 'ShareSyncFn', {
+      entry: path.join(__dirname, '../lambda/sharesync/handler.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: Duration.seconds(15),
+      reservedConcurrentExecutions: 10,
+      logGroup: new logs.LogGroup(this, 'ShareSyncFnLogs', { retention: logs.RetentionDays.TWO_WEEKS, removalPolicy: RemovalPolicy.DESTROY }),
+      environment: { SHARE_SYNC_TABLE: shareSyncTable.tableName, SHARE_SYNC_BUCKET: shareSyncBucket.bucketName },
+      bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
+    });
+    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncFindShare', actions: ['dynamodb:Query'], resources: [`${shareSyncTable.tableArn}/index/byShareId`] }));
+    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncReadRows', actions: ['dynamodb:GetItem'], resources: [shareSyncTable.tableArn] }));
+    // Only the counters the Lambda writes (same attribute list as ShareCountViews); it cannot touch revoked, passHash, expiresAt.
+    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({
+      sid: 'ShareSyncCounters', actions: ['dynamodb:UpdateItem'], resources: [shareSyncTable.tableArn],
+      conditions: {
+        'ForAllValues:StringEquals': { 'dynamodb:Attributes': ['pk', 'sk', 'views', 'lastViewedAt', 'failCount', 'failSince'] },
+        StringEqualsIfExists: { 'dynamodb:Select': 'SPECIFIC_ATTRIBUTES', 'dynamodb:ReturnValues': ['NONE', 'UPDATED_OLD', 'UPDATED_NEW'] },
+      },
+    }));
+    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncReadObjects', actions: ['s3:GetObject'], resources: [shareSyncBucket.arnForObjects('sync/*')] }));
+    const shareSyncFnUrl = shareSyncFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
+
     // ---------- MCP (read-only, personal access token) for Kiro / Claude: see MCP_DESIGN.md and lambda/mcp ----------
     // pk = owner's Cognito identity id, sk = tokenId. Only the SHA-256 hex of a token is stored (GSI byHash).
     const mcpTable = new dynamodb.TableV2(this, 'McpTokenTable', {
@@ -526,9 +553,25 @@ export class TranslatorStack extends Stack {
 }`),
     });
 
+    // 同期するReadOnly共有 viewer at /ref/ (dist/ref/index.html, no Cognito; the shareId lives in the URL hash). It has its own
+    // behavior so the legacy VoiceRewrite / ShareRewrite functions stay exactly as they are.
+    const refRewrite = new cloudfront.Function(this, 'RefRewrite', {
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      comment: '同期するReadOnly共有: /ref -> /ref/, /ref/<page> -> /ref/index.html',
+      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
+  var request = event.request;
+  var uri = request.uri;
+  if (uri === '/ref') return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: '/ref/' } } };
+  var last = uri.substring(uri.lastIndexOf('/') + 1);
+  if (last.indexOf('.') === -1) request.uri = '/ref/index.html';
+  return request;
+}`),
+    });
+    const siteOrigin = origins.S3BucketOrigin.withOriginAccessControl(siteBucket);
+
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
       defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
+        origin: siteOrigin,
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         responseHeadersPolicy: headers,
@@ -548,6 +591,29 @@ export class TranslatorStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
           responseHeadersPolicy: shareApiHeaders,
+        },
+        // 同期するReadOnly共有: public read API (passcode in the x-share-code header, no cookies or query strings).
+        '/share-sync-api/*': {
+          origin: origins.FunctionUrlOrigin.withOriginAccessControl(shareSyncFnUrl),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          responseHeadersPolicy: shareApiHeaders,
+        },
+        '/ref': {
+          origin: siteOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy: shareApiHeaders,
+          functionAssociations: [{ function: refRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
+        },
+        '/ref/*': {
+          origin: siteOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy: shareApiHeaders,
+          functionAssociations: [{ function: refRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
         },
       },
       errorResponses: [403, 404].map((httpStatus) => ({
