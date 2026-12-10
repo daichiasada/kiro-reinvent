@@ -23,16 +23,18 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: got $
 const at = (iso) => +new Date(iso);
 const ID = 'us-west-2:owner-1';
 
+let putAt = 0; // last-modified time given to objects the fake stores
 function fake({ failOn, pointer } = {}) {
   const store = new Map();
   const log = [];
+  const mod = new Map();
   let ptr = pointer;
   const io = {
     async put(key, body, type) {
       if (failOn && failOn(key)) throw new Error('boom ' + key);
-      log.push(['put', key]); store.set(key, typeof body === 'string' ? body : Buffer.from(body).toString('latin1'));
+      log.push(['put', key]); mod.set(key, putAt); store.set(key, typeof body === 'string' ? body : Buffer.from(body).toString('latin1'));
     },
-    async list(prefix) { log.push(['list', prefix]); return [...store.keys()].filter((k) => k.startsWith(prefix)); },
+    async list(prefix) { log.push(['list', prefix]); return [...store.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, modifiedAt: mod.get(key) ?? 0 })); },
     async del(keys) { log.push(['del', keys]); for (const k of keys) store.delete(k); },
     async getJson(key) { log.push(['get', key]); return store.has(key) ? JSON.parse(store.get(key)) : undefined; },
     async getPointer() { return ptr; },
@@ -42,7 +44,7 @@ function fake({ failOn, pointer } = {}) {
       ptr = n; return true;
     },
   };
-  return { io, store, log, ptr: () => ptr };
+  return { io, store, log, mod, ptr: () => ptr };
 }
 const item = (id, h) => ({ id, kind: 'photo', start: at('2026-11-30T10:00:00-08:00'), end: at('2026-11-30T10:01:00-08:00'), status: 'confirmed', title: id, refs: [], attachments: [], evidence: [] });
 const proj = (syncId, syncedAt, ids) => S.buildProjection({
@@ -97,10 +99,34 @@ for (const [i, ids] of [['g1', ['a']], ['g2', ['b']], ['g3', ['c']], ['g4', ['c'
   await S.publishProjection(G.io, { identityId: ID, projection: p, photos: photos(...ids.map((x) => 'h' + x)) });
 }
 const keys = [...G.store.keys()];
-ok(keys.some((k) => k.includes('/g4/')) && keys.some((k) => k.includes('/g3/')), 'GC keeps current and previous sync');
+ok(keys.some((k) => k.includes('/g4/')), 'GC keeps the current sync');
+ok(!keys.some((k) => k.includes('/g3/')), 'GC removes the previous sync too (hidden items must not outlive the next sync)');
 ok(!keys.some((k) => k.includes('/g1/') || k.includes('/g2/')), 'GC removes older syncs');
-ok(!keys.some((k) => k.endsWith('/ha.jpg') || k.endsWith('/hb.jpg')) && keys.some((k) => k.endsWith('/hc.jpg') && k.includes('photos/')) && keys.some((k) => k.endsWith('/hd.jpg')), 'GC removes photos no manifest lists, keeps listed ones');
+ok(!keys.some((k) => k.endsWith('/ha.jpg') || k.endsWith('/hb.jpg')) && keys.some((k) => k.endsWith('/hc.jpg') && k.includes('photos/')) && keys.some((k) => k.endsWith('/hd.jpg')), 'GC removes photos the current manifest does not list, keeps listed ones');
 ok(G.log.filter((l) => l[0] === 'del').flatMap((l) => l[1]).every((k) => k.startsWith(`sync/${ID}/`)), 'GC only deletes under sync/<identityId>/');
+
+// ---- a photo hidden by the owner is gone from the bucket after the next sync (not one sync later) ----
+const Hd = fake();
+await S.publishProjection(Hd.io, { identityId: ID, projection: proj('h1', '2026-12-01T00:00:00.000Z', ['a', 'b']), photos: photos('ha', 'hb') });
+await S.publishProjection(Hd.io, { identityId: ID, projection: proj('h2', '2026-12-02T00:00:00.000Z', ['a']), photos: photos() });
+ok(![...Hd.store.keys()].some((k) => k.endsWith('/hb.jpg')), 'a photo dropped from the projection is deleted at the next sync');
+ok(![...Hd.store.keys()].some((k) => k.includes('/h1/')), 'the previous sync prefix is deleted');
+
+// ---- GC spares objects another device uploaded recently (publish in flight, pointer not switched yet) ----
+const R = fake();
+const T = at('2026-12-10T12:00:00Z');
+putAt = T - 2 * 3600_000; // old
+await S.publishProjection(R.io, { identityId: ID, projection: proj('r1', '2026-12-01T00:00:00.000Z', ['a']), photos: photos('ha'), now: T });
+R.store.set(`sync/${ID}/old-sync/manifest.json`, '{}'); R.mod.set(`sync/${ID}/old-sync/manifest.json`, T - 2 * 3600_000);
+R.store.set(`sync/${ID}/photos/hold.jpg`, 'x'); R.mod.set(`sync/${ID}/photos/hold.jpg`, T - 2 * 3600_000);
+// device B: uploaded a new syncId and a new photo a minute ago, has not switched
+R.store.set(`sync/${ID}/b-new/manifest.json`, '{}'); R.mod.set(`sync/${ID}/b-new/manifest.json`, T - 60_000);
+R.store.set(`sync/${ID}/photos/hbnew.jpg`, 'x'); R.mod.set(`sync/${ID}/photos/hbnew.jpg`, T - 60_000);
+putAt = T;
+await S.publishProjection(R.io, { identityId: ID, projection: proj('r2', '2026-12-02T00:00:00.000Z', ['a']), photos: photos(), now: T });
+ok(R.store.has(`sync/${ID}/b-new/manifest.json`) && R.store.has(`sync/${ID}/photos/hbnew.jpg`), 'GC keeps a young in-flight syncId and photo of another device');
+ok(!R.store.has(`sync/${ID}/old-sync/manifest.json`) && !R.store.has(`sync/${ID}/photos/hold.jpg`), 'GC still removes old unreferenced objects');
+putAt = 0;
 
 // ---- no key outside sync/<identityId>/ is ever read or written ----
 const all = [...A.log, ...G.log, ...N.log].flatMap((l) => (l[0] === 'put' || l[0] === 'get' ? [l[1]] : l[0] === 'list' ? [l[1]] : l[0] === 'del' ? l[1] : []));

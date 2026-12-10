@@ -205,8 +205,9 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
     await s3().send(new DeleteObjectCommand({ Bucket: bucket, Key: k })).catch(() => undefined);
   }
   // 同期するReadOnly共有: publish the share projection as part of this sync. It never fails the backup; the result is kept in
-  // shareSyncStatus() and shown in ui/BackupPanel.tsx. Reads nothing from the backup bucket.
-  await publishShareSync();
+  // shareSyncStatus() and shown in ui/BackupPanel.tsx. Reads nothing from the backup bucket. Not awaited: a slow or large
+  // publish must not extend the backup (publishShareSync never rejects; the catch is a guard).
+  void publishShareSync().catch(() => undefined);
   return { rows, uploaded: toUpload.length, photos: Object.keys(blobs).filter(shown).length, at: createdAt, handsonLabs: handson.labs.length, handsonShots: handson.shots.length };
 }
 

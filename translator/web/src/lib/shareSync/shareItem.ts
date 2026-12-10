@@ -15,6 +15,10 @@ export function validateShareInput(i: SyncShareInput, now = Date.now()): string 
   return null;
 }
 
+/** A share row that still has to be served: not revoked and not past `expiresAt`. Decides whether a backup publishes a projection. */
+export const isActiveShareRow = (r: { revoked?: unknown; expiresAt?: unknown }, now: number): boolean =>
+  r.revoked !== true && !(typeof r.expiresAt === 'number' && now > r.expiresAt);
+
 /** The DynamoDB item for a new share. Pure apart from the passcode hashing (WebCrypto). Never contains the plain passcode. */
 export async function buildShareItem(identityId: string, shareId: string, i: SyncShareInput, now: number): Promise<Record<string, unknown>> {
   const err = validateShareInput(i, now);

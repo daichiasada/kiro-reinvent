@@ -159,7 +159,7 @@ await t('photo URL only for keys listed in the manifest of that sync', async () 
 await t('day not in the manifest is not found', async () => {
   assert.equal((await call(`/share-sync-api/${SID}/s1/day/2026-12-25`, code)).error, 'not_found');
 });
-await t('pointer switch mid-session: old sync still readable for one switch, then stale; never mixed', async () => {
+await t('pointer switch mid-session: old sync days are stale, never mixed', async () => {
   const s = (await man(SID, code)).session;
   put(`sync/${OWNER}/s2/manifest.json`, manifest('s2', T0 + 5000, ['2026-11-30', '2026-12-01'], []));
   put(`sync/${OWNER}/s2/days/2026-11-30.json`, { date: '2026-11-30', items: [] });
@@ -168,12 +168,29 @@ await t('pointer switch mid-session: old sync still readable for one switch, the
   const m2 = await man(SID, { 'x-share-session': s });
   assert.equal(m2.syncId, 's2');
   assert.equal(m2.syncedAt, T0 + 5000);
+  // The previous sync's day file may hold something hidden since: it is not served even though the date is still listed.
   const dOld = await call(`/share-sync-api/${SID}/s1/day/2026-11-30`, { 'x-share-session': s });
-  assert.equal(dOld.ok, true);
-  assert.equal(dOld.syncId, 's1');
+  assert.deepEqual([dOld.ok, dOld.error], [false, 'stale']);
+  const dNew = await call(`/share-sync-api/${SID}/s2/day/2026-11-30`, { 'x-share-session': s });
+  assert.equal(dNew.ok, true);
+  assert.equal(dNew.syncId, 's2');
   pointers.set(OWNER, { currentSyncId: 's3', prevSyncId: 's2', syncedAt: T0 + 9000 });
   const stale = await call(`/share-sync-api/${SID}/s1/day/2026-11-30`, { 'x-share-session': s });
   assert.deepEqual([stale.ok, stale.error], [false, 'stale']);
+  pointers.set(OWNER, { currentSyncId: 's1', syncedAt: T0 - 1000 });
+});
+await t('hidden photo: previous sync id does not serve a hash the current manifest dropped', async () => {
+  const H2 = 'c'.repeat(40);
+  put(`sync/${OWNER}/p1/manifest.json`, manifest('p1', T0 - 2000, ['2026-11-30'], [HASH40, H2]));
+  put(`sync/${OWNER}/p2/manifest.json`, manifest('p2', T0 + 1000, ['2026-11-30'], [HASH40]));
+  put(`sync/${OWNER}/p2/days/2026-11-30.json`, { date: '2026-11-30', items: [] });
+  pointers.set(OWNER, { currentSyncId: 'p2', prevSyncId: 'p1', syncedAt: T0 + 1000 });
+  const kept = await call(`/share-sync-api/${SID}/p1/photo/${HASH40}`, code);
+  assert.equal(kept.ok, true);
+  const hidden = await call(`/share-sync-api/${SID}/p1/photo/${H2}`, code);
+  assert.deepEqual([hidden.ok, hidden.error], [false, 'not_found']);
+  const hiddenCur = await call(`/share-sync-api/${SID}/p2/photo/${H2}`, code);
+  assert.deepEqual([hiddenCur.ok, hiddenCur.error], [false, 'not_found']);
   pointers.set(OWNER, { currentSyncId: 's1', syncedAt: T0 - 1000 });
 });
 await t('no pointer yet: not synced', async () => {

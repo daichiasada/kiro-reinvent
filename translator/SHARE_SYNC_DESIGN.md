@@ -29,9 +29,13 @@
 
 - コード: `web/src/lib/shareSync/publish.ts` (IO を注入する純粋な手順)、`publishAws.ts` (S3 / DynamoDB との接続、`publishShareSync`)。
 - 順序: 写真 -> 日別ファイル -> manifest -> ポインタ。ポインタは `proj` 行 (pk = identityId) の `currentSyncId` / `syncedAt` / `prevSyncId` で、`attribute_not_exists(pk) OR syncedAt < :t` の条件付き UpdateItem 1 回で動かす。条件に負けた (別の端末のほうが新しい) ときは、この回に書いた syncId 配下を消してポインタは動かさない。
-- 写真のキーは `sync/<identityId>/photos/<hash>.jpg`。syncId の外に置き、前回の manifest の `photos` にあるものは再アップロードしない。
+- 写真のキーは `sync/<identityId>/photos/<hash>.jpg`。syncId の外に置き、前回の manifest の `photos` にあるものは再アップロードしない。写真の内容ハッシュは元の写真 (項目 id とバイト数) ごとに localStorage に覚え、変わっていない写真を毎回エンコードし直さない。隠した親などで投影から外れる写真は、エンコードもしない。アップロードが要る写真だけ、1 枚ずつエンコードする。
 - 失敗時: 例外は `publishShareSync` が受け、バックアップ自体は失敗させない。結果は localStorage の `shareSyncStatus` に残し、`ui/BackupPanel.tsx` に「共有は更新されていません (最終同期 ...)」を出す。
-- GC: ポインタを動かした後に、現在と 1 つ前の syncId を残し、それより古い syncId と、どちらの manifest にも載らない写真を消す (失敗しても無視)。消すのは `sync/<identityId>/` の下だけ。
+- GC: ポインタを動かした後に、現在の syncId 以外の syncId と、現在の manifest に載らない写真を消す (失敗しても無視)。1 つ前の syncId も消すので、作成者が隠した項目は次の同期で bucket からなくなる。ただし最終更新が 30 分以内のオブジェクトは消さない (別の端末が、ポインタを動かす前に上げている最中かもしれないため)。消すのは `sync/<identityId>/` の下だけ。
+- 読む側 (Lambda) は現在の syncId の内容だけを返す。前回の syncId (ポインタの `prevSyncId`) の日別ファイルは返さず、`stale` を返して再読み込みさせる。前回の syncId で写真を求められたときは、現在の manifest に載っているハッシュだけ返す (内容ハッシュなので中身は同じ)。閲覧中の人が写真を失わず、隠した日別の内容や写真は同期の直後から読めない。
+- 同期の実行: バックアップは公開の完了を待たない (`backup.ts` は `publishShareSync()` を待たずに返る)。結果は `shareSyncStatus` と `shareSyncStatus` イベントで画面に届く。期限切れの共有 (`expiresAt` 超過) は「有効な共有」に数えず、公開を起こさない。
+- パスコードの強さの検証は作成者の端末 (`shareItem.ts`) だけで行う。サーバーはハッシュと salt があることしか確かめられない (平文を持たないため)。行は作成者本人の権限でしか書けないので、改造した端末が弱いパスコードを入れられるのは自分の共有だけ。この制限は受け入れる。
+- 写真の CORS: 同期用バケットは `https://*.cloudfront.net` だけを許す (循環依存を避けるため)。この構成は独自ドメインを使わないので、配信元は CloudFront のドメインになる。独自ドメインで配信するときは、バケットの CORS にその配信元を足す。
 - 公開する条件: 取り消されていない同期共有が 1 件以上あるときだけ公開する。共有がないときは投影を作らない。共有を作った直後は `publishShareSync({ force: true })` で最初の投影を作る (共有の作成は後続の実装)。
 - 入力: 「作成者が今見ている」データ (`loadTimeline`) から作る。バックアップの `data.json` から作り直さない。バックアップの直後に実行するので、同期との差は数秒。ごみ箱の行は読まない (ごみ箱の写真は `entries` にない)。
 - 会話の本文と字幕の全文は、作成者の画面で参照できる情報として含める。AI 用の応答では日別に分けて上限を設ける。

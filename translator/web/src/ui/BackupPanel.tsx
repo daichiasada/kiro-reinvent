@@ -8,7 +8,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import { backupNow, isAutoBackup, isBackupConfigured, lastBackupAt, remoteInfo, restoreNow, setAutoBackup } from '../lib/backup';
-import { isShareSyncConfigured, shareSyncStatus, type ShareSyncStatus } from '../lib/shareSync/publishAws';
+import { SHARE_SYNC_STATUS_EVENT, isShareSyncConfigured, shareSyncStatus, type ShareSyncStatus } from '../lib/shareSync/publishAws';
 import { AppIcon } from './icons';
 import '../views/place.css'; // .switch-row padding
 
@@ -31,6 +31,13 @@ export function BackupPanel({ onChanged }: { onChanged: () => void }) {
       .then((r) => setRemote(r ? `${when(r.createdAt)} ・ ${r.rows} 件 ・ 写真 ${r.photos} 枚${r.handsonLabs || r.handsonShots ? ` ・ ハンズオン ${r.handsonLabs} 件 (画面 ${r.handsonShots} 枚)` : ''}` : 'まだありません'))
       .catch(() => setRemote('確認できませんでした'));
   }, [ok, last]);
+
+  useEffect(() => {
+    // The backup does not wait for the share publish; its result arrives later.
+    const on = () => setShare(shareSyncStatus());
+    window.addEventListener(SHARE_SYNC_STATUS_EVENT, on);
+    return () => window.removeEventListener(SHARE_SYNC_STATUS_EVENT, on);
+  }, []);
 
   if (!ok) return <Text color="secondary" size="sm">この環境ではクラウドバックアップを使えません。</Text>;
 

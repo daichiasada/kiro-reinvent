@@ -67,7 +67,7 @@ ok(![...visited].some((f) => /actions|db\.ts|aws\.ts/.test(f)), 'no mutating or 
 // ---- owner side: shares.ts rules (pure functions only; WebCrypto is available in Node) ----
 const dir = mkdtempSync(join(process.env.RECO_TMP ?? tmpdir(), 'syncshares-'));
 const entry = join(dir, 'entry.ts');
-writeFileSync(entry, [`export { validateShareInput, buildShareItem } from '${join(root, 'src/lib/shareSync/shareItem.ts')}';`].join('\n'));
+writeFileSync(entry, [`export { validateShareInput, buildShareItem, isActiveShareRow } from '${join(root, 'src/lib/shareSync/shareItem.ts')}';`].join('\n'));
 const b = await rolldown({ input: entry, platform: 'node', logLevel: 'silent' });
 await b.write({ file: join(dir, 's.mjs'), format: 'esm', codeSplitting: false });
 let S;
@@ -85,6 +85,12 @@ const item = await S.buildShareItem('us-west-2:abc', 'sid', { title: ' 出張 ',
 ok(item.pk === 'us-west-2:abc' && item.sk === 'share:sid' && item.byShareId === 'sid' && item.title === '出張' && item.revoked === false, 'item keys and fields');
 ok(typeof item.passHash === 'string' && item.passHash.length === 64 && typeof item.passSalt === 'string' && item.passIter === 600000, 'salted PBKDF2 hash stored');
 ok(!JSON.stringify(item).includes('secret-pass-1'), 'plain passcode is never in the item');
+
+// ---- expired and revoked shares do not trigger publishes (hasActiveShare) ----
+ok(S.isActiveShareRow({ revoked: false }, now), 'a live share is active');
+ok(S.isActiveShareRow({ revoked: false, expiresAt: now + 1000 }, now), 'a share before its expiry is active');
+ok(!S.isActiveShareRow({ revoked: false, expiresAt: now - 1 }, now), 'an expired share is not active');
+ok(!S.isActiveShareRow({ revoked: true }, now), 'a revoked share is not active');
 
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
 console.log('sharesync-shares-check ok');

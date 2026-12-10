@@ -11,8 +11,8 @@ export interface SyncPointer { currentSyncId: string; prevSyncId?: string; synce
 
 export interface PublishIO {
   put(key: string, body: string | Uint8Array, contentType: string): Promise<void>;
-  /** Keys under a prefix (all pages). */
-  list(prefix: string): Promise<string[]>;
+  /** Objects under a prefix (all pages). `modifiedAt` (ms) is the object's last-modified time; GC spares young objects. */
+  list(prefix: string): Promise<{ key: string; modifiedAt?: number }[]>;
   del(keys: string[]): Promise<void>;
   getJson(key: string): Promise<unknown | undefined>;
   getPointer(): Promise<SyncPointer | undefined>;
@@ -25,7 +25,12 @@ export interface PublishInput {
   projection: Projection;
   /** hash -> resized JPEG bytes. Called only for photos the previous sync did not already upload. */
   photos: ReadonlyMap<string, () => Promise<Uint8Array>>;
+  /** Clock for the GC grace age (tests). Default Date.now(). */
+  now?: number;
 }
+
+/** GC never deletes an object younger than this: it may belong to another device's publish that has not switched the pointer yet. */
+export const GC_GRACE_MS = 30 * 60_000;
 
 export interface PublishResult { switched: boolean; syncedAt: number; syncId: string; uploadedPhotos: number; uploadedKeys: string[] }
 
@@ -34,6 +39,13 @@ export const syncPrefix = (identityId: string, syncId: string) => `${syncBase(id
 export const photoKey = (identityId: string, hash: string) => `${syncBase(identityId)}${photoPath(hash)}`;
 
 const isManifest = (v: unknown): v is ProjManifest => !!v && typeof v === 'object' && Array.isArray((v as ProjManifest).photos);
+
+/** Photo hashes the current (soon previous) sync already has in the bucket. Empty when there is no sync or it cannot be read. */
+export async function uploadedPhotoHashes(io: PublishIO, identityId: string): Promise<Set<string>> {
+  const ptr = await io.getPointer();
+  const raw = ptr ? await io.getJson(`${syncPrefix(identityId, ptr.currentSyncId)}manifest.json`).catch(() => undefined) : undefined;
+  return new Set(isManifest(raw) ? raw.photos : []);
+}
 
 /** Publishes one sync. Throws on any upload failure; the pointer is then untouched. */
 export async function publishProjection(io: PublishIO, inp: PublishInput): Promise<PublishResult> {
@@ -44,8 +56,7 @@ export async function publishProjection(io: PublishIO, inp: PublishInput): Promi
   if (!Number.isFinite(syncedAt)) throw new Error('syncedAt が正しくありません');
 
   const ptr = await io.getPointer();
-  const prevRaw = ptr ? await io.getJson(`${syncPrefix(identityId, ptr.currentSyncId)}manifest.json`).catch(() => undefined) : undefined;
-  const have = new Set(isManifest(prevRaw) ? prevRaw.photos : []);
+  const have = await uploadedPhotoHashes(io, identityId);
 
   const uploadedKeys: string[] = [];
   const put = async (key: string, body: string | Uint8Array, type: string) => { await io.put(key, body, type); uploadedKeys.push(key); };
@@ -68,26 +79,28 @@ export async function publishProjection(io: PublishIO, inp: PublishInput): Promi
     await io.del(uploadedKeys.filter((k) => k.startsWith(sp))).catch(() => undefined);
     return { switched: false, syncedAt, syncId: m.syncId, uploadedPhotos, uploadedKeys };
   }
-  await gc(io, identityId, next, m, isManifest(prevRaw) ? prevRaw : undefined).catch(() => undefined);
+  await gc(io, identityId, next, m, inp.now ?? Date.now()).catch(() => undefined);
   return { switched: true, syncedAt, syncId: m.syncId, uploadedPhotos, uploadedKeys };
 }
 
 /**
- * After a successful switch: keep the current and the previous syncId (a reader that started just before the switch still
- * finds its files), delete older syncId prefixes and photos that neither manifest lists. Best effort. Only keys under
- * `sync/<identityId>/` are ever deleted, and never anything under the current or previous syncId.
+ * After a successful switch: keep only the current syncId and the photos the current manifest lists, and delete the rest, so
+ * what the owner removed leaves the bucket at this sync (the Lambda serves nothing from an earlier sync, see lambda/sharesync).
+ * Objects younger than GC_GRACE_MS are always kept: another device may have uploaded them for a publish that has not switched
+ * the pointer yet (its syncId is neither current nor listed anywhere). Best effort. Only keys under `sync/<identityId>/` are
+ * ever deleted, and never anything under the current syncId.
  */
-async function gc(io: PublishIO, identityId: string, ptr: SyncPointer, cur: ProjManifest, prev?: ProjManifest) {
+async function gc(io: PublishIO, identityId: string, ptr: SyncPointer, cur: ProjManifest, now: number) {
   const base = syncBase(identityId);
-  const keepSync = new Set([ptr.currentSyncId, ptr.prevSyncId].filter((x): x is string => !!x));
-  const keepPhotos = new Set([...cur.photos, ...(prev?.photos ?? [])].map((h) => photoKey(identityId, h)));
+  const keepPhotos = new Set(cur.photos.map((h) => photoKey(identityId, h)));
   const stale: string[] = [];
-  for (const k of await io.list(base)) {
+  for (const { key: k, modifiedAt } of await io.list(base)) {
     if (!k.startsWith(base)) continue;
+    if (typeof modifiedAt === 'number' && modifiedAt > now - GC_GRACE_MS) continue;
     const rest = k.slice(base.length);
     if (rest.startsWith('photos/')) { if (!keepPhotos.has(k)) stale.push(k); continue; }
     const id = rest.split('/')[0];
-    if (!keepSync.has(id)) stale.push(k);
+    if (id !== ptr.currentSyncId) stale.push(k);
   }
   if (stale.length) await io.del(stale);
 }

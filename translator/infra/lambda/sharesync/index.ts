@@ -126,18 +126,21 @@ export function makeHandler(store: Store, clock: () => number = Date.now) {
       await store.countView(rec, now).catch(() => undefined);
       return json({ ok: true, syncId: man.syncId, syncedAt: Date.parse(man.syncedAt), manifest: man, ...(session ? { session: session.token, sessionExp: session.exp } : {}) });
     }
-    // A reader that started on an earlier sync may ask for that one (only the current and the previous are kept). Never mix syncs.
-    if (route.syncId !== ptr.currentSyncId && route.syncId !== ptr.prevSyncId) return fail('stale', '共有が更新されました。再読み込みしてください');
-    const man = await readManifest(route.syncId);
+    // Only the current sync serves content. The previous sync (kept in the pointer) may hold items the owner has hidden since,
+    // so a day of an earlier sync is never served: that reader gets "stale" and reloads. A photo asked for under the current or
+    // the previous syncId is served only when the CURRENT manifest lists its hash (the bytes are content addressed, so this
+    // lets a reader mid-session keep its photos without exposing anything that was removed).
+    if (route.syncId !== ptr.currentSyncId && !(route.kind === 'photo' && route.syncId === ptr.prevSyncId)) return fail('stale', '共有が更新されました。再読み込みしてください');
+    const man = await readManifest(ptr.currentSyncId);
     if (!man) return fail('stale', '共有が更新されました。再読み込みしてください');
     const syncedAt = Date.parse(man.syncedAt);
     if (route.kind === 'day') {
       if (!man.days.some((d) => d.date === route.date)) return NOT_FOUND();
-      const day = await store.getJson(`${base}${route.syncId}/days/${route.date}.json`);
+      const day = await store.getJson(`${base}${man.syncId}/days/${route.date}.json`);
       if (day === undefined) return NOT_FOUND();
       return json({ ok: true, syncId: man.syncId, syncedAt, day, ...(session ? { session: session.token, sessionExp: session.exp } : {}) });
     }
-    // Photos: only keys the manifest of that sync lists.
+    // Photos: only keys the current manifest lists.
     if (!man.photos.includes(route.hash)) return NOT_FOUND();
     const url = await store.presign(`${base}photos/${route.hash}.jpg`, PRESIGN_SECONDS);
     return json({ ok: true, syncId: man.syncId, syncedAt, url, ...(session ? { session: session.token, sessionExp: session.exp } : {}) });
