@@ -7,7 +7,7 @@ export const DHASH_MAX_DISTANCE = 4;
 export const NEAR_CAPTION_MS = 60_000;
 export const REPORT_VERSION = 1;
 
-export interface Member { id: string; reportId: string; at: number; takenAt?: number; size: number }
+export interface Member { id: string; reportId: string; at: number; takenAt?: number; size: number; sha256?: string }
 export interface Group { kind: 'exact' | 'similar'; members: Member[]; keep: string }
 export interface NearGroup { members: Member[] }
 export interface Stats { rows: number; photos: number; hashed: number; unhashed: number; exactGroups: number; similarGroups: number; nearCaptionGroups: number; extraCopies: number }
@@ -16,7 +16,7 @@ export interface Report { version: number; createdAt: number; backupCreatedAt: n
 const SHA_RE = /^[0-9a-f]{64}$/;
 const DHASH_RE = /^[0-9a-f]{16}$/;
 
-interface Item extends Member { sha: string; hi: number; lo: number; caption: boolean }
+interface Item extends Omit<Member, 'sha256'> { sha: string; hi: number; lo: number; caption: boolean }
 
 function popcount(x: number): number {
   x -= (x >>> 1) & 0x55555555;
@@ -33,7 +33,7 @@ class UnionFind {
 }
 
 const byOrder = (a: Member, b: Member) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-const toMember = ({ id, reportId, at, takenAt, size }: Item): Member => (takenAt === undefined ? { id, reportId, at, size } : { id, reportId, at, takenAt, size });
+const toMember = ({ id, reportId, at, takenAt, size, sha }: Item): Member => (takenAt === undefined ? { id, reportId, at, size, sha256: sha } : { id, reportId, at, takenAt, size, sha256: sha });
 
 /** Builds the report from a parsed data.json. Rows without a valid hash are counted as `unhashed` and never grouped. */
 export function buildReport(file: { createdAt?: number; main?: Record<string, Row[]>; blobs?: Record<string, number> }, now: number): Report {

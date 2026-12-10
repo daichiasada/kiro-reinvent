@@ -1,7 +1,8 @@
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getConfig } from '../config';
 import { myIdentityId, s3 } from './aws';
-import { run, type StoreName } from './db';
+import { run, runTx, type StoreName } from './db';
+import { recordTrashBackedUp } from './trash';
 import { blobStamp, needsUpload, staleKeys } from './backupDiff';
 import { addLabIfMissing, addShotIfMissing, dumpHandson, handsonIds, type Lab, type Shot } from './handson/db';
 import { putMissingIn } from './idbUtil';
@@ -37,8 +38,11 @@ const MAIN: { store: StoreName; key: string }[] = [
   { store: 'camShots', key: 'id' },
   { store: 'askThreads', key: 'id' },
   { store: 'recoAi', key: 'key' },
+  // Issue #39 step 8: the trash (optional key: an older backup has none, an older app ignores it). Its photo blobs stay listed (so they are not
+  // cleaned up from the cloud) until the row is purged on the phone. Keep 'trash' AFTER 'entries': a move between the two reads then shows the photo in both, never in neither.
+  { store: 'trash', key: 'id' },
 ];
-const BLOB_FIELDS: Partial<Record<StoreName, string[]>> = { entries: ['photo', 'photoOriginal'], camShots: ['image', 'thumb'] };
+const BLOB_FIELDS: Partial<Record<StoreName, string[]>> = { entries: ['photo', 'photoOriginal'], camShots: ['image', 'thumb'], trash: ['photo', 'photoOriginal'] };
 /** Small settings kept in localStorage that are worth carrying over. */
 const LOCAL_KEYS = ['currentReportId', 'timelineRec', 'oplogOn', 'oplogCaptionText', 'tlShowOps', 'convSettings'];
 
@@ -71,7 +75,7 @@ export interface Progress { (done: number, total: number): void }
 /** Kept originals of cropped photos are not counted as extra photos in the screens. */
 const HANDSON_BLOBS = 'blobs/handson/';
 const HANDSON_FIELDS = ['image', 'thumb'] as const;
-const shown = (k: string) => !k.endsWith('/photoOriginal') && !k.includes(`/${HANDSON_BLOBS}`);
+const shown = (k: string) => !k.endsWith('/photoOriginal') && !k.includes(`/${HANDSON_BLOBS}`) && !k.includes('/blobs/trash/');
 const isRef = (v: unknown): v is BlobRef => !!v && typeof v === 'object' && typeof (v as BlobRef).$blob === 'string';
 
 export const isBackupConfigured = () => !!getConfig().backupBucket;
@@ -125,8 +129,16 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
   const blobStamps: Record<string, string> = {};
   const toUpload: { key: string; blob: Blob }[] = [];
   let rows = 0;
+  // entries and trash are read in ONE transaction: a move or restore cannot land between the two reads and leave a photo in neither.
+  const pre: Partial<Record<StoreName, Record<string, unknown>[]>> = {};
+  await runTx(['entries', 'trash'], 'readonly', (tx) => {
+    for (const n of ['entries', 'trash'] as const) {
+      const g = tx.objectStore(n).getAll();
+      g.onsuccess = () => { pre[n] = g.result as Record<string, unknown>[]; };
+    }
+  });
   for (const { store, key } of MAIN) {
-    const all = await run<Record<string, unknown>[]>(store, 'readonly', (s) => s.getAll());
+    const all = pre[store] ?? (await run<Record<string, unknown>[]>(store, 'readonly', (s) => s.getAll()));
     main[store] = all.map((row) => {
       const out = { ...row };
       for (const f of BLOB_FIELDS[store] ?? []) {
@@ -185,6 +197,7 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
   await s3().send(new PutObjectCommand({ Bucket: bucket, Key: `${p}data.json`, Body: JSON.stringify(file), ContentType: 'application/json' }));
   onProgress?.(total, total);
   localStorage.setItem(LAST_KEY, String(createdAt));
+  recordTrashBackedUp((main.trash ?? []) as { id: string; deletedAt?: unknown }[]); // data.json is written: these trash rows are safe in the cloud
 
   // Photos you deleted on the phone are removed from the cloud copy too. Best effort.
   for (const k of staleKeys(had, blobs, p)) {
@@ -230,7 +243,12 @@ export async function restoreNow(onProgress?: Progress): Promise<RestoreResult> 
     const rows = f.main[store];
     if (!Array.isArray(rows) || !rows.length) continue;
     const have = new Set(await run<IDBValidKey[]>(store, 'readonly', (s) => s.getAllKeys()));
-    const missing = rows.filter((r) => !have.has(r[key] as IDBValidKey));
+    let missing = rows.filter((r) => !have.has(r[key] as IDBValidKey));
+    if (store === 'trash') {
+      // A trashed photo that is already back in the memo (restored here, then an older backup is restored) is not put in the trash again.
+      const inMemo = new Set(await run<IDBValidKey[]>('entries', 'readonly', (s) => s.getAllKeys()));
+      missing = missing.filter((r) => !inMemo.has(r.id as IDBValidKey));
+    }
     if (missing.length) need.push({ store, key, rows: missing });
     for (const r of missing) for (const fld of BLOB_FIELDS[store] ?? []) if (isRef(r[fld])) photos++;
   }

@@ -36,9 +36,16 @@ export interface Entry {
 const DB_NAME = 'retranslate';
 let dbPromise: Promise<IDBDatabase> | undefined;
 
+export const RELOAD_MESSAGE = 'アプリが更新されました。再読み込みしてください';
+let staleApp = false;
+function announceReload() {
+  try { window.dispatchEvent(new CustomEvent('db-reload-needed')); } catch { /* no window */ }
+}
+
 function db(): Promise<IDBDatabase> {
+  if (staleApp) return Promise.reject(new Error(RELOAD_MESSAGE)); // an upgraded tab took over the DB: nothing here may touch it
   return (dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 4);
+    const req = indexedDB.open(DB_NAME, 5);
     // Handles a fresh DB (oldVersion 0) and every older version; each branch only adds stores.
     req.onupgradeneeded = (ev) => {
       const d = req.result;
@@ -60,13 +67,17 @@ function db(): Promise<IDBDatabase> {
         d.createObjectStore('askThreads', { keyPath: 'id' }).createIndex('updatedAt', 'updatedAt');
         d.createObjectStore('recoAi', { keyPath: 'key' });
       }
+      if (ev.oldVersion < 5) {
+        // Issue #39: trash for photos removed as duplicates (lib/trash.ts). Only ADDS a store; every other store and row is untouched.
+        d.createObjectStore('trash', { keyPath: 'id' });
+      }
     };
     req.onsuccess = () => {
       const d = req.result;
-      d.onversionchange = () => { d.close(); dbPromise = undefined; }; // let a newer tab upgrade
+      d.onversionchange = () => { d.close(); dbPromise = undefined; staleApp = true; announceReload(); }; // let a newer tab upgrade; this tab must reload
       resolve(d);
     };
-    req.onerror = () => reject(req.error);
+    req.onerror = () => { if (req.error?.name === 'VersionError') { staleApp = true; announceReload(); reject(new Error(RELOAD_MESSAGE)); } else reject(req.error); };
     req.onblocked = () => reject(new Error('他のタブが古い版を開いています。閉じてから再読み込みしてください'));
     // Ask the browser not to evict our data under storage pressure.
     void navigator.storage?.persist?.();
@@ -76,7 +87,7 @@ function db(): Promise<IDBDatabase> {
   });
 }
 
-export type StoreName = 'reports' | 'entries' | 'events' | 'plans' | 'prefs' | 'convSessions' | 'camShots' | 'askThreads' | 'recoAi';
+export type StoreName = 'reports' | 'entries' | 'events' | 'plans' | 'prefs' | 'convSessions' | 'camShots' | 'askThreads' | 'recoAi' | 'trash';
 
 export function run<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
   return db().then(
@@ -87,6 +98,20 @@ export function run<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBOb
         tx.oncomplete = () => resolve(req ? req.result : (undefined as T));
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
+      }),
+  );
+}
+
+/** One readwrite/readonly transaction over several stores (used where a move must be all-or-nothing). Resolves when the transaction commits. */
+export function runTx(stores: StoreName[], mode: IDBTransactionMode, fn: (tx: IDBTransaction) => void): Promise<void> {
+  return db().then(
+    (d) =>
+      new Promise<void>((resolve, reject) => {
+        const tx = d.transaction(stores, mode);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
+        try { fn(tx); } catch (e) { try { tx.abort(); } catch { /* already finished */ } reject(e); }
       }),
   );
 }

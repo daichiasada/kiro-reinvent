@@ -14,6 +14,8 @@ import { deleteAllCaptionTexts, deleteAllOps } from '../lib/oplog/log';
 import { deleteAllTimeline } from '../lib/timeline/locLog';
 import { isMcpConfigured } from '../lib/mcpToken';
 import { BackupPanel } from '../ui/BackupPanel';
+import { DedupePanel } from '../ui/DedupePanel';
+import { TrashPanel } from '../ui/TrashPanel';
 import { PhotoHashPanel } from '../ui/PhotoHashPanel';
 import { McpTokenPanel } from '../ui/McpTokenPanel';
 import { OplogSwitch } from '../ui/OplogSwitch';
@@ -37,6 +39,7 @@ const CLEAR: Record<Deletable, () => Promise<unknown>> = { conv: deleteAllConv, 
 export function DataView() {
   const [u, setU] = useState<Usage | null>(null);
   const [confirm, setConfirm] = useState<Deletable | null>(null);
+  const [trashKey, setTrashKey] = useState(0);
   const showToast = useToast();
   const refresh = useCallback(() => usage().then(setU), []);
   useEffect(() => void refresh(), [refresh]);
@@ -86,6 +89,10 @@ export function DataView() {
       {isMcpConfigured() && <McpTokenPanel />}
       <Heading level={3}>写真の照合データ</Heading>
       <PhotoHashPanel />
+      <Heading level={3}>重複した写真を探す</Heading>
+      <DedupePanel onTrashed={() => setTrashKey((k) => k + 1)} />
+      <Heading level={3}>ごみ箱</Heading>
+      <TrashPanel reloadKey={trashKey} onChanged={refresh} />
       <Heading level={3}>このアプリ全体</Heading>
       <Text data-testid="data-total" textWrap="pretty">
         {u.estimate

@@ -45,7 +45,7 @@ ok(!D.needsUpload(ko, D.blobStamp(5000, 1), { blobs: { [ko]: 5000 }, blobStamps:
 // loader: only these files may mention it. Add a file here only after deciding how the original is treated there.
 {
   const { readdirSync, readFileSync, statSync } = await import('node:fs');
-  const allowed = new Set(['lib/db.ts', 'lib/captionPhoto.ts', 'lib/backup.ts', 'views/PhotoCropper.tsx']);
+  const allowed = new Set(['lib/db.ts', 'lib/captionPhoto.ts', 'lib/backup.ts', 'lib/trash.ts', 'views/PhotoCropper.tsx']);
   const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
   const src = join(root, 'src');
   for (const f of walk(src).filter((x) => /\.(ts|tsx)$/.test(x))) {

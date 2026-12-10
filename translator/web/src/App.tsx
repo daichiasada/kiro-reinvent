@@ -1,4 +1,6 @@
 import { maybeAutoBackup } from './lib/backup';
+import { purgeExpired } from './lib/trash';
+import { RELOAD_MESSAGE } from './lib/db';
 import { Authenticator } from '@aws-amplify/ui-react';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
@@ -84,6 +86,12 @@ function Shell({ onSignOut, account }: { onSignOut?: () => void; account?: strin
   const desktop = useDesktop();
   const [moreOpen, setMoreOpen] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [needReload, setNeedReload] = useState(false);
+  useEffect(() => {
+    const on = () => setNeedReload(true);
+    window.addEventListener('db-reload-needed', on);
+    return () => window.removeEventListener('db-reload-needed', on);
+  }, []);
   const current = TABS.find((t) => t.id === tab)!;
   const { View } = current;
   const inMore = current.group === 'more';
@@ -91,6 +99,7 @@ function Shell({ onSignOut, account }: { onSignOut?: () => void; account?: strin
   useEffect(() => resumeSharing(), []);
   // Opt-in cloud backup, at most every 12 hours; silent when off or when it fails.
   useEffect(() => { void maybeAutoBackup(); }, []);
+  useEffect(() => { void purgeExpired(); }, []); // trash rows past their purge time (7 days); only here, never in the background
   // Other views (イベント) can ask to switch tabs, e.g. to open a venue's floor map.
   useEffect(() => {
     const go = (e: Event) => {
@@ -108,6 +117,16 @@ function Shell({ onSignOut, account }: { onSignOut?: () => void; account?: strin
     vt(() => flushSync(() => setTab(id)));
   };
   const signOutDialog = (
+    <>
+    <AlertDialog
+      isOpen={needReload}
+      onOpenChange={() => undefined}
+      title={RELOAD_MESSAGE}
+      description="別のタブで新しい版が開かれました。このまま使うと保存できないことがあります。"
+      actionLabel="再読み込み"
+      cancelLabel="閉じる"
+      onAction={() => location.reload()}
+    />
     <AlertDialog
       isOpen={confirmOut}
       onOpenChange={setConfirmOut}
@@ -117,6 +136,7 @@ function Shell({ onSignOut, account }: { onSignOut?: () => void; account?: strin
       cancelLabel="キャンセル"
       onAction={() => { setConfirmOut(false); onSignOut?.(); }}
     />
+    </>
   );
   if (desktop) {
     return (
