@@ -24,6 +24,15 @@ export interface Shot {
   note?: string;
   source: 'pc' | 'phone';
   stepNo?: number;
+  /** Last Navigator answer for this shot (kind of question, masked question, grounded answer). Never written into `note` automatically. */
+  navigator?: {
+    kind: 'next' | 'error';
+    question: string;
+    answer: string;
+    sources: Array<{ n: number; url: string; title: string }>;
+    grounded: boolean;
+    at: number;
+  };
 }
 
 const DB_NAME = 'retranslate-handson';
@@ -79,12 +88,29 @@ export const saveShot = (s: Shot) => run('shots', 'readwrite', (st) => void st.p
 export const deleteShot = (id: string) => run('shots', 'readwrite', (s) => void s.delete(id));
 
 /** Updates fields of a stored shot in one transaction (read, merge, write), so slow OCR never overwrites a newer edit. */
-export function patchShot(id: string, patch: Partial<Pick<Shot, 'ocrText' | 'note' | 'stepNo'>>): Promise<void> {
+export function patchShot(id: string, patch: Partial<Pick<Shot, 'ocrText' | 'note' | 'stepNo' | 'navigator'>>): Promise<void> {
   return db().then((d) => new Promise<void>((resolve, reject) => {
     const tx = d.transaction('shots', 'readwrite');
     const st = tx.objectStore('shots');
     const g = st.get(id);
     g.onsuccess = () => { if (g.result) st.put({ ...g.result, ...patch }); };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
+  }));
+}
+
+/** Appends text to a shot's note inside one transaction, so a note typed meanwhile is never overwritten. */
+export function appendShotNote(id: string, text: string): Promise<void> {
+  return db().then((d) => new Promise<void>((resolve, reject) => {
+    const tx = d.transaction('shots', 'readwrite');
+    const st = tx.objectStore('shots');
+    const g = st.get(id);
+    g.onsuccess = () => {
+      if (!g.result) return;
+      const cur = (g.result.note as string | undefined) ?? '';
+      st.put({ ...g.result, note: cur ? `${cur}\n${text}` : text });
+    };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));

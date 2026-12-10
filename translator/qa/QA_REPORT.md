@@ -1652,3 +1652,38 @@ US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は�
 ### 確認できていないこと
 - `ja.handson.spec.ts` は、Issue #35 の PC の左メニュー (`nav-more` が無い) 以降、`openHandson` の 1 行目で止まる。今回の変更とは無関係の古い試験で、今回は直していない。
 - 実機での確認。
+
+## Issue #16 フェーズ 3: ハンズオン Navigator (US298〜US302b、2026-12-13)
+
+要望: ハンズオンの画面から「次にやること」「エラーの原因」を AWS 公式の情報で聞きたい。キーやアカウント ID は送らない。
+
+### 変更
+- `web/src/lib/handson/navigator.ts` (新規): `maskSecrets`、`buildQuestion`、`askNavigator`。
+- `web/src/views/HandsOnView.tsx`、`web/src/views/handson.css`: 取り込みごとの 2 つのボタンと `NavigatorPanel` (確認、送信、中断、回答、出典、メモに追加)。
+- `web/src/lib/handson/db.ts`: `Shot` の任意の `navigator` 欄、`appendShotNote`。
+- `web/scripts/handson-check.mjs`: 伏せる処理、500 文字、長いエラー行、プロンプトの確認。
+- ask Lambda とインフラは変更なし。3 回デプロイし、cdk diff はどれも DeploySite の SourceObjectKeys だけ。本番の main バンドルは `main-Cug_zGd0.js` (`web/dist/index.html` と同じ)。
+
+### 自動確認 (本番、CloudFront)
+| spec | 件数 | 結果 |
+|---|---|---|
+| ja.navigator16 (US298、US299、US299b、US300、US301 スマホ・PC、US302 本物の ask) | 7 | 成功 |
+| ja.handsonbackup16 (US294〜US297、US302b navigator 欄の往復) | 5 | 成功 |
+| ja.handson (US154〜US164) | 12 | 成功 |
+| ja.ask (US20、US42、US44、US45、US51、US46) | 6 | 成功 |
+| ja.backup (US125、US184) | 2 | 成功 |
+
+`npm run build` (`handson-check.mjs` を含む) と `astryx doctor --built dist` も成功。US298〜US301 は ask Lambda をモックし、US302 だけ本物を呼ぶ。
+
+### 本物の ask の例 (US302)
+- 読み取った文字: `Create bucket` / `An error occurred (AccessDenied) when calling the CreateBucket operation: User is not authorized to perform: s3:CreateBucket`。「エラーの原因」を送信した。
+- 回答 (約 8 秒、公式の情報で確認済み): 原因はユーザーに `s3:CreateBucket` の権限がないこと [1]。AccessDenied は 403 Forbidden で返る [2]。IAM でユーザーまたはロールに `s3:CreateBucket` を付与する。ACL、Object Lock、Object Ownership を指定する場合は `s3:PutBucketAcl` などの追加の権限も要る [1]。関係するサービスは Amazon S3 と IAM [2][1]。
+- 出典: docs.aws.amazon.com の SDK for Kotlin の CreateBucket の頁と、Amazon S3 の Error responses の頁。
+
+### 本番で見つかり直したこと
+- US302 は最初の 2 回とも「分かりません」(出典なし) になった。1 回目は、画面の文字を 1 行 60 文字で切っていたため、エラー行が「...the CreateBuck」で切れていた。2 回目は、固定の質問部の「ハンズオン」から、検索の書き換えが "AWS hands-on ..." という英語の検索語を作り、出典は見つかったのに回答できていなかった (同じ文で「ハンズオン」を外すと 3 回とも回答が付いた)。1 行の上限を 160 文字にし、質問部から「ハンズオン」を外して再デプロイした。試験の判定は変えていない。
+
+### 確認できていないこと
+- 本物のハンズオンの画面 (コンソールの各種エラー、長い一覧) での回答の質。本物の ask は短い S3 の AccessDenied の 1 件だけ。「次にやること」の本物の呼び出しは試していない。
+- 実際の取り込み画像の OCR の質 (読み違えたキーは伏せられないことがある)。
+- 実機 (PC の実ブラウザ、スマホ) での表示と操作。

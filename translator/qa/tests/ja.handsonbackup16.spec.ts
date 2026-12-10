@@ -198,3 +198,33 @@ test('US297 消した画面の写真データだけがクラウドから消え�
   expect(after).toContain('data.json');
   await expect(page.getByTestId('backup-remote')).toContainText('ハンズオン 1 件 (画面 1 枚)', { timeout: 30_000 });
 });
+
+test('US302b Navigator の回答 (navigator 欄) も、バックアップ→ハンズオンの端末データを消す→復元で戻る', async ({ page }) => {
+  await openData(page);
+  await seed(page);
+  const nav = { kind: 'error', question: 'AccessDenied [アカウントID]', answer: '権限を確認します [1]。', sources: [{ n: 1, url: 'https://docs.aws.amazon.com/IAM/latest/UserGuide/x.html', title: 'IAM' }], grounded: true, at: 1234 };
+  await page.evaluate(async (n) => {
+    const d = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('retranslate-handson', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const tx = d.transaction('shots', 'readwrite');
+    const g = tx.objectStore('shots').get('h16-s1');
+    g.onsuccess = () => tx.objectStore('shots').put({ ...g.result, navigator: n });
+    await new Promise((r) => (tx.oncomplete = r));
+    d.close();
+  }, nav);
+  const navOf = (id: string) => page.evaluate(async (i) => {
+    const d = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('retranslate-handson', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const v = await new Promise<{ navigator?: unknown }>((res) => { const q = d.transaction('shots').objectStore('shots').get(i); q.onsuccess = () => res(q.result); });
+    d.close();
+    return v?.navigator;
+  }, id);
+  expect(await navOf('h16-s1')).toEqual(nav);
+  await backupNow(page);
+  await wipeHandson(page);
+  await page.reload();
+  await goTab(page, 'data');
+  await expect(page.getByTestId('backup-remote')).toContainText('ハンズオン 1 件', { timeout: 30_000 });
+  await restore(page);
+  await expect.poll(async () => (await dump(page)).shots.length, { timeout: 60_000 }).toBe(2);
+  expect(await navOf('h16-s1')).toEqual(nav);
+  expect(await navOf('h16-s2')).toBeUndefined();
+});

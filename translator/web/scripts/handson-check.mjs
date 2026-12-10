@@ -13,11 +13,17 @@ const entry = join(dir, 'entry.ts');
 // and extracting linesInReadingOrder from the source text of capture.ts through a stub for ../aws.
 writeFileSync(join(dir, 'aws-stub.ts'), 'export const rekognition = () => ({ send: async () => ({}) });');
 writeFileSync(join(dir, 'rek-stub.ts'), 'export class DetectTextCommand { constructor(public i: unknown) {} }');
-writeFileSync(entry, [`export * from '${lib}/slides.ts';`, `export * from '${lib}/handoffKeys.ts';`, `export { linesInReadingOrder } from '${lib}/capture.ts';`].join('\n'));
+// navigator.ts imports ask() from ../rag (Amplify, SigV4); a stub records the call instead.
+writeFileSync(join(dir, 'rag-stub.ts'), [
+  'export const calls: Array<{ q: string; h: unknown[] }> = [];',
+  'export const safeSourceUrl = (u: string) => /^https:\\/\\/(docs\\.)?aws\\.amazon\\.com\\//.test(u);',
+  "export async function ask(q: string, h: unknown[], on: (e: unknown) => void) { calls.push({ q, h }); on({ type: 'final', answer: 'ok [1]', sources: [{ n: 1, url: 'https://docs.aws.amazon.com/x', title: 't', origin: 'docs' }, { n: 2, url: 'https://evil.example/x', title: 'e', origin: 'docs' }], removed: 0, grounded: true }); }",
+].join('\n'));
+writeFileSync(entry, [`export * from '${lib}/slides.ts';`, `export * from '${lib}/handoffKeys.ts';`, `export * from '${lib}/navigator.ts';`, `export { calls } from '${join(dir, 'rag-stub.ts')}';`, `export { linesInReadingOrder } from '${lib}/capture.ts';`].join('\n'));
 const b = await rolldown({
   input: entry, platform: 'node', logLevel: 'silent',
   resolve: { alias: { '@aws-sdk/client-rekognition': join(dir, 'rek-stub.ts') } },
-  plugins: [{ name: 'aws-stub', resolveId(id, importer) { if (importer?.endsWith('capture.ts') && id === '../aws') return join(dir, 'aws-stub.ts'); } }],
+  plugins: [{ name: 'aws-stub', resolveId(id, importer) { if (importer?.endsWith('capture.ts') && id === '../aws') return join(dir, 'aws-stub.ts'); if (importer?.endsWith('navigator.ts') && id === '../rag') return join(dir, 'rag-stub.ts'); } }],
 });
 await b.write({ file: join(dir, 'h.mjs'), format: 'esm', codeSplitting: false });
 const H = await import(pathToFileURL(join(dir, 'h.mjs')).href);
@@ -88,5 +94,50 @@ eq(H.linesInReadingOrder([]), '', 'no text');
 const P = 'backup/ap-1:abc/handson/inbox/';
 eq(H.pendingIds([`${P}a1.json`, `${P}a1.jpg`, `${P}b2.jpg`, `${P}c3.json`, `${P}../x.json`, `${P}d/e.json`, 'backup/ap-1:abc/data.json', `other/${P}z.json`, `${P}.json`], P, new Set(['c3'])), ['a1'], 'only complete, valid, not-yet-imported ids');
 eq(H.pendingIds([], P, new Set()), [], 'empty listing');
+// Navigator (phase 3): masking, question building, ask() call
+const AK = 'AKIAIOSFODNN7EXAMPLE';
+const SK = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';
+const mk = (t) => H.maskSecrets(t);
+let m = mk(`key ${AK} and ASIAIOSFODNN7EXAMPLE`);
+eq([m.hits.accessKey, m.text.includes('AKIA'), m.text.includes('ASIA')], [2, false, false], 'access key ids');
+m = mk(`secret ${SK}`);
+eq([m.hits.secretKey, m.text.includes('wJalr')], [1, false], '40 char secret');
+m = mk('arn:aws:iam::123456789012:role/Admin');
+eq([m.hits.arnAccount, m.text], [1, 'arn:aws:iam::[アカウントID]:role/Admin'], 'arn account id');
+m = mk('Account 1234-5678-9012 and 123456789012');
+eq([m.hits.accountId, /\d{4}/.test(m.text)], [2, false], '12 digit account ids');
+m = mk('mail taro.yamada+x@example.co.jp now');
+eq([m.hits.email, m.text.includes('@')], [1, false], 'email');
+const tok = 'A1b2'.repeat(40);
+m = mk(`token ${tok}`);
+eq([m.hits.token, m.text.includes('A1b2A1b2')], [1, false], 'long token');
+for (const t of ['09:05 - 10:30', 'Room 1204 Level 3', 'DVT409-R and CMP301 and ARC201-R', 'Tel 090-1234-5678 / +1 702-555-0123', '12345678901 (11 digits)', 'ordinary-english-words-only-here-forty-chars', 'arn:aws:s3:::my-bucket', 'a'.repeat(40), '1234567890123 (13 digits)']) {
+  const r = mk(t);
+  eq([t, H.totalHits(r.hits), r.text], [t, 0, t], 'no false positive: ' + t);
+}
+// question building
+const long = ('S3 バケットを作成 ' + '𠮷野家のテスト'.repeat(30) + ` ${AK} ${SK}\n`).repeat(20);
+for (const kind of ['next', 'error']) {
+  for (const [ocr, uq] of [[long, undefined], [long, 'あ'.repeat(600)], ['', ''], ['短い\nCreate bucket\nBucket name', 'これは何?'], ['😀'.repeat(400), '😀'.repeat(400)]]) {
+    const b = H.buildQuestion(kind, ocr, uq);
+    ok(b.question.length <= 500, `question <= 500 (${kind}, got ${b.question.length})`);
+    ok(b.question.startsWith(H.PROMPTS[kind].slice(0, 20)), 'prompt prefix present');
+    ok(!b.question.includes(AK) && !b.question.includes(SK), 'no raw secret in question');
+    ok(!/[\ud800-\udbff]$/.test(b.question), 'no split surrogate pair');
+  }
+}
+const bq = H.buildQuestion('next', `Create bucket\nBucket name ${AK}\nowner 123456789012`, 'どこを押す?');
+ok(bq.question.includes('どこを押す?') && bq.question.includes('Create bucket') && bq.question.includes('[画面]'), 'screen and user text kept');
+eq([bq.hits.accessKey, bq.hits.accountId], [1, 1], 'buildQuestion hit counts');
+ok(H.buildQuestion('error', 'x').question.includes('エラーの原因'), 'error prompt');
+ok(!Object.values(H.PROMPTS).some((p) => p.includes('ハンズオン')), 'prompts avoid the word hands-on (it misleads the search rewrite)');
+const errLine = 'An error occurred (AccessDenied) when calling the CreateBucket operation: User is not authorized to perform: s3:CreateBucket';
+ok(H.buildQuestion('error', `Create bucket\n${errLine}`).question.includes(errLine), 'a full AWS error line is kept (operation name not cut)');
+// askNavigator masks again, sends empty history, filters unsafe sources
+const ans = await H.askNavigator(`この鍵 ${AK} と ${SK} と 123456789012`);
+const sent = H.calls.at(-1);
+ok(!sent.q.includes(AK) && !sent.q.includes(SK) && !sent.q.includes('123456789012'), 'askNavigator masks before sending');
+eq(sent.h, [], 'history is empty');
+eq([ans.answer, ans.sources.length, ans.grounded], ['ok [1]', 1, true], 'askNavigator result');
 if (failures) { console.error(`${failures} handson check(s) failed`); process.exit(1); }
 console.log('handson-check: ok');

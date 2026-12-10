@@ -19,8 +19,10 @@ import { listCamShots, type CamShot } from '../lib/history';
 import { HANDOFF_TTL_DAYS, isHandoffConfigured, pullInto, sendPhotos } from '../lib/handson/handoff';
 import { isScreenCaptureSupported, ocrImage, startScreenCapture, type ScreenCapture } from '../lib/handson/capture';
 import {
-  deleteLab, deleteShot, getLab, listLabs, listShots, newLabId, patchShot, saveLab, saveShot, type Lab, type Shot,
+  appendShotNote, deleteLab, deleteShot, getLab, listLabs, listShots, newLabId, patchShot, saveLab, saveShot, type Lab, type Shot,
 } from '../lib/handson/db';
+import { askNavigator, buildQuestion, QUESTION_MAX, maskSecrets, totalHits, type MaskHits, type NavigatorKind } from '../lib/handson/navigator';
+import { safeSourceUrl } from '../lib/rag';
 import { clock, dateLabel, memoSummary, orderShots, plainMarkdown, safeFileName, slidesMarkdown } from '../lib/handson/slides';
 import { AppIcon, iconEl } from '../ui/icons';
 import './handson.css';
@@ -170,6 +172,7 @@ function LabDetail({ labId, onBack }: { labId: string; onBack: () => void }) {
   const [ocring, setOcring] = useState<Set<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pulling, setPulling] = useState(false);
+  const [navOpen, setNavOpen] = useState<{ id: string; kind: NavigatorKind } | null>(null);
   const cap = useRef<ScreenCapture | null>(null);
   const urls = useRef<string[]>([]);
   const alive = useRef(true);
@@ -341,6 +344,16 @@ function LabDetail({ labId, onBack }: { labId: string; onBack: () => void }) {
             {!s.ocrText && !ocring.has(s.id) && (
               <Button label="もう一度読み取る" icon={iconEl('refresh')} onClick={() => void runOcr(s)} data-testid="handson-ocr-retry" />
             )}
+            <Stack className="handson-row2" gap={0}>
+              <Button label="次にやること" isDisabled={!s.ocrText.trim()} onClick={() => setNavOpen({ id: s.id, kind: 'next' })} data-testid="handson-nav-next" />
+              <Button label="エラーの原因" isDisabled={!s.ocrText.trim()} onClick={() => setNavOpen({ id: s.id, kind: 'error' })} data-testid="handson-nav-error" />
+            </Stack>
+            {navOpen?.id === s.id && (
+              <NavigatorPanel
+                key={`${s.id}-${navOpen.kind}`} shot={s} kind={navOpen.kind}
+                onClose={() => setNavOpen(null)} onChanged={reload} flash={flash}
+              />
+            )}
           </Stack>
         ))}
 
@@ -378,4 +391,103 @@ function ShotText({ shot, onSave }: { shot: Shot; onSave: (p: { ocrText?: string
 function LabTitle({ title, onCommit }: { title: string; onCommit: (t: string) => Promise<void> }) {
   const [v, setV] = useState(title);
   return <TextInput label="ハンズオン名" value={v} onChange={setV} onBlur={() => void onCommit(v)} width="100%" data-testid="handson-lab-title" />;
+}
+
+const KIND_LABEL: Record<keyof MaskHits, string> = {
+  accessKey: 'アクセスキー', secretKey: '秘密キー', arnAccount: 'ARN のアカウント ID', accountId: 'アカウント ID', email: 'メール', token: 'トークン',
+};
+
+/** Navigator for one capture: confirm the masked text, ask the AWS-docs-grounded ask pipeline, show the answer with sources. */
+function NavigatorPanel({ shot, kind, onClose, onChanged, flash }: {
+  shot: Shot; kind: NavigatorKind; onClose: () => void; onChanged: () => Promise<void>; flash: (b: string, t?: 'info' | 'error') => void;
+}) {
+  const [userQ, setUserQ] = useState('');
+  const built = useMemo(() => buildQuestion(kind, shot.ocrText, userQ), [kind, shot.ocrText, userQ]);
+  const [text, setText] = useState<string | null>(null); // null: follow `built`; string: the user edited the sent text
+  const shown = text ?? built.question;
+  const hits = useMemo(() => (text === null ? built.hits : maskSecrets(text).hits), [text, built]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const ctl = useRef<AbortController | null>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; ctl.current?.abort(); }; }, []);
+  const saved = shot.navigator && shot.navigator.kind === kind ? shot.navigator : undefined;
+  const [fresh, setFresh] = useState(false); // the saved answer was produced in this panel (offer 「メモに追加」)
+  const over = shown.length > QUESTION_MAX;
+
+  const send = async () => {
+    const c = new AbortController();
+    ctl.current = c;
+    setBusy(true);
+    setError('');
+    try {
+      const q = maskSecrets(shown).text.slice(0, QUESTION_MAX);
+      const r = await askNavigator(q, c.signal);
+      if (c.signal.aborted || !alive.current) return;
+      if (!r.answer.trim()) throw new Error('empty');
+      await patchShot(shot.id, {
+        navigator: { kind, question: q, answer: r.answer, sources: r.sources.map(({ n, url, title }) => ({ n, url, title })), grounded: r.grounded, at: Date.now() },
+      });
+      setFresh(true);
+      await onChanged();
+    } catch (e) {
+      if (c.signal.aborted || !alive.current) return;
+      setError(!navigator.onLine ? 'オフラインです。接続を確認してからもう一度お試しください。入力した内容は残っています。' : `もう一度お試しください。入力した内容は残っています。(${errorMessage(e)})`);
+    } finally {
+      if (ctl.current === c) ctl.current = null;
+      if (alive.current) setBusy(false);
+    }
+  };
+  const cancel = () => { ctl.current?.abort(); setBusy(false); };
+  const close = () => { ctl.current?.abort(); onClose(); };
+  const addNote = async () => {
+    if (!saved) return;
+    const urls = saved.sources.filter((s) => safeSourceUrl(s.url)).map((s) => s.url);
+    try {
+      await appendShotNote(shot.id, [saved.answer, ...urls].join('\n'));
+      await onChanged();
+      flash('メモに追加しました');
+    } catch (e) {
+      flash(`メモに追加できませんでした: ${errorMessage(e)}`, 'error');
+    }
+  };
+
+  return (
+    <Stack className="handson-nav" gap={0} data-testid="handson-nav">
+      <Text type="label">{kind === 'next' ? '次にやること' : 'エラーの原因'}</Text>
+      <TextInput label="質問 (任意)" value={userQ} onChange={(v) => { setUserQ(v); setText(null); }} placeholder="例: リージョンは東京です" width="100%" isDisabled={busy} data-testid="handson-nav-q" />
+      <TextArea label="送る内容 (直せます)" value={shown} onChange={setText} rows={5} width="100%" isDisabled={busy} controlClassName="ta-auto" data-testid="handson-nav-text" />
+      <Text size="xsm" color={over ? 'primary' : 'secondary'} role={over ? 'alert' : undefined} data-testid="handson-nav-count">{`${shown.length} / ${QUESTION_MAX} 文字${over ? ' (長すぎます)' : ''}`}</Text>
+      <Text size="xsm" color="secondary" textWrap="pretty" data-testid="handson-nav-hits">
+        {totalHits(hits) > 0
+          ? `伏せた項目: ${(Object.keys(hits) as (keyof MaskHits)[]).filter((k) => hits[k] > 0).map((k) => `${KIND_LABEL[k]} ${hits[k]} 件`).join('、')}`
+          : '伏せた項目はありません'}
+      </Text>
+      <Text size="xsm" color="secondary" textWrap="pretty">AWS の公式ドキュメントを検索するため、この文が AWS の質問サービスに送られます。送る前にもう一度キーや ID を伏せます。途中でやめても、サーバー側の処理は止まらない場合があります。</Text>
+      <Stack className="handson-row2" gap={0}>
+        {busy
+          ? <Button label="中断する" onClick={cancel} data-testid="handson-nav-abort" />
+          : <Button label="送信する" variant="primary" isDisabled={over || !shown.trim()} onClick={() => void send()} data-testid="handson-nav-send" />}
+        <Button label="キャンセル" variant="ghost" onClick={close} data-testid="handson-nav-cancel" />
+      </Stack>
+      {busy && <span className="with-icon" role="status"><Spinner label="回答を取得中" /><Text color="secondary">回答を取得中 (10〜20 秒かかります)</Text></span>}
+      {error && <Banner status="error" title="回答を取得できませんでした" description={error} collapsible={false} data-testid="handson-nav-error-msg" />}
+      {saved && (
+        <Stack className="handson-nav-answer" gap={0} data-testid="handson-nav-answer">
+          {saved.grounded
+            ? <Text size="xsm" color="secondary" textWrap="pretty" data-testid="handson-nav-grounded">この回答は AWS の公式情報 (ドキュメント) をもとにしています。</Text>
+            : <Banner status="warning" title="公式の情報が見つかりませんでした" description="この回答は AWS の公式情報で確認できていません。参考程度にしてください。" collapsible={false} data-testid="handson-nav-ungrounded" />}
+          <Text textWrap="pretty" data-testid="handson-nav-answer-text">{saved.answer}</Text>
+          {saved.sources.length > 0 && (
+            <ul className="handson-nav-sources" aria-label="出典">
+              {saved.sources.filter((s) => safeSourceUrl(s.url)).map((s) => (
+                <li key={s.n}><a href={s.url} target="_blank" rel="noopener noreferrer" data-testid="handson-nav-source">{`[${s.n}] ${s.title || s.url}`}</a></li>
+              ))}
+            </ul>
+          )}
+          {saved.grounded && fresh && <Button label="メモに追加" icon={iconEl('notebook')} onClick={() => void addNote()} data-testid="handson-nav-addnote" />}
+        </Stack>
+      )}
+    </Stack>
+  );
 }
