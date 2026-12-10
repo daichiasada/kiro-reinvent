@@ -92,12 +92,19 @@ export async function checkLayout(page: Page, label: string, opts: { tabbar?: bo
   expect.soft(r.small, `${label}: small tap targets`).toEqual([]);
 }
 
-export type TabId = 'timeline' | 'conv' | 'subs' | 'cam' | 'map' | 'events' | 'ask' | 'memo' | 'data';
-const MORE_TABS: TabId[] = ['timeline', 'map', 'subs', 'ask', 'data'];
+export type TabId = 'timeline' | 'conv' | 'subs' | 'cam' | 'map' | 'events' | 'ask' | 'memo' | 'data' | 'handson';
+const MORE_TABS: TabId[] = ['timeline', 'map', 'subs', 'ask', 'data', 'handson'];
 
-/** Opens a tab through the bottom bar; 位置 / タイムライン / 字幕 / 質問 / データ管理 live in the その他 sheet. */
+/**
+ * Opens a tab. Phone UI: through the bottom bar; 位置 / タイムライン / 字幕 / 質問 / データ管理 / ハンズオン live in the
+ * その他 sheet. PC UI (Issue #35, desk-shell): every tab is a side-nav item and there is no その他 button.
+ */
 export async function goTab(page: Page, id: TabId) {
-  if (MORE_TABS.includes(id)) {
+  await expect(page.getByTestId('nav-conv')).toBeVisible(); // either shell has rendered
+  if (await page.getByTestId('desk-shell').count()) {
+    await page.getByTestId(`nav-${id}`).click();
+    await expect(page.getByTestId(`nav-${id}`)).toHaveAttribute('aria-current', 'page');
+  } else if (MORE_TABS.includes(id)) {
     await page.getByTestId('nav-more').click();
     await page.getByTestId(`nav-${id}`).click();
     await expect(page.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page');

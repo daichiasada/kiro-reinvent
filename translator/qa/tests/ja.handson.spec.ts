@@ -45,9 +45,7 @@ const live = (page: Page) => page.evaluate(() => (window as unknown as { __scree
 
 async function openHandson(page: Page) {
   await page.goto('/');
-  await page.getByTestId('nav-more').click();
-  await page.getByTestId('nav-handson').click();
-  await expect(page.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page');
+  await goTab(page, 'handson');
   await expect(page.getByTestId('handson-start')).toBeVisible();
 }
 
@@ -68,10 +66,9 @@ async function grabOne(page: Page) {
 test.describe('PC (desktop browser)', () => {
   test.use({ ...desktop, viewport: { width: 1280, height: 800 } });
 
-  test('US154 ハンズオンを始めて画面を取り込むと、画像と読み取った文字が残り、再読み込み後も見える。既存の下のタブは 5 つのまま', async ({ page }) => {
+  test('US154 ハンズオンを始めて画面を取り込むと、画像と読み取った文字が残り、再読み込み後も見える', async ({ page }) => {
     await stubScreen(page);
     await openHandson(page);
-    await expect(page.locator('nav.tabbar [data-testid^="nav-"]')).toHaveCount(5);
     await startLab(page, 'Bedrock ハンズオン QA');
     await grabOne(page);
     await expect(page.getByTestId('handson-thumb')).toBeVisible();
@@ -87,8 +84,7 @@ test.describe('PC (desktop browser)', () => {
     await ocr.blur();
 
     await page.reload();
-    await page.getByTestId('nav-more').click();
-    await page.getByTestId('nav-handson').click();
+    await goTab(page, 'handson');
     await page.getByTestId('handson-row').first().click();
     await expect(page.getByTestId('handson-shot')).toHaveCount(1);
     await expect(page.getByLabel('読み取った文字')).toHaveValue(/編集済み/);
@@ -190,9 +186,10 @@ test.describe('PC (desktop browser)', () => {
 
 test.describe('360px', () => {
   test.use({ ...desktop, viewport: { width: 360, height: 740 } });
-  test('US159 幅 360px でも横にはみ出さず、押せる大きさ', async ({ page }) => {
+  test('US159 幅 360px でも横にはみ出さず、押せる大きさ。既存の下のタブは 5 つのまま', async ({ page }) => {
     await stubScreen(page);
     await openHandson(page);
+    await expect(page.locator('nav.tabbar [data-testid^="nav-"]')).toHaveCount(5); // ハンズオン is in その他, not a new bottom tab
     await checkLayout(page, 'handson-list');
     await startLab(page, '幅 360 ラボ');
     await grabOne(page);
@@ -305,8 +302,7 @@ test.describe('スマホから PC への受け渡し', () => {
       await expect(pc.getByText('新しいスマホの写真はありません').first()).toBeVisible({ timeout: 60_000 });
       await expect(pc.getByTestId('handson-shot')).toHaveCount(n);
       await pc.reload();
-      await pc.getByTestId('nav-more').click();
-      await pc.getByTestId('nav-handson').click();
+      await goTab(pc, 'handson');
       await pc.getByTestId('handson-row').first().click();
       await expect(pc.getByTestId('handson-shot')).toHaveCount(n);
 
