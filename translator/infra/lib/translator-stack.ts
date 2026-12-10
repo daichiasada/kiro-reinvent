@@ -334,6 +334,61 @@ export class TranslatorStack extends Stack {
     // CloudFront itself needs no viewer credentials, so the public internet reaches it with a plain GET.
     const shareFnUrl = shareFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
 
+    // ---------- 同期するReadOnly共有: projection published at cloud-sync time (REFERENCE_MODE.md, SHARE_SYNC_DESIGN.md) ----------
+    // New, separate resources: the legacy ShareFn/ShareTable/ShareBucket and the BackupBucket stay as they are, so a Lambda
+    // that serves the projection can never see a legacy snapshot or a backup (which may hold hidden items and the trash).
+    // Table: pk = owner's Cognito identity id; sk = `share:<shareId>` | `ai:<tokenId>` | `proj` (the pointer to the current
+    // sync). GSIs: byShareId (human share lookup) and byAiHash (AI token lookup, sha256 hex).
+    const shareSyncTable = new dynamodb.TableV2(this, 'ShareSyncTable', {
+      partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+      globalSecondaryIndexes: [
+        { indexName: 'byShareId', partitionKey: { name: 'byShareId', type: dynamodb.AttributeType.STRING } },
+        { indexName: 'byAiHash', partitionKey: { name: 'byAiHash', type: dynamodb.AttributeType.STRING } },
+      ],
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // Objects: sync/<identityId>/<syncId>/{manifest.json, days/<date>.json}; photos sync/<identityId>/photos/<hash>.jpg.
+    const shareSyncBucket = new s3.Bucket(this, 'ShareSyncBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // The signed-in browser may only touch its own identity's rows and objects (publish, switch the pointer, manage shares).
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'ShareSyncOwnRows',
+        actions: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:Query'],
+        resources: [shareSyncTable.tableArn],
+        conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['${cognito-identity.amazonaws.com:sub}'] } },
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'ShareSyncOwnObjects',
+        actions: ['s3:PutObject', 's3:DeleteObject', 's3:GetObject'],
+        resources: [shareSyncBucket.arnForObjects('sync/${cognito-identity.amazonaws.com:sub}/*')],
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'ShareSyncOwnList',
+        actions: ['s3:ListBucket'],
+        resources: [shareSyncBucket.bucketArn],
+        conditions: { StringLike: { 's3:prefix': ['sync/${cognito-identity.amazonaws.com:sub}/*'] } },
+      }),
+    );
+
+    shareSyncBucket.addCorsRule({
+      allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.DELETE, s3.HttpMethods.HEAD],
+      // Same reason as ShareBucket: appOrigin would create a dependency cycle once the sync-share Lambda is behind the distribution.
+      allowedOrigins: ['https://*.cloudfront.net'],
+      allowedHeaders: ['*'],
+      exposedHeaders: ['ETag'],
+      maxAge: 3600,
+    });
+
     // ---------- MCP (read-only, personal access token) for Kiro / Claude: see MCP_DESIGN.md and lambda/mcp ----------
     // pk = owner's Cognito identity id, sk = tokenId. Only the SHA-256 hex of a token is stored (GSI byHash).
     const mcpTable = new dynamodb.TableV2(this, 'McpTokenTable', {
@@ -691,6 +746,8 @@ export class TranslatorStack extends Stack {
           backupBucket: backupBucket.bucketName,
           shareBucket: shareBucket.bucketName,
           shareTable: shareTable.tableName,
+          shareSyncBucket: shareSyncBucket.bucketName,
+          shareSyncTable: shareSyncTable.tableName,
           mcpTable: mcpTable.tableName,
           mcpUrl: mcpFnUrl.url,
           knowledgeBaseId: props.knowledgeBaseId,

@@ -8,6 +8,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../lib/aws';
 import { backupNow, isAutoBackup, isBackupConfigured, lastBackupAt, remoteInfo, restoreNow, setAutoBackup } from '../lib/backup';
+import { isShareSyncConfigured, shareSyncStatus, type ShareSyncStatus } from '../lib/shareSync/publishAws';
 import { AppIcon } from './icons';
 import '../views/place.css'; // .switch-row padding
 
@@ -20,6 +21,7 @@ export function BackupPanel({ onChanged }: { onChanged: () => void }) {
   const [last, setLast] = useState(lastBackupAt);
   const [remote, setRemote] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [share, setShare] = useState<ShareSyncStatus | null>(shareSyncStatus);
   const showToast = useToast();
   const ok = isBackupConfigured();
 
@@ -47,6 +49,7 @@ export function BackupPanel({ onChanged }: { onChanged: () => void }) {
     task('backup', async () => {
       const r = await backupNow((d, t) => setBusy(`backup ${d}/${t}`));
       setLast(r.at);
+      setShare(shareSyncStatus());
       return `バックアップしました (${r.rows} 件、写真 ${r.photos} 枚${r.handsonLabs || r.handsonShots ? `、ハンズオン ${r.handsonLabs} 件 (画面 ${r.handsonShots} 枚)` : ''})`;
     });
   const doRestore = () =>
@@ -70,6 +73,11 @@ export function BackupPanel({ onChanged }: { onChanged: () => void }) {
       <VStack gap={1} paddingInline={1}>
         <Text size="sm" color="secondary" data-testid="backup-last">この端末の最終バックアップ: {when(last)}</Text>
         <Text size="sm" color="secondary" data-testid="backup-remote">クラウドの内容: {remote ?? '確認中'}</Text>
+        {isShareSyncConfigured() && share && (
+          <Text size="sm" color={share.ok ? 'secondary' : 'accent'} data-testid="backup-share-sync">
+            {share.ok ? `共有の最終同期: ${when(share.syncedAt ?? null)}` : `共有は更新されていません (最終同期 ${when(share.syncedAt ?? null)})${share.error ? `: ${share.error}` : ''}`}
+          </Text>
+        )}
       </VStack>
       <HStack gap={2} wrap="wrap" paddingBlock={2} paddingInline={1}>
         <Button

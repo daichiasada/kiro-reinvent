@@ -25,6 +25,17 @@
 - 会話の相手の名前は別フィールドでは持たない。項目の題名に出る範囲は作成者の画面と同じ。
 - 検証: `web/scripts/sharesync-check.mjs`。
 
+## 公開 (同期への組み込み)
+
+- コード: `web/src/lib/shareSync/publish.ts` (IO を注入する純粋な手順)、`publishAws.ts` (S3 / DynamoDB との接続、`publishShareSync`)。
+- 順序: 写真 -> 日別ファイル -> manifest -> ポインタ。ポインタは `proj` 行 (pk = identityId) の `currentSyncId` / `syncedAt` / `prevSyncId` で、`attribute_not_exists(pk) OR syncedAt < :t` の条件付き UpdateItem 1 回で動かす。条件に負けた (別の端末のほうが新しい) ときは、この回に書いた syncId 配下を消してポインタは動かさない。
+- 写真のキーは `sync/<identityId>/photos/<hash>.jpg`。syncId の外に置き、前回の manifest の `photos` にあるものは再アップロードしない。
+- 失敗時: 例外は `publishShareSync` が受け、バックアップ自体は失敗させない。結果は localStorage の `shareSyncStatus` に残し、`ui/BackupPanel.tsx` に「共有は更新されていません (最終同期 ...)」を出す。
+- GC: ポインタを動かした後に、現在と 1 つ前の syncId を残し、それより古い syncId と、どちらの manifest にも載らない写真を消す (失敗しても無視)。消すのは `sync/<identityId>/` の下だけ。
+- 公開する条件: 取り消されていない同期共有が 1 件以上あるときだけ公開する。共有がないときは投影を作らない。共有を作った直後は `publishShareSync({ force: true })` で最初の投影を作る (共有の作成は後続の実装)。
+- 入力: 「作成者が今見ている」データ (`loadTimeline`) から作る。バックアップの `data.json` から作り直さない。バックアップの直後に実行するので、同期との差は数秒。ごみ箱の行は読まない (ごみ箱の写真は `entries` にない)。
+- 会話の本文と字幕の全文は、作成者の画面で参照できる情報として含める。AI 用の応答では日別に分けて上限を設ける。
+
 ## 未決・後続
 
-- 同期の失敗時は前回のポインタを残し、最終同期日時を画面に出す (投影の公開処理で扱う)。
+- 共有の作成・取り消しとポインタの組み合わせ (後続の実装)。
