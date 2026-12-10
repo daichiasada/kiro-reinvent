@@ -14,6 +14,12 @@ export interface AppConfig {
   shareBucket?: string;
   /** 共有リンク: table of published shares (pk identity id, sk shareId), with a byShareId GSI for the public read Lambda. */
   shareTable?: string;
+  /** 同期するReadOnly共有: private bucket of published projections (sync/<identityId>/...). Absent until deployed. */
+  shareSyncBucket?: string;
+  /** 同期するReadOnly共有: table of shares, AI tokens and the projection pointer (pk identity id). */
+  shareSyncTable?: string;
+  /** Function URL of the read-only MCP over the share projection (bearer = AI token `rts_...`). */
+  mcpShareUrl?: string;
   /** AIツール(MCP)用のトークン表 (pk identity id, sk tokenId). Absent until the MCP stack is deployed. */
   mcpTable?: string;
   /** Function URL of the read-only MCP server (backups only). */

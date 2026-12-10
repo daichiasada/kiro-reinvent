@@ -8,6 +8,7 @@ import { addLabIfMissing, addShotIfMissing, dumpHandson, handsonIds, type Lab, t
 import { putMissingIn } from './idbUtil';
 import { dumpOplogDb, restoreOplogDb } from './oplog/db';
 import { dumpTimelineDb, restoreTimelineDb } from './timeline/locLog';
+import { publishShareSync } from './shareSync/publishAws';
 
 /**
  * Optional cloud backup of everything kept on the phone, so clearing the browser's site data is not the end of it.
@@ -203,6 +204,10 @@ export async function backupNow(onProgress?: Progress): Promise<BackupResult> {
   for (const k of staleKeys(had, blobs, p)) {
     await s3().send(new DeleteObjectCommand({ Bucket: bucket, Key: k })).catch(() => undefined);
   }
+  // 同期するReadOnly共有: publish the share projection as part of this sync. It never fails the backup; the result is kept in
+  // shareSyncStatus() and shown in ui/BackupPanel.tsx. Reads nothing from the backup bucket. Not awaited: a slow or large
+  // publish must not extend the backup (publishShareSync never rejects; the catch is a guard).
+  void publishShareSync().catch(() => undefined);
   return { rows, uploaded: toUpload.length, photos: Object.keys(blobs).filter(shown).length, at: createdAt, handsonLabs: handson.labs.length, handsonShots: handson.shots.length };
 }
 

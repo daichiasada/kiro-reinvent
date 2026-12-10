@@ -1,6 +1,6 @@
 # AI から出張の記録を読む（共有刷新仕様）
 
-> **状態**: 2026-12-10 の設計刷新。実装・デプロイ前であり、本番の AI 共有はまだこの仕様ではない。以下は刷新後の仕様を定める。人間の共有を含む全体の仕様は [REFERENCE_MODE.md](REFERENCE_MODE.md) を参照。
+> **状態**: 2026-12-10 の設計刷新。コードは実装済みだが、デプロイ前であり、本番の AI 共有はまだこの仕様ではない (デプロイしたらこの注記を外す)。実装の判断は [SHARE_SYNC_DESIGN.md](SHARE_SYNC_DESIGN.md) を参照。AI 用 URL の実際の形は `/share-sync-api/ai/<AIトークン>/llms.txt` (この文書の `/share-api/<AI用ID>/` は設計時の仮の形)。以下は刷新後の仕様を定める。人間の共有を含む全体の仕様は [REFERENCE_MODE.md](REFERENCE_MODE.md) を参照。
 
 AI に記録を読ませる方法は、AI 用 URL（Markdown / `llms.txt`）と MCP の 2 つとする。どちらも **人間の共有と同じ共有用データ**をReadOnlyで読む。
 

@@ -16,7 +16,7 @@ import type { Override, TimelineItem } from './timeline/types';
 
 /**
  * 共有リンク: a read-only, unauthenticated URL (GitHub Issue #4) of the whole timeline, for a few named people the
- * link is given to (it is not access-controlled beyond the URL itself being unguessable; see SHARE_DESIGN.md).
+ * link is given to (it is not access-controlled beyond the URL itself being unguessable; see REFERENCE_MODE.md).
  *
  * A publish is a SNAPSHOT: the JSON and photos are fixed at publish time, in the same shape the JSON export/import
  * already uses (lib/timeline/export.ts toShareItems/ExportFile), so later edits or deletions on the device never

@@ -6,7 +6,7 @@
 //
 // This Lambda has its OWN narrow read-only role (DynamoDB Query on a GSI, S3 GetObject under share/*). It never
 // uses the browser app's Cognito identity role, so a public caller can read exactly one object class and nothing
-// else in the account. See SHARE_DESIGN.md.
+// else in the account. See SHARE_SYNC_DESIGN.md and REFERENCE_MODE.md.
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';

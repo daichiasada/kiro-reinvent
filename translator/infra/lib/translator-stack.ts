@@ -334,6 +334,112 @@ export class TranslatorStack extends Stack {
     // CloudFront itself needs no viewer credentials, so the public internet reaches it with a plain GET.
     const shareFnUrl = shareFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
 
+    // ---------- 同期するReadOnly共有: projection published at cloud-sync time (REFERENCE_MODE.md, SHARE_SYNC_DESIGN.md) ----------
+    // New, separate resources: the legacy ShareFn/ShareTable/ShareBucket and the BackupBucket stay as they are, so a Lambda
+    // that serves the projection can never see a legacy snapshot or a backup (which may hold hidden items and the trash).
+    // Table: pk = owner's Cognito identity id; sk = `share:<shareId>` | `ai:<tokenId>` | `proj` (the pointer to the current
+    // sync). GSIs: byShareId (human share lookup) and byAiHash (AI token lookup, sha256 hex).
+    const shareSyncTable = new dynamodb.TableV2(this, 'ShareSyncTable', {
+      partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+      globalSecondaryIndexes: [
+        { indexName: 'byShareId', partitionKey: { name: 'byShareId', type: dynamodb.AttributeType.STRING } },
+        { indexName: 'byAiHash', partitionKey: { name: 'byAiHash', type: dynamodb.AttributeType.STRING } },
+      ],
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // Objects: sync/<identityId>/<syncId>/{manifest.json, days/<date>.json}; photos sync/<identityId>/photos/<hash>.jpg.
+    const shareSyncBucket = new s3.Bucket(this, 'ShareSyncBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // The signed-in browser may only touch its own identity's rows and objects (publish, switch the pointer, manage shares).
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'ShareSyncOwnRows',
+        actions: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:Query'],
+        resources: [shareSyncTable.tableArn],
+        conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['${cognito-identity.amazonaws.com:sub}'] } },
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'ShareSyncOwnObjects',
+        actions: ['s3:PutObject', 's3:DeleteObject', 's3:GetObject'],
+        resources: [shareSyncBucket.arnForObjects('sync/${cognito-identity.amazonaws.com:sub}/*')],
+      }),
+    );
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'ShareSyncOwnList',
+        actions: ['s3:ListBucket'],
+        resources: [shareSyncBucket.bucketArn],
+        conditions: { StringLike: { 's3:prefix': ['sync/${cognito-identity.amazonaws.com:sub}/*'] } },
+      }),
+    );
+
+    shareSyncBucket.addCorsRule({
+      allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.DELETE, s3.HttpMethods.HEAD],
+      // Same reason as ShareBucket: appOrigin would create a dependency cycle once the sync-share Lambda is behind the distribution.
+      allowedOrigins: ['https://*.cloudfront.net'],
+      allowedHeaders: ['*'],
+      exposedHeaders: ['ETag'],
+      maxAge: 3600,
+    });
+
+    // Public read Lambda for synced shares. Its OWN role: Query on the sync table GSIs, GetItem/UpdateItem on that table,
+    // GetObject on sync/* of the sync bucket. No permission on BackupBucket, ShareBucket or ShareTable (legacy).
+    const shareSyncFn = new nodejs.NodejsFunction(this, 'ShareSyncFn', {
+      entry: path.join(__dirname, '../lambda/sharesync/handler.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: Duration.seconds(15),
+      reservedConcurrentExecutions: 10,
+      logGroup: new logs.LogGroup(this, 'ShareSyncFnLogs', { retention: logs.RetentionDays.TWO_WEEKS, removalPolicy: RemovalPolicy.DESTROY }),
+      environment: { SHARE_SYNC_TABLE: shareSyncTable.tableName, SHARE_SYNC_BUCKET: shareSyncBucket.bucketName },
+      bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
+    });
+    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncFindShare', actions: ['dynamodb:Query'], resources: [`${shareSyncTable.tableArn}/index/byShareId`] }));
+    // AI Markdown / llms.txt (token in the path): the token row is found by its SHA-256 through byAiHash.
+    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncFindAiToken', actions: ['dynamodb:Query'], resources: [`${shareSyncTable.tableArn}/index/byAiHash`] }));
+    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncReadRows', actions: ['dynamodb:GetItem'], resources: [shareSyncTable.tableArn] }));
+    // Only the counters the Lambdas write (the ShareCountViews list plus lastUsedAt of an AI token); they cannot touch revoked, passHash, expiresAt.
+    const syncCounters = (sid: string) => new iam.PolicyStatement({
+      sid, actions: ['dynamodb:UpdateItem'], resources: [shareSyncTable.tableArn],
+      conditions: {
+        'ForAllValues:StringEquals': { 'dynamodb:Attributes': ['pk', 'sk', 'views', 'lastViewedAt', 'failCount', 'failSince', 'lastUsedAt'] },
+        StringEqualsIfExists: { 'dynamodb:Select': 'SPECIFIC_ATTRIBUTES', 'dynamodb:ReturnValues': ['NONE', 'UPDATED_OLD', 'UPDATED_NEW'] },
+      },
+    });
+    shareSyncFn.addToRolePolicy(syncCounters('ShareSyncCounters'));
+    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncReadObjects', actions: ['s3:GetObject'], resources: [shareSyncBucket.arnForObjects('sync/*')] }));
+    const shareSyncFnUrl = shareSyncFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
+
+    // Read-only MCP over the projection (AI_ACCESS.md). A sibling of the sync share Lambda with its OWN role and the same narrow
+    // permissions (projection and table only). The old McpFn (backup reader) is left as it is. AuthType NONE: the AI token
+    // (`rts_...`) is checked in the Lambda, like McpFn, because OAC would replace the Authorization header.
+    const mcpShareFn = new nodejs.NodejsFunction(this, 'McpShareFn', {
+      entry: path.join(__dirname, '../lambda/mcp-share/handler.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: Duration.seconds(15),
+      reservedConcurrentExecutions: 3,
+      logGroup: new logs.LogGroup(this, 'McpShareFnLogs', { retention: logs.RetentionDays.TWO_WEEKS, removalPolicy: RemovalPolicy.DESTROY }),
+      environment: { SHARE_SYNC_TABLE: shareSyncTable.tableName, SHARE_SYNC_BUCKET: shareSyncBucket.bucketName },
+      bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
+    });
+    mcpShareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'McpShareFindToken', actions: ['dynamodb:Query'], resources: [`${shareSyncTable.tableArn}/index/byAiHash`, `${shareSyncTable.tableArn}/index/byShareId`] }));
+    mcpShareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'McpShareReadRows', actions: ['dynamodb:GetItem'], resources: [shareSyncTable.tableArn] }));
+    mcpShareFn.addToRolePolicy(syncCounters('McpShareTouchToken'));
+    mcpShareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'McpShareReadProjection', actions: ['s3:GetObject'], resources: [shareSyncBucket.arnForObjects('sync/*')] }));
+    const mcpShareFnUrl = mcpShareFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
+
     // ---------- MCP (read-only, personal access token) for Kiro / Claude: see MCP_DESIGN.md and lambda/mcp ----------
     // pk = owner's Cognito identity id, sk = tokenId. Only the SHA-256 hex of a token is stored (GSI byHash).
     const mcpTable = new dynamodb.TableV2(this, 'McpTokenTable', {
@@ -471,9 +577,25 @@ export class TranslatorStack extends Stack {
 }`),
     });
 
+    // 同期するReadOnly共有 viewer at /ref/ (dist/ref/index.html, no Cognito; the shareId lives in the URL hash). It has its own
+    // behavior so the legacy VoiceRewrite / ShareRewrite functions stay exactly as they are.
+    const refRewrite = new cloudfront.Function(this, 'RefRewrite', {
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      comment: '同期するReadOnly共有: /ref -> /ref/, /ref/<page> -> /ref/index.html',
+      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
+  var request = event.request;
+  var uri = request.uri;
+  if (uri === '/ref') return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: '/ref/' } } };
+  var last = uri.substring(uri.lastIndexOf('/') + 1);
+  if (last.indexOf('.') === -1) request.uri = '/ref/index.html';
+  return request;
+}`),
+    });
+    const siteOrigin = origins.S3BucketOrigin.withOriginAccessControl(siteBucket);
+
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
       defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
+        origin: siteOrigin,
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         responseHeadersPolicy: headers,
@@ -493,6 +615,29 @@ export class TranslatorStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
           responseHeadersPolicy: shareApiHeaders,
+        },
+        // 同期するReadOnly共有: public read API (passcode in the x-share-code header, no cookies or query strings).
+        '/share-sync-api/*': {
+          origin: origins.FunctionUrlOrigin.withOriginAccessControl(shareSyncFnUrl),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          responseHeadersPolicy: shareApiHeaders,
+        },
+        '/ref': {
+          origin: siteOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy: shareApiHeaders,
+          functionAssociations: [{ function: refRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
+        },
+        '/ref/*': {
+          origin: siteOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy: shareApiHeaders,
+          functionAssociations: [{ function: refRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
         },
       },
       errorResponses: [403, 404].map((httpStatus) => ({
@@ -691,6 +836,9 @@ export class TranslatorStack extends Stack {
           backupBucket: backupBucket.bucketName,
           shareBucket: shareBucket.bucketName,
           shareTable: shareTable.tableName,
+          shareSyncBucket: shareSyncBucket.bucketName,
+          shareSyncTable: shareSyncTable.tableName,
+          mcpShareUrl: mcpShareFnUrl.url,
           mcpTable: mcpTable.tableName,
           mcpUrl: mcpFnUrl.url,
           knowledgeBaseId: props.knowledgeBaseId,
@@ -710,6 +858,7 @@ export class TranslatorStack extends Stack {
     new CfnOutput(this, 'Region', { value: this.region });
     new CfnOutput(this, 'AskUrl', { value: askUrl.url });
     new CfnOutput(this, 'McpUrl', { value: mcpFnUrl.url });
+    new CfnOutput(this, 'McpShareUrl', { value: mcpShareFnUrl.url });
     new CfnOutput(this, 'DedupeUrl', { value: dedupeUrl.url });
   }
 }
