@@ -17,6 +17,8 @@ import { useDesktop } from '../lib/useDesktop';
 import { NextSessions } from './NextSessions';
 import { PhotoCropper, RestoreOriginalButton, RotatePhotoButtons } from './PhotoCropper';
 import { SummaryPanel } from './CaptionSummary';
+import { CaptionsRunView } from './CaptionsRunView';
+import { RunSessionLink } from './RunSessionLink';
 
 /** One past captions run: the op-log record plus its saved lines (undefined = switch was off, or the text was pruned). */
 interface Run { rec: OpRecord; lines: CaptionLine[] }
@@ -139,7 +141,7 @@ function RunDetail({ id, onBack, startNext }: { id: string; onBack: () => void; 
   const [next, setNext] = useState(!!startNext);
   const [rec, setRec] = useState<OpRecord | null>(null);
   const [lines, setLines] = useState<CaptionLine[] | null>(null);
-  const [photos, setPhotos] = useState<{ id: string; url: string; blob: Blob }[]>([]);
+  const [photos, setPhotos] = useState<{ id: string; at: number; url: string; blob: Blob }[]>([]);
   const [copied, setCopied] = useState(false);
   const [crop, setCrop] = useState<{ id: string } | null>(null);
   const [reloaded, setReloaded] = useState(0);
@@ -150,10 +152,10 @@ function RunDetail({ id, onBack, startNext }: { id: string; onBack: () => void; 
       await whenIdle(); // a run that stopped a moment ago may still be in the write queue
       const r = (await listOps()).find((o) => o.id === id) ?? null;
       const t = await getCaptionText(id).catch(() => undefined);
-      const ph: { id: string; url: string; blob: Blob }[] = [];
+      const ph: { id: string; at: number; url: string; blob: Blob }[] = [];
       for (const pid of r ? dataOf(r).photoIds ?? [] : []) {
         const e = await run<Entry | undefined>('entries', 'readonly', (s) => s.get(pid)).catch(() => undefined);
-        if (e?.photo) { const url = URL.createObjectURL(e.photo); urls.push(url); ph.push({ id: pid, url, blob: e.photo }); }
+        if (e?.photo) { const url = URL.createObjectURL(e.photo); urls.push(url); ph.push({ id: pid, at: e.at, url, blob: e.photo }); }
       }
       if (!alive) return;
       setRec(r);
@@ -190,6 +192,7 @@ function RunDetail({ id, onBack, startNext }: { id: string; onBack: () => void; 
         </span>
       </div>
       {rec && d && <Text size="sm" color="secondary">{`${minutes(rec)}分 ・ ${d.lines} 行${rec.recovered ? ' ・ 途中で中断' : ''}${lines && lines.length < d.lines ? ` ・ 保存されているのは新しい ${lines.length} 行` : ''}`}</Text>}
+      {rec && <RunSessionLink runId={id} start={rec.at} end={Math.max(rec.end ?? rec.updatedAt, rec.at)} />}
       {!lines && <Spinner label="読み込み中" />}
       {!!lines?.length && rec && <SummaryPanel runId={id} runAt={rec.at} getLines={() => lines} />}
       {!!lines?.length && (
@@ -199,38 +202,34 @@ function RunDetail({ id, onBack, startNext }: { id: string; onBack: () => void; 
         </div>
       )}
       {!!lines?.length && <Text size="xsm" color="secondary" textWrap="pretty">「次のセッションを探す」は、この字幕の英語の一部とセッション候補を AI (Bedrock) に送り、基調講演などで話された内容に合うセッションを選びます。</Text>}
-      {photos.length > 0 && (
-        <div className="cap-hist-photos" data-testid="cap-hist-photos">
-          {photos.map((p, i) => (
-            <span key={p.id} className="cap-hist-photo-box">
-              <ZoomImage
-                className="cap-hist-photo"
-                src={p.url}
-                alt={`字幕中の写真 ${i + 1}`}
-                actions={
-                  <>
-                    <RestoreOriginalButton id={p.id} refresh={reloaded} testId="cap-hist-restore-btn" iconOnly onRestored={() => setReloaded((n) => n + 1)} />
-                    <RotatePhotoButtons id={p.id} onRotated={() => setReloaded((n) => n + 1)} testId="cap-hist-rotate-btn" />
-                    <OverlayIconButton icon="crop" label="トリミング" onClick={() => setCrop({ id: p.id })} testId="cap-hist-crop-btn" />
-                  </>
-                }
-              />
-            </span>
-          ))}
-        </div>
-      )}
       {lines && lines.length === 0 && (
         <Text size="sm" color="secondary" textWrap="pretty" data-testid="cap-hist-notext">字幕の本文は保存されていません (データ管理で本文の保存を切り替えられます)。</Text>
       )}
-      {!!lines?.length && (
-        <div className="cap-hist-lines" style={{ fontSize: 20 }} data-testid="cap-hist-lines">
-          {lines.map((l) => (
-            <div key={`${l.at}-${l.en}`} className="sub-line" data-testid="cap-hist-line">
-              <div className="ja">{l.ja || '…'}</div>
-              <div className="en">{l.en}</div>
-            </div>
-          ))}
-        </div>
+      {lines && (photos.length > 0 || lines.length > 0) && (
+        <CaptionsRunView
+          lines={lines}
+          ids={{ photos: 'cap-hist-photos', lines: 'cap-hist-lines', line: 'cap-hist-line' }}
+          photos={photos.map((p, i) => ({
+            id: p.id,
+            at: p.at,
+            node: (
+              <span className="cap-hist-photo-box">
+                <ZoomImage
+                  className="cap-hist-photo"
+                  src={p.url}
+                  alt={`字幕中の写真 ${i + 1}`}
+                  actions={
+                    <>
+                      <RestoreOriginalButton id={p.id} refresh={reloaded} testId="cap-hist-restore-btn" iconOnly onRestored={() => setReloaded((n) => n + 1)} />
+                      <RotatePhotoButtons id={p.id} onRotated={() => setReloaded((n) => n + 1)} testId="cap-hist-rotate-btn" />
+                      <OverlayIconButton icon="crop" label="トリミング" onClick={() => setCrop({ id: p.id })} testId="cap-hist-crop-btn" />
+                    </>
+                  }
+                />
+              </span>
+            ),
+          }))}
+        />
       )}
     </div>
   );

@@ -11,6 +11,8 @@ export async function patchOverride(id: string, patch: Partial<Override>) {
   const next: Override = { ...(old ?? { id }), ...patch, id };
   // `attachTo: undefined` means "back to automatic"
   if (patch.attachTo === undefined && 'attachTo' in patch) delete next.attachTo;
+  // `linkEvent: undefined` means "back to automatic"
+  if (patch.linkEvent === undefined && 'linkEvent' in patch) delete next.linkEvent;
   await saveOverride(next);
 }
 

@@ -161,6 +161,15 @@ const nh = items.map((i) => (i.id === 'session:hid2' ? { ...i, hidden: false } :
 eq(S.summaryCandidates(nh, new Set(), ALL_ON).map((i) => i.id).sort(), ['op:c-hid', 'op:c-hid2', 'op:c-hidden-run', 'op:c-loose', 'op:c-ok'], 'candidates: nothing hidden, all five');
 eq(cand([], ALL_ON), ['op:c-hid', 'op:c-hidden-run', 'op:c-loose', 'op:c-ok'], 'candidates: a run during a hidden session is out even without sessionId');
 eq(cand(['session:hid'], ALL_ON), ['op:c-hidden-run', 'op:c-loose', 'op:c-ok'], 'candidates: a shareHidden session drops its summary');
+{
+  // Issue #38: a run the owner linked to a hidden / shareHidden session is excluded the same way, even outside that session's time
+  const linkedTo = (sid, extra = []) => S.buildTimeline({ ...base, overrides: [...base.overrides, { id: 'op:c-loose', linkEvent: sid }, ...extra] });
+  const hidIt = linkedTo('hid2', [{ id: 'session:hid2', hidden: true }]);
+  ok(!S.summaryCandidates(hidIt, new Set(), ALL_ON).some((i) => i.id === 'op:c-loose'), 'linked to a hidden session: summary is out');
+  const shIt = linkedTo('hid');
+  ok(!S.summaryCandidates(shIt, new Set(['session:hid']), ALL_ON).some((i) => i.id === 'op:c-loose'), 'linked to a shareHidden session: summary is out');
+  ok(S.summaryCandidates(shIt, new Set(), ALL_ON).some((i) => i.id === 'op:c-loose'), 'linked to a session that is not hidden: summary stays');
+}
 eq(cand(['op:c-hidden-run'], ALL_ON), ['op:c-hid', 'op:c-loose', 'op:c-ok'], 'candidates: a shareHidden run drops its own summary');
 eq(cand([], { ...ALL_ON, sessions: false }), ['op:c-hidden-run', 'op:c-loose'], 'candidates: with セッション off, summaries of runs inside sessions are dropped');
 eq(cand([], { ...ALL_ON, summaries: false }), [], 'candidates: with 字幕の要約 off, none');

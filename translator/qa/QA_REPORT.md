@@ -1715,3 +1715,43 @@ cdk diff は DeploySite の SourceObjectKeys だけ。
 ### 確認できていないこと
 - 持ち主の実際のカタログ上の予定 (実データの常駐枠の判定と添付先)。
 - 実機のスクリーンショットでの見た目。
+
+## Issue #38 (第 2 部): 会話の内容、字幕のタイムライン、字幕の詳細、セッションの紐づけ、要約のまとめ作成 (US307〜US315、2026-12-14)
+
+要望 (項目 5, 6): 会話の内容を表示する。字幕のタイムラインの UI を改善する。字幕の詳細の UI を改善する。
+
+### 変更
+- S4: 会話の詳細に発話を時刻順で表示 (`views/TimelineConv.tsx`、200 件ずつ)。カードに要約行 (題名、無ければ「要約なし」)。
+- S6: 字幕の詳細を 2 列 (PC) / 縦積み (スマホ) にし、写真と字幕を時刻で連動 (`views/CaptionsRunView.tsx`、`lib/captionSync.ts`、`scripts/capsync-check.mjs`)。
+- S7: 字幕の run をメモ風のカードにし、写真をサムネイルで内側に出す。「写真 N」の文字は廃止。
+- S8: 字幕のセッションを手動で選べる `Override.linkEvent` (`lib/timeline/sessionLink.ts`、`pick.ts`、`views/RunSessionLink.tsx`)。データは追加のみ (DB の版は変えない)。共有は、選んだセッションが非表示・共有に出さないなら要約を出さない。
+- S5: 「要約を作る」と「まとめて作る」 (`lib/timeline/summaryBatch.ts`、`summaryRun.ts`、`views/TimelineSummary.tsx`)。AI は押したときだけ。1 回に会話 20 件、字幕 10 件まで、費用は確認の画面に出る。
+- レビュー (2026-12-10) は NEEDS_CHANGES。直したもの: 非表示の写真が行もサムネイルも失う不具合 (`runOwned` を `runThumbs` と同じ条件に、US311 を追加)、`linkEvent` のバックアップ往復の検査、字幕の本文を毎回読む処理 (`oplog/textMeta.ts` で抜粋と要約をキャッシュ)、US308 の固定待ちを再試行に。未対応: ラベルと attachTo の食い違い、連写の行の重複、別の日のセッション選択 (いずれもデータ損失なし)。
+
+### 速さ
+50 件の run × 各 2,000 行 (ヘッドレス Chromium) で、初回のタイムライン読み込みは約 1.7 秒 (キャッシュ前後で同じ)。2 回目以降に省ける本文の読み込みは 50 件で約 14 ms。この環境では差は小さい。
+
+### 実物の呼び出しの例 (本番の Bedrock)
+- 会話「すみません、このセッションの会場はどこですか? 午後のキーノートにも行きたいです。」→ 題名「会場の場所と午後のキーノートについての質問」。
+- 英文を繰り返した字幕の run → 要約「本日発表された新しいサービスは、すべてのチームがエージェントをより迅速かつ安価に構築できるようにします。…」(3 文、内容に忠実)。
+
+### 自動確認 (本番、CloudFront、main バンドル `main-DxaDQ-Fc.js`)
+cdk diff は DeploySite の SourceObjectKeys だけ。
+| spec | 件数 | 結果 |
+|---|---|---|
+| ja.reference -g US252 (共有から、紐づけた run を除く) | 2 | 成功 |
+| ja.reference -g US245 | 2 | 成功 |
+| ja.aimd -g US263 | 2 | 成功 |
+| ja.share | 3 | 成功 |
+| ja.timeline38 -g US310 (スマホ・PC) | 3 | 成功 |
+| ja.timeline38 -g US313 | 5 | 成功 |
+| ja.backup | 3 | 成功 |
+| ja.mcp (linkEvent つきのデータを含む) | 9 | 成功 |
+| en.capsaved | 5 | 成功 |
+
+ローカルでは `npm run build` (`capsync-check.mjs`、`summarybatch-check.mjs` を含む)、astryx doctor 25 件、ja.timeline38 の US303〜US315 が成功。ja.oplog US105 と ja.photogroup US149 はこの変更の前から失敗している既知の項目 (Git が無く stash では確かめていない)。
+
+### 確認できていないこと
+- 持ち主の実際のデータ (会話・字幕・写真・カタログ) での見た目と推定の当たり方。
+- 実機のスクリーンショット、実機の端末 (iOS / Android) での操作。
+- 会話や字幕の件数が非常に多い場合 (50 件 × 2,000 行までの計測)。

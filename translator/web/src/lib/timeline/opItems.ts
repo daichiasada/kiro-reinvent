@@ -30,7 +30,7 @@ export function opItems(ops: OpRecord[], entries: Entry[], placeAt: (ts: number)
       const photos = (d.photoIds ?? []).filter((id) => entries.some((e) => e.id === id));
       const it = mk(r, {
         kind: 'captions', start: r.at, end, title: `字幕で聞いた (${minutesOf(end - r.at)}分)`,
-        text: `${d.lines} 行${d.ar ? ' / AR カメラ' : ''}${photos.length ? ` / 写真 ${photos.length} 枚` : ''}${r.recovered ? ' / 途中で中断' : ''}`,
+        text: `${d.lines} 行${d.ar ? ' / AR カメラ' : ''}${r.recovered ? ' / 途中で中断' : ''}`,
       }, 'captions');
       if (photos.length) it.links = photos.map((id) => `entry:${id}`);
       out.push(it);

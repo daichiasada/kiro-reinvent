@@ -4,6 +4,11 @@ import { type AppEvent, type Plan, endMs, startMs, venueMatches } from '../event
 import { placeById } from '../venues';
 import { deriveStays } from './stays';
 import { summarize, isResident } from './sessions';
+import { ATTACH_MARGIN_MS, pickSession } from './pick';
+import { resolveLink } from './sessionLink';
+
+export { ATTACH_MARGIN_MS, pickSession };
+export type { PickItem, PickCand } from './pick';
 import type { OpRecord } from '../oplog/types';
 import { opItems, translateConvIds } from './opItems';
 import { isOpKind, type Fix, type Override, type TimelineItem, type TimelineRef } from './types';
@@ -28,8 +33,6 @@ export interface BuildInput {
   titlesJa?: Record<string, string>;
 }
 
-/** A photo or memo belongs to a session when taken from this long before the start to this long after the end. */
-export const ATTACH_MARGIN_MS = 15 * 60_000;
 const PHOTO_SPAN_MS = 60_000;
 /** A fix this close in time tells where an item happened. */
 const FIX_NEAR_MS = 15 * 60_000;
@@ -50,32 +53,6 @@ function placeIdByName(name?: string): string | undefined {
     if (placeById(id)?.name === name || placeById(id)?.short === name) return id;
   }
   return undefined;
-}
-
-export interface PickItem { start: number; end: number; placeId?: string; /** Operation items (captions etc.) have a real run; match by overlap. */ span?: boolean }
-export interface PickCand { id: string; start: number; end: number; placeId?: string; keynote?: boolean }
-
-/**
- * Chooses the session an unattached item belongs to, or undefined. Candidates: the item's start falls within
- * ATTACH_MARGIN_MS of the session (or, for a run such as captions, the run overlaps it). Ranking: longest overlap,
- * keynote first, shorter session, same venue, nearest start. Operation items are not filtered by venue (stay
- * locations can be coarse); photos and memos still are. Resident sessions must be removed from `cands` by the caller.
- */
-export function pickSession(it: PickItem, cands: PickCand[]): string | undefined {
-  const itEnd = it.span ? Math.max(it.end, it.start) : it.start;
-  const overlap = (s: PickCand) => {
-    const ov = Math.min(itEnd, s.end) - Math.max(it.start, s.start);
-    if (ov > 0) return ov;
-    return it.start >= s.start && it.start <= s.end ? 1 : 0; // a point inside counts as a tiny overlap
-  };
-  const near = (s: PickCand) => overlap(s) > 0 || (it.start >= s.start - ATTACH_MARGIN_MS && it.start <= s.end + ATTACH_MARGIN_MS);
-  const venueOk = (s: PickCand) => it.span || !it.placeId || !s.placeId || venueMatches(s.placeId, it.placeId);
-  const list = cands.filter((s) => near(s) && venueOk(s));
-  const same = (s: PickCand) => (it.placeId && s.placeId && venueMatches(s.placeId, it.placeId) ? 0 : 1);
-  list.sort((a, b) =>
-    overlap(b) - overlap(a) || (b.keynote ? 1 : 0) - (a.keynote ? 1 : 0) || (a.end - a.start) - (b.end - b.start) ||
-    same(a) - same(b) || Math.abs(a.start - it.start) - Math.abs(b.start - it.start));
-  return list[0]?.id;
 }
 
 export function buildTimeline(inp: BuildInput): TimelineItem[] {
@@ -187,13 +164,24 @@ export function buildTimeline(inp: BuildInput): TimelineItem[] {
   const looseEdited = loose.map(apply);
 
   // ---- attach loose items to sessions ----
+  const hiddenEventIds = new Set(allSessions.filter((s) => s.hidden).map((s) => s.refs[0].id));
   const attachable = allSessions.filter((s) => !s.hidden && !residentIds.has(s.id));
   for (const it of looseEdited) {
     const o = ov.get(it.id);
+    // Issue #38: a captions run's session choice (Override.linkEvent). The label shows the choice, else the guess.
+    const isRun = it.kind === 'captions';
+    if (isRun) {
+      const link = resolveLink(it, o?.linkEvent, inp.events, hiddenEventIds);
+      if (link.event) it.linked = { session: summarize(link.event, inp.titlesJa), guess: link.guess };
+    }
     if (o?.attachTo === null) continue; // detached by the user
     let target: TimelineItem | undefined;
     if (o?.attachTo) target = attachable.find((s) => s.id === o.attachTo);
-    else {
+    else if (isRun && o?.linkEvent === null) continue; // "no session" stops the automatic attachment too
+    else if (isRun && it.linked && !it.linked.guess) {
+      // A chosen session wins: the run sits on its card when that session is on the timeline, otherwise it stays loose.
+      target = attachable.find((s) => s.id === `session:${it.linked!.session.eventId}`);
+    } else {
       const cands = attachable.map((s) => ({ id: s.id, start: s.start, end: s.end, placeId: s.placeId, keynote: keynoteIds.has(s.id) }));
       const id = pickSession({ start: it.start, end: it.end, placeId: it.placeId, span: isOpKind(it.kind) }, cands);
       target = attachable.find((s) => s.id === id);

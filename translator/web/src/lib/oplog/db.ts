@@ -1,5 +1,6 @@
 import { MAX_OPS, MAX_TEXT_BYTES, type CaptionSummary, type CaptionText, type OpRecord } from './types';
 import { putMissingIn } from '../idbUtil';
+import { dropTextMeta } from './textMeta';
 
 /**
  * Own IndexedDB for the operation log. Not a store in the shared `retranslate` (v4): the main app and the /voice/
@@ -56,7 +57,7 @@ export const putText = (t: CaptionText) => run('texts', 'readwrite', (s) => {
     const old = g.result as CaptionText | undefined;
     s.put(old?.summary && !t.summary ? { ...t, summary: old.summary } : t);
   };
-});
+}).finally(() => dropTextMeta([t.id]));
 /** Issue #30: adds or replaces the summary of one run (creates the text row, with no lines yet, when the run has none). */
 export const putSummary = (id: string, at: number, summary: CaptionSummary) => run('texts', 'readwrite', (s) => {
   const g = s.get(id);
@@ -64,20 +65,22 @@ export const putSummary = (id: string, at: number, summary: CaptionSummary) => r
     const old = g.result as CaptionText | undefined;
     s.put({ id, at: old?.at ?? at, lines: old?.lines ?? [], bytes: old?.bytes ?? 0, summary });
   };
-});
+}).finally(() => dropTextMeta([id]));
 
 /** Deletes records and their caption text. */
 export async function deleteOpIds(ids: string[]) {
   if (!ids.length) return;
   await run('ops', 'readwrite', (s) => ids.forEach((id) => s.delete(id)));
   await run('texts', 'readwrite', (s) => ids.forEach((id) => s.delete(id)));
+  dropTextMeta(ids);
 }
 
 export async function deleteAllOps() {
   await run('ops', 'readwrite', (s) => void s.clear());
   await run('texts', 'readwrite', (s) => void s.clear());
+  dropTextMeta();
 }
-export const deleteAllTexts = () => run('texts', 'readwrite', (s) => void s.clear());
+export const deleteAllTexts = () => run('texts', 'readwrite', (s) => void s.clear()).finally(() => dropTextMeta());
 
 /** Keeps the newest MAX_OPS records and MAX_TEXT_BYTES of caption text. Oldest go first. */
 export async function prune() {
@@ -103,6 +106,7 @@ export async function prune() {
     old.push(t.id);
   }
   await run('texts', 'readwrite', (s) => old.forEach((id) => s.delete(id)));
+  dropTextMeta(old);
 }
 
 export interface OplogUsage {
@@ -131,5 +135,6 @@ export async function restoreOplogDb(d: { ops?: OpRecord[]; texts?: CaptionText[
     await run(store, 'readwrite', (s) => void (c = putMissingIn(s, rows, 'id')));
     added += c.added;
   }
+  dropTextMeta();
   return added;
 }

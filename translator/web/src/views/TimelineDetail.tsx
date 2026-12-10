@@ -27,6 +27,8 @@ import { groupIndex, photoGroups } from '../lib/timeline/photoGroups';
 import { isOpKind, type TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
 import { OpDetail } from './TimelineOps';
+import { MakeSummary } from './TimelineSummary';
+import { ConvBody } from './TimelineConv';
 import { KIND_ICON, StatusBadge, ZoomPhoto, kindName, AppIcon, useObjectUrl } from './TimelineParts';
 
 interface Props {
@@ -202,7 +204,11 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
       )}
       {item.kind !== 'session' && item.evidence.length > 0 && <Text size="sm" color="secondary" textWrap="pretty">{`根拠: ${item.evidence.map((e) => EVIDENCE[e] ?? e).join('、')}`}</Text>}
 
-      {item.ops && <OpDetail item={item} onOpen={onOpen} />}
+      {!readOnly && data && (item.kind === 'conv' || item.kind === 'captions') && <MakeSummary item={item} data={data} onChanged={onChanged} />}
+      {!readOnly && data && (item.kind === 'conv' || item.kind === 'translate') && (
+        <ConvBody convIds={item.kind === 'conv' ? item.refs.filter((r) => r.type === 'conv').map((r) => r.id) : ((item.ops?.[0]?.data as { convIds?: string[] } | undefined)?.convIds ?? [])} convs={data.convs} />
+      )}
+      {item.ops && <OpDetail item={item} onOpen={onOpen} onChanged={onChanged} photoOf={photoSrc} atOf={(id) => data?.entries.get(id.replace(/^entry:/, ''))?.at} />}
 
       {item.kind === 'session' && !readOnly && (
         <section className="tl-section" aria-label="AI による要約" data-testid="tl-ai">
@@ -231,7 +237,7 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
 
       {group && (
         <section className="tl-section" aria-label="この写真グループ" data-testid="tl-group">
-          <Heading level={4}>{`写真 ${group.members.length}枚`}</Heading>
+          <Heading level={4}>{`${group.members.length}枚の写真`}</Heading>
           {!readOnly && <Text size="sm" color="secondary" textWrap="pretty">代表にした写真が、タイムラインに表示されます。</Text>}
           {group.members.map((m) => (
             <div className="tl-kidrow" key={m.id} data-testid="tl-group-photo" data-photo-id={m.id}>

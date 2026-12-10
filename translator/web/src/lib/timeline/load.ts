@@ -3,7 +3,8 @@ import { backfillReco, backfillReports, type CachedPlanLike } from '../oplog/bac
 import { listOps } from '../oplog/log';
 import type { OpRecord } from '../oplog/types';
 import { listPlans, listUserEvents, loadBundled, type AppEvent } from '../events';
-import { listAskThreads, listCamShots, listConvSessions, type CamShot } from '../history';
+import { listAskThreads, listCamShots, listConvSessions, type CamShot, type ConvSession } from '../history';
+import { textMeta } from '../oplog/textMeta';
 import { toJpeg, blobToDataUrl } from '../image';
 import { buildTimeline } from './build';
 import { listFixes, listOverrides } from './locLog';
@@ -22,6 +23,12 @@ export interface TimelineData {
   entries: Map<string, Entry>;
   /** Blob for an item id (memo photos and camera shots). */
   blobs: Map<string, { full: Blob; thumb: Blob }>;
+  /** Conversation sessions by id (already read for the timeline; the detail shows their utterances). */
+  convs: Map<string, ConvSession>;
+  /** Issue #38: a captions run's saved summary overview (Issue #30), by timeline item id. Only the overview is kept, not the text. */
+  summaries: Map<string, string>;
+  /** Captions op item id -> the first lines of the saved text (a short excerpt for the card). */
+  excerpts: Map<string, string>;
   catalogRetrievedAt?: string;
 }
 
@@ -40,7 +47,14 @@ export async function loadTimeline(now = Date.now()): Promise<TimelineData> {
   const blobs = new Map<string, { full: Blob; thumb: Blob }>();
   for (const e of entries) if (e.kind === 'photo' && e.photo) blobs.set(`entry:${e.id}`, { full: e.photo, thumb: e.photo });
   for (const c of camShots as CamShot[]) blobs.set(`cam:${c.id}`, { full: c.image, thumb: c.thumb ?? c.image });
-  return { items, events, entries: new Map(entries.map((e) => [e.id, e])), fixes, overrides, gaps: timelineGaps(fixes), blobs, catalogRetrievedAt: bundled.retrievedAt };
+  const summaries = new Map<string, string>();
+  const excerpts = new Map<string, string>();
+  await Promise.all(live.filter((o) => o.kind === 'captions').map(async (o) => {
+    const m = await textMeta(o.id, o.updatedAt);
+    if (m.overview) summaries.set(`op:${o.id}`, m.overview);
+    if (m.excerpt) excerpts.set(`op:${o.id}`, m.excerpt);
+  }));
+  return { items, events, convs: new Map(convSessions.map((c) => [c.id, c])), summaries, excerpts, entries: new Map(entries.map((e) => [e.id, e])), fixes, overrides, gaps: timelineGaps(fixes), blobs, catalogRetrievedAt: bundled.retrievedAt };
 }
 
 /** Photos for the exporters: JPEG data URLs with the long side limited to EXPORT_PHOTO_SIDE. */

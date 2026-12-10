@@ -1,3 +1,4 @@
+import { RunSessionLink } from './RunSessionLink';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
@@ -13,6 +14,8 @@ import type { AnnounceData, CaptionText, CaptionsData, RecoData, ReportData, Tra
 import { fmtTime } from '../lib/timeline/time';
 import type { TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
+import { CaptionsRunView } from './CaptionsRunView';
+import { ZoomPhoto, type PhotoSource } from './TimelineParts';
 
 const SPEED: Record<string, string> = { fast: '速さ優先', balanced: 'バランス', accurate: '正確さ優先' };
 const RESULT: Record<string, string> = { executed: '実行した', asked: '聞き返した', cancelled: '取り消した', failed: 'できなかった' };
@@ -25,12 +28,15 @@ const Facts = ({ rows }: { rows: [string, string | undefined][] }) => (
 );
 
 /** Detail of an operation-log item: what was done, the saved text where there is some, and a way back to the screen. */
-export function OpDetail({ item, onOpen }: { item: TimelineItem; onOpen?: (id: string) => void }) {
+/** `photoOf` and `atOf` give a linked photo item's thumbnail and shutter time (Issue #38: the captions detail shows them beside the lines). */
+export interface OpPhotos { photoOf?: (id: string) => PhotoSource | undefined; atOf?: (id: string) => number | undefined }
+
+export function OpDetail({ item, onOpen, onChanged, photoOf, atOf }: { item: TimelineItem; onOpen?: (id: string) => void; onChanged?: () => void | Promise<void> } & OpPhotos) {
   const r = item.ops?.[0];
   const showToast = useToast();
   if (!r) return null;
   const dur = `${minutesOf(item.end - item.start)} 分`;
-  if (item.kind === 'captions') return <CaptionsBody item={item} d={r.data as unknown as CaptionsData} id={r.id} dur={dur} recovered={!!r.recovered} onOpen={onOpen} />;
+  if (item.kind === 'captions') return <CaptionsBody item={item} d={r.data as unknown as CaptionsData} id={r.id} dur={dur} recovered={!!r.recovered} onOpen={onOpen} onChanged={onChanged} photoOf={photoOf} atOf={atOf} />;
   if (item.kind === 'announce') return <AnnounceBody item={item} d={r.data as unknown as AnnounceData} id={r.id} recovered={!!r.recovered} />;
   if (item.kind === 'translate') {
     const d = r.data as unknown as TranslateData;
@@ -108,36 +114,42 @@ export function OpDetail({ item, onOpen }: { item: TimelineItem; onOpen?: (id: s
   );
 }
 
-function CaptionsBody({ item, d, id, dur, recovered, onOpen }: { item: TimelineItem; d: CaptionsData; id: string; dur: string; recovered: boolean; onOpen?: (id: string) => void }) {
+function CaptionsBody({ item, d, id, dur, recovered, onOpen, onChanged, photoOf, atOf }: { item: TimelineItem; d: CaptionsData; id: string; dur: string; recovered: boolean; onOpen?: (id: string) => void; onChanged?: () => void | Promise<void> } & OpPhotos) {
   const [text, setText] = useState<CaptionText | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
     void getCaptionText(id).then((t) => alive && setText(t ?? null), () => alive && setText(null));
     return () => { alive = false; };
   }, [id]);
+  const runPhotos = (item.links ?? []).flatMap((lid) => {
+    const src = photoOf?.(lid);
+    const at = atOf?.(lid);
+    return src && at !== undefined ? [{ id: lid, at, node: <ZoomPhoto src={src} alt={`${fmtTime(at)} の写真`} className="cap-run-img" /> }] : [];
+  });
   return (
     <section className="tl-section" data-testid="tl-op-captions">
-      <Facts rows={[['時間', dur], ['字幕の行数', `${d.lines} 行`], ['AR カメラ', d.ar ? '使った' : '使わなかった'], ['写真', item.links?.length ? `${item.links.length} 枚` : undefined], ['終わり方', recovered ? '途中で中断 (最後の保存時刻まで)' : undefined]]} />
+      <Facts rows={[['時間', dur], ['字幕の行数', `${d.lines} 行`], ['AR カメラ', d.ar ? '使った' : '使わなかった'], ['撮影', item.links?.length ? `${item.links.length} 枚` : undefined], ['終わり方', recovered ? '途中で中断 (最後の保存時刻まで)' : undefined]]} />
       {readSummary(text?.summary) && (
         <div className="tl-optext" data-testid="tl-op-summary">
           <Heading level={4}>要約</Heading>
           <SummaryBody s={readSummary(text?.summary)!} />
         </div>
       )}
-      {text === undefined ? null : text && text.lines.length > 0 ? (
-        <div className="tl-optext" data-testid="tl-op-text">
-          <Heading level={4}>字幕の本文</Heading>
-          {text.lines.map((l) => (
-            <div key={`${l.at}-${l.en}`} className="tl-opcmd">
-              <Text size="sm" textWrap="pretty">{l.ja || '…'}</Text>
-              <Text size="sm" color="secondary" textWrap="pretty">{l.en}</Text>
+      {text === undefined ? null : (
+        <>
+          {(text?.lines.length || runPhotos.length > 0) ? (
+            <div className="tl-optext">
+              {!!text?.lines.length && <Heading level={4}>字幕の本文</Heading>}
+              <CaptionsRunView lines={text?.lines ?? []} photos={runPhotos} ids={{ photos: 'tl-op-photos', lines: 'tl-op-text', line: 'tl-op-line' }} />
             </div>
-          ))}
-        </div>
-      ) : (
-        <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-op-notext">字幕の本文は保存されていません (データ管理で本文の保存を切り替えられます)。</Text>
+          ) : null}
+          {!text?.lines.length && (
+            <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-op-notext">字幕の本文は保存されていません (データ管理で本文の保存を切り替えられます)。</Text>
+          )}
+        </>
       )}
-      {item.links?.map((lid, i) => <Button key={lid} label={`字幕中の写真 ${i + 1} を開く`} icon={iconEl('camera')} onClick={() => onOpen?.(lid)} data-testid="tl-op-open-photo" />)}
+      <RunSessionLink runId={id} start={item.start} end={item.end} onChanged={onChanged} />
+      {item.links?.map((lid) => <Button key={lid} label={`${fmtTime(atOf?.(lid) ?? item.start)} の写真の詳細`} icon={iconEl('camera')} onClick={() => onOpen?.(lid)} data-testid="tl-op-open-photo" />)}
       <Button label="字幕を開く" icon={iconEl('captions')} onClick={() => openTab('subs')} data-testid="tl-op-open-subs" />
       <Text size="sm" color="secondary" textWrap="pretty">{`${fmtTime(item.start)} 開始。音声は保存していません。`}</Text>
     </section>

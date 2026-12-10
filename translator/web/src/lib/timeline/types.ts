@@ -67,6 +67,8 @@ export interface TimelineItem {
   cover?: boolean;
   /** Operation-log records behind this item (one, or the commands of a voice group). */
   ops?: OpRecord[];
+  /** Captions only (Issue #38): the session the run belongs to. guess = chosen by nobody, shown as 「推定」. Absent when none. */
+  linked?: { session: SessionSummary; guess: boolean };
   /** Other timeline items this one points to (e.g. the memo a voice command saved). */
   links?: string[];
 }
@@ -95,5 +97,8 @@ export interface Override {
   end?: number;
   /** string: force-attach to that session item id. null: detach from any session. */
   attachTo?: string | null;
+  /** Captions runs only (Issue #38): the catalog event id the owner chose for the run, null = "no session" (also stops the
+   * guess). Absent = automatic. An id no longer in the catalog behaves as absent. Additive; old data and old app versions ignore it. */
+  linkEvent?: string | null;
   manual?: { title: string; placeId?: string; text?: string; start: number; end: number };
 }

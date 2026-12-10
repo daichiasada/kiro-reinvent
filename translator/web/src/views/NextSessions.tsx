@@ -10,6 +10,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type AppEvent, type Plan, deletePlan, endMs, listPlans, listUserEvents, loadBundled, nextPlan, openTab, savePlan } from '../lib/events';
 import { laDate } from '../lib/eventsParse';
+import { listOverrides } from '../lib/timeline/locLog';
 import {
   type NextCand, type NextPick, MIN_CHARS, NEXT_DISCLOSURE, buildPool, captionExcerpt, dayLabel, findKeynote, formatOf, nextDays, nextKey, ruleNext, whenText,
 } from '../lib/nextSessions';
@@ -56,20 +57,23 @@ export function NextSessions({ rec, lines, onBack }: { rec: OpRecord; lines: Cap
   const [retry, setRetry] = useState(0);
   /** When nothing is upcoming (late at night, or after the conference): search from the end of the run, ended sessions included (to watch the recordings). */
   const [past, setPast] = useState(false);
+  /** Issue #38: the session the owner linked this run to (Override.linkEvent); undefined = automatic. */
+  const [link, setLink] = useState<string | null | undefined>(undefined);
   const runEnd = Math.max(rec.end ?? rec.updatedAt, rec.at);
   const ex = useMemo(() => captionExcerpt(lines), [lines]);
   // Sessions from when the captions stopped, or from now when that is later (the run is being read afterwards).
   const now = useMemo(() => Date.now(), []);
   const from = past ? runEnd : Math.max(now, runEnd);
-  const keynote = useMemo(() => (events ? findKeynote(events, rec.at, runEnd) : undefined), [events, rec.at, runEnd]);
+  const keynote = useMemo(() => (events ? findKeynote(events, rec.at, runEnd, link) : undefined), [events, rec.at, runEnd, link]);
   const days = useMemo(() => nextDays(from), [from]);
   const plansRef = useRef(plans);
   plansRef.current = plans;
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([loadBundled(), listUserEvents(), listPlans()]).then(([b, u, p]) => {
+    void Promise.all([loadBundled(), listUserEvents(), listPlans(), listOverrides().catch(() => [])]).then(([b, u, p, ovs]) => {
       if (!alive) return;
+      setLink(ovs.find((o) => o.id === `op:${rec.id}`)?.linkEvent);
       setEvents([...b.events, ...u]);
       setPlans(new Map(p.map((x) => [x.eventId, x])));
     }).catch(() => alive && setLoadFailed(true));

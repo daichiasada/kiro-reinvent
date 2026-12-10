@@ -27,6 +27,7 @@ import { TimelineExport } from './TimelineExport';
 import { TimelineReport } from './TimelineReport';
 import { TimelineShare } from './TimelineShare';
 import { KIND_ICON, StatusBadge, ThumbGrid, TimeCol, ZoomPhoto, kindName, AppIcon, type PhotoSource } from './TimelineParts';
+import { SummaryBatch } from './TimelineSummary';
 import './place.css';
 import './timeline.css';
 
@@ -104,8 +105,11 @@ export function TimelineView() {
     return b ? { blob: b.thumb, small: b.thumb !== b.full, full: b.full } : undefined;
   }, [data, imported]);
 
+  const convTitled = (it: TimelineItem) => !!data?.convs.get(it.refs.find((r) => r.type === 'conv')?.id ?? '')?.title;
   const spanDays = !!place && allDays;
   const dayItems = useMemo(() => (all ?? []).filter((i) => (spanDays || dayKey(i.start) === day) && (showHidden || !i.hidden) && (showOps || !isOpKind(i.kind)) && (!place || venueMatches(i.placeId, place))), [all, day, showHidden, showOps, place, spanDays]);
+  // 要約のないものをまとめて作る: the shown day (or the place's whole span), whatever the filters; hidden items are left out.
+  const batchItems = useMemo(() => (all ?? []).filter((i) => !i.hidden && (spanDays || dayKey(i.start) === day) && (!place || venueMatches(i.placeId, place))), [all, day, place, spanDays]);
   const hiddenCount = useMemo(() => (all ?? []).filter((i) => (spanDays || dayKey(i.start) === day) && i.hidden && (!place || venueMatches(i.placeId, place))).length, [all, day, place, spanDays]);
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -114,12 +118,22 @@ export function TimelineView() {
   }, [dayItems]);
 
   const groups = useMemo(() => groupIndex(photoGroups(all ?? [])), [all]);
+  const byId = useMemo(() => new Map((all ?? []).map((i) => [i.id, i])), [all]);
+  // With the operation log shown, a captions run owns its photos (they appear as thumbnails in its card), so they are not also loose rows.
+  // Same test as runThumbs: a hidden or blob-less photo is not drawn by the run, so it keeps its own row.
+  // Only the 全部/セッション views merge; the 写真 filter always lists every photo, and without the log nothing is merged.
+  const runOwned = useMemo(() => {
+    const own = new Set<string>();
+    if (!showOps) return own;
+    for (const i of dayItems) if (i.kind === 'captions') for (const l of i.links ?? []) { const p = byId.get(l); if (p?.kind === 'photo' && !p.hidden && photoOf(l)) own.add(l); }
+    return own;
+  }, [dayItems, showOps, byId, photoOf]);
 
   const rows = useMemo(() => {
     const kinds = FILTERS.find((f) => f.id === filter)!.kinds;
     // Photos, memos and so on sit inside their session unless the filter asks for exactly those items.
     if (filter === 'all' || filter === 'session') {
-      const nodes = nest(dayItems);
+      const nodes = nest(runOwned.size ? dayItems.filter((i) => !runOwned.has(i.id)) : dayItems);
       if (filter === 'session') return nodes.filter((n) => n.item.kind === 'session');
       // A burst of unattached photos is one row (its first photo); the others stay reachable from its detail.
       const seen = new Set<string>();
@@ -132,7 +146,7 @@ export function TimelineView() {
       });
     }
     return dayItems.filter((i) => kinds.includes(i.kind)).map((item) => ({ item, children: [] as TimelineItem[] }));
-  }, [dayItems, filter, groups]);
+  }, [dayItems, filter, groups, runOwned]);
 
   useEffect(() => setLimit(PAGE), [day, filter]);
 
@@ -225,6 +239,7 @@ export function TimelineView() {
         {!imported && <ToggleButton label="操作の記録を表示" icon={iconEl('history')} isPressed={showOps} onPressedChange={(v) => { setShowOps(v); setShowOpsPref(v); if (!v && FILTERS.find((f) => f.id === filter)!.kinds.some(isOpKind)) setFilter('all'); }} data-testid="tl-show-ops" />}
         {hiddenCount > 0 && <ToggleButton label={`非表示 ${hiddenCount} 件を表示`} isPressed={showHidden} onPressedChange={setShowHidden} data-testid="tl-show-hidden" />}
       </div>
+      {!imported && data && <SummaryBatch items={batchItems} data={data} scope={spanDays ? `${placeById(place!)?.name ?? place} の全期間` : fmtDay(day)} onChanged={reload} />}
       {!imported && <RecordSwitch />}
 
       {shown.length === 0 && (
@@ -247,6 +262,10 @@ export function TimelineView() {
             if (inGroup || photoOf(sh.id)) photoKids.push({ c: sh, g: inGroup ? g : undefined });
             else textKids.push(c);
           }
+          // Photos of a captions run (the row itself or one inside a session), in shutter order, as thumbnails at their times.
+          const runThumbs = showOps ? [item, ...children].filter((c) => c.kind === 'captions')
+            .flatMap((c) => (c.links ?? []).flatMap((l) => { const p = byId.get(l); return p && p.kind === 'photo' && !p.hidden && photoOf(l) ? [{ id: l, at: p.start }] : []; }))
+            .sort((a, b) => a.at - b.at) : [];
           return (
           <Fragment key={item.id}>
           {spanDays && (idx === 0 || dayKey(shown[idx - 1].item.start) !== dayKey(item.start)) && (
@@ -271,7 +290,11 @@ export function TimelineView() {
                         <StatusBadge item={item} />
                         {item.hidden && <Text size="sm" color="secondary">非表示</Text>}
                       </span>
-                      <Text weight="semibold" textWrap="pretty" className="tl-title">{item.title}</Text>
+                      <Text weight="semibold" textWrap="pretty" className="tl-title" data-testid={item.kind === 'conv' && convTitled(item) ? 'tl-summary' : undefined}>{item.title}</Text>
+                      {item.kind === 'conv' && !imported && data && !convTitled(item) && <Text size="sm" color="secondary" className="tl-summary-none" data-testid="tl-summary-none">要約なし</Text>}
+                      {item.kind === 'captions' && data?.excerpts.get(item.id) && <Text size="sm" color="secondary" className="tl-summary-clamp" data-testid="tl-excerpt">{data.excerpts.get(item.id)}</Text>}
+                      {item.kind === 'captions' && data?.summaries.get(item.id) && <Text size="sm" textWrap="pretty" className="tl-summary-clamp" data-testid="tl-summary">{data.summaries.get(item.id)}</Text>}
+                      {item.linked && <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-linked">{`セッション: ${item.linked.session.titleJa ?? item.linked.session.title}${item.linked.guess ? ' (推定)' : ''}`}</Text>}
                       {item.session && <Text size="sm" color="secondary" textWrap="pretty">{[item.session.code, item.session.levelLabel, item.session.typeLabel].filter(Boolean).join(' / ')}</Text>}
                       {(item.placeName !== item.title || item.session?.room) && (item.placeName || item.session?.room) && <Text size="sm" color="secondary" textWrap="pretty">{[item.placeName === item.title ? '' : item.placeName, item.session?.room].filter(Boolean).join(' / ')}</Text>}
                       {item.text && item.kind !== 'session' && item.text !== item.title && <Text size="sm" textWrap="pretty" className="tl-text">{item.text}</Text>}
@@ -290,8 +313,18 @@ export function TimelineView() {
                   )}
                 </button>
                 {/* Photos sit beside the card button, not in it: a zoom badge is a button and buttons cannot nest. */}
-                {(burstOf(item) || photoOf(item.id) || photoKids.length > 0) && (
+                {(burstOf(item) || photoOf(item.id) || photoKids.length > 0 || runThumbs.length > 0) && (
                   <div className="tl-media">
+                    {runThumbs.length > 0 && (
+                      <span className="tl-runphotos" data-testid="tl-run-photos">
+                        {runThumbs.map((p) => (
+                          <span key={p.id} className="tl-runphoto" data-testid="tl-run-photo">
+                            <ZoomPhoto src={photoOf(p.id)} alt={`${fmtTime(p.at)} の写真`} className="tl-kid-photo" />
+                            <Text size="sm" color="secondary">{fmtTime(p.at)}</Text>
+                          </span>
+                        ))}
+                      </span>
+                    )}
                     {burstOf(item)
                       ? <ThumbGrid members={burstOf(item)!.members} cover={burstOf(item)!.cover} photoOf={photoOf} coverClass="tl-photo" />
                       : photoOf(item.id) && <span className="tl-grid" data-testid="tl-grid"><ZoomPhoto src={photoOf(item.id)} alt={`${fmtTime(item.start)} の写真`} className="tl-photo" frameClass="tl-zf" /></span>}

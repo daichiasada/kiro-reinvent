@@ -85,5 +85,32 @@ ok(!D.needsUpload(ko, D.blobStamp(5000, 1), { blobs: { [ko]: 5000 }, blobStamps:
   ok(!/handson\.(labs|shots)/i.test(mcp), 'the MCP reader exposes no hands-on rows (only the hasHandson flag)');
 }
 
+// Issue #38: Override.linkEvent (an id, or null = "no session") must survive the backup file (JSON) and the restore path of the
+// overrides store (restoreTimelineDb -> putMissingIn, whole rows, never overwriting). A mock object store stands in for IndexedDB.
+{
+  const bi = await rolldown({ input: join(root, 'src/lib/idbUtil.ts'), platform: 'node', logLevel: 'silent' });
+  await bi.write({ file: join(dir, 'idbUtil.mjs'), format: 'esm' });
+  const { putMissingIn } = await import(pathToFileURL(join(dir, 'idbUtil.mjs')).href);
+  const rows = new Map([['op:keep', { id: 'op:keep', linkEvent: 'device-value' }]]);
+  const store = {
+    getAllKeys() { const r = { result: [...rows.keys()] }; queueMicrotask(() => r.onsuccess()); return r; },
+    put(v) { rows.set(v.id, structuredClone(v)); },
+  };
+  const dump = [
+    { id: 'op:a', linkEvent: 'sess-1' },
+    { id: 'op:b', linkEvent: null },
+    { id: 'op:c', hidden: true },
+    { id: 'op:keep', linkEvent: 'backup-value' },
+  ];
+  const fromFile = JSON.parse(JSON.stringify(dump)); // the backup file is JSON
+  const c = putMissingIn(store, fromFile, 'id');
+  await new Promise((r) => setTimeout(r, 0));
+  ok(c.added === 3, `overrides restore adds the 3 missing rows, got ${c.added}`);
+  ok(rows.get('op:a').linkEvent === 'sess-1', 'linkEvent id round-trips');
+  ok(rows.get('op:b') && 'linkEvent' in rows.get('op:b') && rows.get('op:b').linkEvent === null, 'linkEvent null ("no session") round-trips as null, not undefined');
+  ok(!('linkEvent' in rows.get('op:c')), 'a row without linkEvent (automatic) stays without it');
+  ok(rows.get('op:keep').linkEvent === 'device-value', 'restore never overwrites the device row');
+}
+
 if (failures) { console.error(`${failures} backup check(s) failed`); process.exit(1); }
 console.log('backup-check: ok');

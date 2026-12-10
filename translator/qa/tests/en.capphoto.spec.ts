@@ -68,7 +68,7 @@ test('US134 字幕中に写真を撮ると、字幕は続き、写真が字幕�
   await goTab(page, 'timeline');
   await page.getByTestId('tl-filter-usage').click();
   const item = page.getByTestId('tl-item').filter({ hasText: '字幕で聞いた' }).first();
-  await expect(item).toContainText('写真 2 枚');
+  await expect(item.getByTestId('tl-run-photo')).toHaveCount(2);
   await item.getByRole('button').first().click();
   await expect(page.getByTestId('tl-op-open-photo')).toHaveCount(2);
   await shot(page, '134-cap-photo-timeline');

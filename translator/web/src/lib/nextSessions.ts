@@ -92,7 +92,13 @@ export function captionExcerpt(lines: CaptionLine[], max = EXCERPT_MAX): Excerpt
 
 // ---------- keynote link ----------
 /** The keynote a captions run belongs to: the one whose time (with 30 minutes of margin) overlaps the run most. */
-export function findKeynote(events: AppEvent[], runAt: number, runEnd: number): AppEvent | undefined {
+export function findKeynote(events: AppEvent[], runAt: number, runEnd: number, link?: string | null): AppEvent | undefined {
+  // Issue #38: the owner's session choice for the run wins. null or a non-keynote session = no keynote; an unknown id = ignored.
+  if (link === null) return undefined;
+  if (typeof link === 'string') {
+    const chosen = events.find((e) => e.id === link);
+    if (chosen) return chosen.type === 'keynote' ? chosen : undefined;
+  }
   const MARGIN = 30 * 60_000;
   const end = Math.max(runEnd, runAt);
   let best: AppEvent | undefined;

@@ -74,3 +74,19 @@
 .share-pv-body { display: flex; flex-direction: column; gap: 2px; white-space: pre-wrap; }
 .share-pv-body.is-clamped { max-height: 4.2em; overflow: hidden; }
 .share-md-url { overflow-wrap: anywhere; }
+
+/* Issue #38 item 5: conversation contents in the detail, and the summary line on the card. */
+.tl-conv { display: flex; flex-direction: column; gap: var(--spacing-2); }
+.tl-conv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--spacing-2); }
+.tl-utt { display: flex; flex-direction: column; gap: var(--spacing-0-5); padding: var(--spacing-2); border-radius: var(--radius-container); border: var(--border-width, 1px) solid var(--color-border); content-visibility: auto; contain-intrinsic-size: auto 4.5rem; overflow-wrap: anywhere; }
+.tl-utt.me { border-inline-start: 3px solid var(--color-accent); }
+.tl-summary-none { font-style: italic; }
+.tl-summary-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Photos of a captions run: thumbnails with their shutter time, in one wrapping row (Issue #38 item 5b). */
+.tl-runphotos { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
+.tl-runphoto { display: inline-flex; flex-direction: column; align-items: center; gap: var(--spacing-0-5); }
+
+/* Issue #38 item 5a: 要約を作る / まとめて作る */
+.tl-batch { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-1-5); }
+.tl-mksum-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); }

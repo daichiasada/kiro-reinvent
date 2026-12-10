@@ -16,6 +16,7 @@ const entryFile = join(dir, 'entry.ts');
   `export * from '${lib}/timeline/stays.ts';`,
   `export * from '${lib}/timeline/build.ts';`,
   `export * from '${lib}/timeline/sessions.ts';`,
+  `export * from '${lib}/timeline/sessionLink.ts';`,
   `export * from '${lib}/timeline/export.ts';`,
   `export * from '${lib}/timeline/aiFacts.ts';`,
   `export * from '${lib}/timeline/link.ts';`,
@@ -468,6 +469,38 @@ ok(!covB.find((i) => i.id === 'entry:m-in').cover, 'cover on a memo is ignored')
   ok(days.length > 150 && day.length > 100 && idx === day.length >> 1 && Array.isArray(built) && Array.isArray(gaps), '50k fixes: day list and day track are right');
   ok(ms < 3000, `50k fixes: days + day + build + gaps in ${Math.round(ms)} ms (< 3000)`);
   console.log(`perf 50k fixes: ${Math.round(ms)} ms`);
+}
+
+// ---- Issue #38 5b: a captions run's session link (Override.linkEvent) ----
+{
+  const key = ev({ code: 'KEY002', id: 'key', type: 'keynote', start: '2026-11-30T08:30:00-08:00', end: '2026-11-30T10:45:00-08:00' });
+  const talk = ev({ code: 'BIZ201', id: 'talk', start: '2026-11-30T09:00:00-08:00', end: '2026-11-30T10:00:00-08:00' });
+  const late = ev({ code: 'DEV301', id: 'late', start: '2026-11-30T14:00:00-08:00', end: '2026-11-30T15:00:00-08:00' });
+  const next = ev({ code: 'DEV302', id: 'nextday', start: '2026-12-01T09:00:00-08:00', end: '2026-12-01T10:00:00-08:00' });
+  const evs = [key, talk, late, next];
+  const op = { id: 'r1', kind: 'captions', at: at('2026-11-30T09:10:00-08:00'), end: at('2026-11-30T09:40:00-08:00'), updatedAt: at('2026-11-30T09:40:00-08:00'), done: true, v: 1, data: { lines: 5, ar: false, textSaved: true } };
+  const b = { now, events: evs, reports: [], entries: [], convSessions: [], camShots: [], askThreads: [], fixes: [], ops: [op], plans: [{ eventId: 'key', status: 'planned' }, { eventId: 'talk', status: 'planned' }, { eventId: 'late', status: 'planned' }] };
+  const get = (overrides, o = b) => T.buildTimeline({ ...o, overrides }).find((i) => i.id === 'op:r1');
+  const g = get([]);
+  eq([g.linked?.session.eventId, g.linked?.guess, g.sessionId], ['key', true, 'session:key'], 'run: guess is the keynote (overlap tie, keynote first), shown as a guess');
+  const m = get([{ id: 'op:r1', linkEvent: 'late' }]);
+  eq([m.linked?.session.eventId, m.linked?.guess, m.sessionId], ['late', false, 'session:late'], 'run: linkEvent wins over the guess, attaches to the chosen planned session');
+  const un = get([{ id: 'op:r1', linkEvent: 'nextday' }]);
+  eq([un.linked?.session.eventId, un.linked?.guess, un.sessionId], ['nextday', false, undefined], 'run: chosen session that is not planned: label only, not attached to the guessed session');
+  const nl = get([{ id: 'op:r1', linkEvent: null }]);
+  eq([nl.linked, nl.sessionId], [undefined, undefined], 'run: linkEvent null detaches (no label, no automatic attach)');
+  const unk = get([{ id: 'op:r1', linkEvent: 'gone' }]);
+  eq([unk.linked?.session.eventId, unk.linked?.guess, unk.sessionId], ['key', true, 'session:key'], 'run: unknown event id falls back to the guess');
+  eq(get([{ id: 'op:r1', linkEvent: 'late' }, { id: 'session:key', hidden: true }]).linked?.session.eventId, 'late', 'run: choice kept when the guessed session is hidden');
+  const hg = get([{ id: 'session:key', hidden: true }]);
+  eq([hg.linked?.session.eventId, hg.sessionId], ['talk', 'session:talk'], 'run: a hidden session is not guessed');
+  ok(!('linked' in T.buildTimeline({ ...b, overrides: [{ id: 'op:r1', linkEvent: 'late' }] }).find((i) => i.id === 'session:late')), 'link does not add fields to the session row');
+  eq(T.resolveLink({ start: op.at, end: op.end }, undefined, evs).event?.id, 'key', 'resolveLink: guess without override');
+  eq(T.suggestEvents({ start: op.at, end: op.end }, evs).map((e) => e.id), ['key', 'talk', 'late'], 'suggestEvents: overlapping first (keynote first), then the rest of that day; other days excluded');
+  eq(T.suggestEvents({ start: op.at, end: op.end }, evs, 'dev30').map((e) => e.id), ['late'], 'suggestEvents: query on the same day by code');
+  eq(T.suggestEvents({ start: op.at, end: op.end }, [{ ...key, id: 'swag', type: 'other', start: '2026-11-30T07:30:00-08:00', end: '2026-11-30T19:30:00-08:00' }]), [], 'suggestEvents: resident listings are never offered');
+  const old = JSON.parse(JSON.stringify([{ id: 'op:r1', hidden: false }]));
+  eq(get(old).linked?.guess, true, 'old override without linkEvent behaves as before');
 }
 
 if (failures) process.exit(1);

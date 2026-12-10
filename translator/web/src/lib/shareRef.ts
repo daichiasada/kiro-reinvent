@@ -95,6 +95,12 @@ export function summaryCandidates(items: TimelineItem[], shareHiddenIds: Readonl
       const parent = byId.get(i.sessionId);
       if (!parent || blocked(parent)) return false;
     }
+    // Issue #38: a session the owner linked the run to (not a guess) follows the same rule even when the run is not
+    // attached to it (a hidden session is never an attach target) or lies outside its time.
+    if (i.linked && !i.linked.guess) {
+      const chosen = byId.get(`session:${i.linked.session.eventId}`);
+      if (chosen && blocked(chosen)) return false;
+    }
     // buildTimeline attaches an item only to a session that is not hidden and, when both have a place, at the same
     // venue; a run during a hidden session (or one the owner detached) has no sessionId. Its time still falls inside
     // that session, so any session around the start of the run that is blocked also blocks the summary.

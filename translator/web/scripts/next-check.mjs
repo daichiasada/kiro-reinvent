@@ -41,6 +41,10 @@ const key = events.find((e) => e.code === 'KEY003');
 const t = +new Date(key.start);
 eq(N.findKeynote(events, t + 5 * 60_000, t + 80 * 60_000)?.code, 'KEY003', 'run inside the keynote');
 eq(N.findKeynote(events, t - 20 * 60_000, t + 10 * 60_000)?.code, 'KEY003', 'run starting a bit early');
+eq(N.findKeynote(events, t + 5 * 60_000, t + 80 * 60_000, key.id)?.code, 'KEY003', 'link: chosen keynote');
+eq(N.findKeynote(events, t + 5 * 60_000, t + 80 * 60_000, null), undefined, 'link: null = no session, no keynote');
+eq(N.findKeynote(events, t + 5 * 60_000, t + 80 * 60_000, events.find((e) => e.type !== 'keynote').id), undefined, 'link: a non-keynote session is not a keynote');
+eq(N.findKeynote(events, t + 5 * 60_000, t + 80 * 60_000, 'gone')?.code, 'KEY003', 'link: unknown id falls back to the guess');
 eq(N.findKeynote(events, t + 12 * 3600_000, t + 13 * 3600_000), undefined, 'run hours later is not linked');
 
 // ---- pool ----
