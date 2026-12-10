@@ -3,8 +3,28 @@
 import assert from 'node:assert/strict';
 import { NO_ANSWER, SEARCH_FAILED, allowedUrl, enforceCitations, parseInput, runAsk, sourceAllowed, splitUnits, venuePassages, withVenueNotes, type AskEvent, type Passage } from '../../lambda/ask/pipeline';
 import { CLARIFY_TEXT, MEET_TIPS, VENUE, VENUE_URLS, boothSpecified, needsBoothClarification, searchVenue } from '../../lambda/ask/venue';
+import { answerInferenceConfigFor, inputTokensOf, modelProfile } from '../../lambda/ask/model';
 
 const P: Passage[] = [1, 2, 3].map((n) => ({ n, url: `https://docs.aws.amazon.com/p${n}`, title: `t${n}`, origin: 'docs', text: `text ${n}` }));
+
+// Model profiles: non-Ergo keeps the exact existing answer request; Ergo omits temperature and raises the budget.
+const NOVA = 'us.amazon.nova-2-lite-v1:0';
+const HAIKU = 'us.anthropic.claude-haiku-4-5-20251001-v1:0';
+const ERGO = 'us.amazon.ergo-1.0';
+assert.deepEqual(answerInferenceConfigFor(NOVA), { maxTokens: 900, temperature: 0.1 });
+assert.deepEqual(answerInferenceConfigFor(HAIKU), { maxTokens: 900, temperature: 0.1 });
+assert.deepEqual(answerInferenceConfigFor('global.amazon.ergo-1.0'), { maxTokens: 16000 });
+assert.deepEqual(answerInferenceConfigFor(ERGO), { maxTokens: 16000 });
+assert.ok(!('temperature' in answerInferenceConfigFor(ERGO)));
+assert.equal(modelProfile(ERGO).temperature, false);
+assert.equal(modelProfile(ERGO).maxOutputTokens, 16000);
+assert.equal(modelProfile(ERGO).chatMaxTokens, 4000);
+assert.ok(modelProfile(ERGO).promptHint.includes('Think briefly'));
+assert.equal(modelProfile(HAIKU).promptHint, '');
+// Cache tokens count as input (Ergo reports inputTokens near 0 and the prompt in cache read/write).
+assert.equal(inputTokensOf({ inputTokens: 4, cacheReadInputTokens: 100, cacheWriteInputTokens: 20 }), 124);
+assert.equal(inputTokensOf({ inputTokens: 7 }), 7);
+assert.equal(inputTokensOf(undefined), 0);
 
 // Input validation
 assert.equal(typeof parseInput({}), 'string');

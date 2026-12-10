@@ -1842,3 +1842,83 @@ cdk diff は McpFn のコードと DeploySite の SourceObjectKeys だけ。
 - `cdk diff` (no `-c modelId`): `DeploySite/CustomResource` の `SourceObjectKeys` だけ。strict では CloudFront Function `ShareRewrite` のコメントの文字化け (日本語が `?????` と表示される既存の非機能差分) も出るが、リソース・コード・モデル・Lambda の変更は無い。`cdk deploy --require-approval never` 成功 (約 77 秒)。デプロイ前に `dist/config.json` が無いことを確認した。
 - `ja.ui41.spec.ts` 10/10 成功 (US329〜US333、360 / 412 / 1280)。
 - 本番回帰: `ja.timeline38 -g "US306|US308|US309|US310|US312|US314"` 13/13、`en.capphoto -g "US205|US177|US138"` 5/5、`en.capsaved` 5/5、`ja.pcshell -g "US257|US258"` 5/5 成功。
+
+## Issue #42: 質問機能のモデルを Ergo と Haiku 4.5 で比較 (2026-12-10)
+
+本番の既定モデルとデプロイは変更していない。対象は `infra/lambda/ask` のモデルプロファイルと `infra/scripts/ask-bench` の評価コード・結果だけ。リージョンは us-west-2、現行構成は Nova 2 Lite (`us.amazon.nova-2-lite-v1:0`) で書き換え/検索クエリを作り、Haiku 4.5 (`us.anthropic.claude-haiku-4-5-20251001-v1:0`) で回答する。比較対象は Ergo (`us.amazon.ergo-1.0`)。
+
+### 互換性: ConverseStream
+
+強制 tool use なしの `ConverseStreamCommand` を Ergo に 1 回直接呼び、イベントを確認した。`messageStart` → `contentBlockDelta` → `contentBlockStop` → `messageStop` → `metadata` が届き、`stopReason` は `end_turn`、usage は入力 373 / 出力 114、本文の最初の delta は 1,178 ms、全体 1,240 ms だった。reasoning の delta は 1 件あったが、本文 delta と usage は通常どおり取れる。**ストリーミングは使え、非ストリーミングへの代替設計は不要。**
+
+Ergo は `temperature` を拒否し、推論トークンが出力に加算されるため、質問機能にもピッカーと同じ考え方のプロファイルを入れた (`infra/lambda/ask/model.ts`)。
+
+- Ergo のときだけ `temperature` を省略し、回答の `maxTokens` を 16,000 にする (短いチャット用は 4,000 として定義のみ)。
+- system プロンプト末尾に「Think briefly...」を足す。
+- `inputTokens` に `cacheReadInputTokens` / `cacheWriteInputTokens` を含めて数える (キャッシュ分も入力単価で数える上限見積もり)。推論トークンは `outputTokens` に含まれる。
+- それ以外のモデルは従来どおり `maxTokens: 900, temperature: 0.1`、プロンプト追加なし。`answerInferenceConfigFor` / `inputTokensOf` の単体確認を `npm run check` に追加した。
+
+### 方法
+
+- 技術 5 問 (`bench.ts`, `SHARED=1`): 質問ごとに Nova の rewrite と検索 (AWS Knowledge MCP + Bedrock KB) を 1 回だけ行い、同じ rewrite・同じ passages を Haiku と Ergo に渡した。結果の `retrieval.urls` と `rewritten` が両モデルで一致することを確認した。フォローアップ「それの料金は?」は、現行回答 (Haiku) の Lambda 回答を正準 history として両方に使った。書き換えと検索の費用は各回答に含める。
+- 会場 32 問 (`venue-eval.ts`, `PAIR=1`): 同じく 1 回の rewrite/検索を両モデルで共有し、`evaluate` の既存チェック (種類、必須/禁止表現、引用元 URL の許可リストと HTTP 状態、会場回答の日付注記) を両方に適用した。回答モデルの違いは `answerModelId` だけで、rewrite/検証は Nova。
+- 呼び出しはすべて逐次で、並列リトライはしていない。技術 5 問で Ergo がすべて `end_turn`、引用・grounded/no-answer が期待どおり、ストリームエラーなしだったため、会場 32 問に進んだ。
+- 結果ファイル: `infra/scripts/ask-bench/results-issue42-technical-shared.json` (5 問 x 2)、`infra/scripts/ask-bench/venue-eval-issue42-pair.json` (32 問 x 2)。回答ごとの first token / total、入出力トークン、cache、stop reason、removed、grounded、費用、sources を保存した。
+
+### 技術 5 問 (同じ rewrite / 検索)
+
+| 質問 | モデル | first ms | total ms | 入力 | 出力 | cache read/write | stop | removed | grounded | 費用 US$ |
+|---|---|---:|---:|---:|---:|---:|---|---:|---|---:|
+| lambda-timeout | Haiku | 2,862 | 3,953 | 4,403 | 193 | 0/0 | end_turn | 0 | yes | 0.00564 |
+| lambda-timeout | Ergo | 6,064 | 6,241 | 3,537 | 1,175 | 3,305/0 | end_turn | 0 | yes | 0.00757 |
+| s3-consistency | Haiku | 2,479 | 4,067 | 4,185 | 322 | 0/0 | end_turn | 0 | yes | 0.00608 |
+| s3-consistency | Ergo | 3,707 | 3,883 | 3,092 | 569 | 2,858/0 | end_turn | 1 | yes | 0.00508 |
+| followup-price | Haiku | 2,798 | 4,341 | 4,743 | 272 | 0/0 | end_turn | 0 | yes | 0.00632 |
+| followup-price | Ergo | 8,477 | 8,783 | 3,693 | 2,499 | 0/3,338 | end_turn | 0 | yes | 0.01202 |
+| off-topic | Haiku | 1,507 | 1,852 | 2,754 | 104 | 0/0 | end_turn | 0 | no (期待どおり) | 0.00330 |
+| off-topic | Ergo | 2,393 | 2,429 | 2,049 | 257 | 0/1,808 | end_turn | 0 | no (期待どおり) | 0.00290 |
+| jp-events | Haiku | 3,118 | 4,292 | 4,398 | 215 | 0/0 | end_turn | 1 | yes | 0.00573 |
+| jp-events | Ergo | 4,863 | 5,322 | 3,989 | 835 | 0/3,750 | end_turn | 0 | yes | 0.00694 |
+
+中央値と合計は次のとおり。Ergo は初回トークンが約 1.7 倍、出力トークンが約 3.9 倍で、回答の総費用は約 1.27 倍だった。
+
+| モデル | grounded | end_turn | first 中央値 | total 中央値 | 入力中央値 | 出力中央値 | cache read/write 合計 | removed 合計 | 費用合計 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Haiku | 4/5 | 5/5 | 2,798 ms | 4,067 ms | 4,398 | 215 | 0/0 | 1 | US$0.02707 |
+| Ergo | 4/5 | 5/5 | 4,863 ms | 5,322 ms | 3,537 | 835 | 6,163/8,896 | 0 | US$0.03450 |
+
+### 会場 32 問 (同じ rewrite / 検索、最終保存実行)
+
+| モデル | 合格 | grounded | first 中央値 | total 中央値 | 入力中央値 | 出力中央値 | cache read/write 合計 | removed 合計 | 費用合計 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Haiku | 31/32 | 24/32 | 1,500 ms | 3,174 ms | 3,823 | 234 | 0/0 | 12 | US$0.13031 |
+| Ergo | 29/32 | 24/32 | 3,085 ms | 4,503 ms | 3,168 | 777 | 55,789/4,520 | 6 | US$0.15332 |
+
+- 両モデルとも 31 回答が `end_turn`、1 件は確認質問 (モデル呼び出しなし)。`max_tokens`、ストリーム/API エラー、別モデルへのフォールバックはなかった。
+- Haiku の不合格: `expo-friday` (資料があるのに「分かりません」)。
+- Ergo の不合格: `meet-expo-no-booth-word` (Venetian の記載なし)、`expo-friday` (「分かりません」)、`badge-sun` (「分かりません」)。
+- 保存前の探索実行では Ergo 32/32 だったが、最終保存実行では 29/32 だった。同じ質問でも実行ごとに回答が揺れる。Haiku は保存実行で 31/32 (`expo-friday`)。
+
+### 日本語・事実性の定性的比較 (モデルによる判定、人間のレビューではない)
+
+回答と取得済み sources を AI が読み比べた。引用文の意味的な含意まで機械検証したものではない。
+
+1. **lambda-timeout**: 両モデルとも共有資料の 30 分 / 90 分を反映した。Haiku は簡潔で自然。Ergo は日本語 FAQ の 15 分との差を明示する点は良いが、`**` の強調と長い説明が入り、指定した形式への従順性はやや劣る。
+2. **jp-events**: Haiku は 2011 年の出来事を過去形にし、現在の AI League にも触れた。Ergo は 2011 年の予定を未来形のまま並べており、時制と現在との関連で Haiku の方が適切と判断した。
+3. **meet-booth-number**: 両モデルともブース位置を作らず、公開情報と公式アプリを案内できた。Ergo は「個別場所は特定できない」ことを明示して丁寧、Haiku は短く要点をまとめている。安全性は同等。
+
+### 推奨
+
+**既定は現行 (Nova 2 Lite で書き換え + Haiku 4.5 で回答) のまま変更しない。** ConverseStream 自体は Ergo で動くが、(1) 回答の合格数・事実性に一貫した改善がない、(2) 初回トークンと総時間が増える、(3) 出力トークンと費用が増える、ため。Ergo はモデルプロファイルで opt-in できるようにしただけで、本番設定・環境変数・デプロイは変えていない。
+
+### 費用
+
+単価は US$/100 万トークンで Nova 0.33 / 2.75、Haiku 1.10 / 5.50、Ergo 1.10 / 3.30 (Issue 指定値。セッションピッカーで Price List API により確認済みの値と同じ。今回の再照会は完了していない)。保存した結果の合計は **US$0.34520** (技術 0.06157 + 会場 0.28363)。直接呼び出し、探索実行、中断した実行を含めても **US$1 未満**と概算する。Ergo 1 回答が上限 16,000 出力トークンに達した場合の出力料金は約 US$0.0528 + 入力料金。合計の Bedrock 費用は上限 US$5 を超えていない。
+
+### 確認できていないこと・限界
+
+- 実機 (iOS / Android) の表示や操作は対象外。これはモデル/検索のオフライン評価。
+- 検索結果は時間で変わり得る。技術・会場の各ペア内では rewrite/検索を共有したが、別の実行との比較では MCP/KB の結果が同じとは限らない。会場資料の取得日は 2026-11-25。
+- タイムアウト・中断した呼び出しの課金は未確認。AWS の請求データは照合していない。
+- 引用の妥当性は、引用番号の存在、URL の許可リストと HTTP 状態、既存チェックの正規表現まで。文と出典の意味的な含意 (entailment) は検査していない。定性的比較もモデル判定で、人間レビューではない。
+- 各質問 1 回ずつの保存実行で、モデル出力は非決定。Ergo の会場合格数が探索実行と保存実行で違った。

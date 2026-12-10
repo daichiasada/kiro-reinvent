@@ -1,0 +1,607 @@
+[
+  {
+    "id": "lambda-timeout",
+    "variant": "A haiku",
+    "firstTokenMs": 2862,
+    "totalMs": 3953,
+    "usage": {
+      "inputTokens": 4403,
+      "outputTokens": 193,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 228,
+          "outputTokens": 34,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 4175,
+          "outputTokens": 159,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.00563574,
+    "answer": "Lambda 関数の最大実行時間は、通常のオンデマンド関数では 1,800 秒（30 分）です。[1][2] Lambda Managed Instances を使用する関数の非同期呼び出しおよびイベントソースマッピング呼び出し（Amazon MQ と Amazon DocumentDB を除く）では、最大 5,400 秒（90 分）までサポートされます。[3][1] タイムアウト値は 1 秒から設定でき、デフォルトは 3 秒です。[1]",
+    "sources": [
+      "https://docs.aws.amazon.com/lambda/latest/dg/troubleshooting-configuration.html",
+      "https://aws.amazon.com/blogs/compute/announcing-30-minute-timeout-for-on-demand-aws-lambda-event-functions/",
+      "https://docs.aws.amazon.com/sdk-for-python/v4/reference/clients/lambda/operations/update_function_configuration/"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "Lambda関数の最大実行時間は? / AWS Lambda function maximum execution time limit",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0,
+    "shared": true,
+    "retrieval": {
+      "query": "Lambda関数の最大実行時間は?",
+      "en": "AWS Lambda function maximum execution time limit",
+      "en2": "Lambda timeout limit",
+      "urls": [
+        "https://docs.aws.amazon.com/sdk-for-python/v4/reference/clients/lambda/operations/update_function_configuration/",
+        "https://docs.aws.amazon.com/lambda/latest/dg/troubleshooting-configuration.html",
+        "https://docs.aws.amazon.com/sdk-for-cpp/latest/api/aws-cpp-sdk-lambda/html/class_aws_1_1_lambda_1_1_model_1_1_update_function_configuration_request.html",
+        "https://docs.aws.amazon.com/sdk-for-kotlin/api/latest/lambda/aws.sdk.kotlin.services.lambda.model/-create-function-request/-builder/timeout.html",
+        "https://docs.aws.amazon.com/sdk-for-kotlin/api/latest/lambda/aws.sdk.kotlin.services.lambda.model/-update-function-configuration-request/timeout.html",
+        "https://aws.amazon.com/blogs/compute/announcing-30-minute-timeout-for-on-demand-aws-lambda-event-functions/",
+        "https://aws.amazon.com/jp/lambda/faqs/",
+        "https://aws.amazon.com/jp/lambda/faqs/",
+        "https://aws.amazon.com/jp/lambda/faqs/",
+        "https://aws.amazon.com/jp/lambda/pricing/"
+      ],
+      "used": [
+        "docs",
+        "jp-kb"
+      ],
+      "failed": []
+    }
+  },
+  {
+    "id": "lambda-timeout",
+    "variant": "A ergo",
+    "firstTokenMs": 6064,
+    "totalMs": 6241,
+    "usage": {
+      "inputTokens": 3537,
+      "outputTokens": 1175,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 228,
+          "outputTokens": 34,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.amazon.ergo-1.0": {
+          "inputTokens": 3309,
+          "outputTokens": 1141,
+          "cacheReadInputTokens": 3305,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.007573940000000001,
+    "answer": "Lambda 関数のタイムアウトは、通常最大 **1,800 秒（30 分）**です。[1][2][3]\nLambda Managed Instances では、非同期呼び出しとイベントソースマッピング呼び出し（Amazon MQ と Amazon DocumentDB を除く）が最大 **5,400 秒（90 分）**に対応します。[1][2][3]\nなお、日本語 FAQ には最長 15 分との記載がありますが、新しい発表とは異なるため、本回答では 30 分／90 分の情報を優先します。[3][4]",
+    "sources": [
+      "https://docs.aws.amazon.com/sdk-for-python/v4/reference/clients/lambda/operations/update_function_configuration/",
+      "https://docs.aws.amazon.com/lambda/latest/dg/troubleshooting-configuration.html",
+      "https://aws.amazon.com/blogs/compute/announcing-30-minute-timeout-for-on-demand-aws-lambda-event-functions/",
+      "https://aws.amazon.com/jp/lambda/faqs/"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "Lambda関数の最大実行時間は? / AWS Lambda function maximum execution time limit",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 3305,
+    "cacheWriteInputTokens": 0,
+    "shared": true,
+    "retrieval": {
+      "query": "Lambda関数の最大実行時間は?",
+      "en": "AWS Lambda function maximum execution time limit",
+      "en2": "Lambda timeout limit",
+      "urls": [
+        "https://docs.aws.amazon.com/sdk-for-python/v4/reference/clients/lambda/operations/update_function_configuration/",
+        "https://docs.aws.amazon.com/lambda/latest/dg/troubleshooting-configuration.html",
+        "https://docs.aws.amazon.com/sdk-for-cpp/latest/api/aws-cpp-sdk-lambda/html/class_aws_1_1_lambda_1_1_model_1_1_update_function_configuration_request.html",
+        "https://docs.aws.amazon.com/sdk-for-kotlin/api/latest/lambda/aws.sdk.kotlin.services.lambda.model/-create-function-request/-builder/timeout.html",
+        "https://docs.aws.amazon.com/sdk-for-kotlin/api/latest/lambda/aws.sdk.kotlin.services.lambda.model/-update-function-configuration-request/timeout.html",
+        "https://aws.amazon.com/blogs/compute/announcing-30-minute-timeout-for-on-demand-aws-lambda-event-functions/",
+        "https://aws.amazon.com/jp/lambda/faqs/",
+        "https://aws.amazon.com/jp/lambda/faqs/",
+        "https://aws.amazon.com/jp/lambda/faqs/",
+        "https://aws.amazon.com/jp/lambda/pricing/"
+      ],
+      "used": [
+        "docs",
+        "jp-kb"
+      ],
+      "failed": []
+    }
+  },
+  {
+    "id": "s3-consistency",
+    "variant": "A haiku",
+    "firstTokenMs": 2479,
+    "totalMs": 4067,
+    "usage": {
+      "inputTokens": 4185,
+      "outputTokens": 322,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 230,
+          "outputTokens": 43,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 3955,
+          "outputTokens": 279,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.00607915,
+    "answer": "Amazon S3 は強力なリードアフターライト整合性を自動的に提供します。[1][2] 新しいオブジェクトの書き込みが成功した後、または既存のオブジェクトが上書きされた後、後続の読み取りリクエストはすぐにオブジェクトの最新バージョンを受け取ります。[1][2] S3 はリスト操作にも強力な整合性を提供するため、書き込み後、変更を反映した状態でバケット内のオブジェクトのリスト化をすぐに実行できます。[1][2] すべての S3 GET、PUT、LIST 操作、およびオブジェクトタグ、ACL、メタデータを変更する操作が強力に一貫しています。[2] この強力な整合性は、パフォーマンスや可用性を変更することなく、追加コストなしで提供されます。[1]",
+    "sources": [
+      "https://aws.amazon.com/s3/faqs/",
+      "https://aws.amazon.com/s3/consistency/"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "S3 の整合性モデルは? / S3 consistency model",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0,
+    "shared": true,
+    "retrieval": {
+      "query": "S3 の整合性モデルは?",
+      "en": "S3 consistency model",
+      "en2": "S3 consistency",
+      "urls": [
+        "https://aws.amazon.com/s3/faqs/",
+        "https://aws.amazon.com/s3/consistency/",
+        "https://aws.amazon.com/blogs/media/me-releases-and-launches-from-reinvent-2020/",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html",
+        "https://aws.amazon.com/blogs/aws/amazon-s3-update-strong-read-after-write-consistency/",
+        "https://docs.aws.amazon.com/redshift/latest/dg/managing-data-consistency.html",
+        "https://aws.amazon.com/jp/s3/faqs/",
+        "https://aws.amazon.com/jp/s3/faqs/",
+        "https://aws.amazon.com/jp/s3/faqs/",
+        "https://aws.amazon.com/jp/s3/features/"
+      ],
+      "used": [
+        "docs",
+        "jp-kb"
+      ],
+      "failed": []
+    }
+  },
+  {
+    "id": "s3-consistency",
+    "variant": "A ergo",
+    "firstTokenMs": 3707,
+    "totalMs": 3883,
+    "usage": {
+      "inputTokens": 3092,
+      "outputTokens": 569,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 230,
+          "outputTokens": 43,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.amazon.ergo-1.0": {
+          "inputTokens": 2862,
+          "outputTokens": 526,
+          "cacheReadInputTokens": 2858,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.00507815,
+    "answer": "Amazon S3 は、パフォーマンスや可用性を変えず、アプリケーションのリージョン分離も犠牲にせず、追加コストなしで強い read-after-write 整合性を自動的に提供します。[1]\n新規オブジェクトの書き込み、既存オブジェクトの上書きまたは削除が成功した後、後続の読み取りリクエストは直ちに最新バージョンのオブジェクトを受け取ります。[1][2]\n全リージョンの新規・既存オブジェクトについて、GET、PUT、LIST、オブジェクトタグ・ACL・メタデータを変更する操作が強い整合性を持ち、LIST の結果はバケット内の状態を正確に反映します。[2]",
+    "sources": [
+      "https://aws.amazon.com/s3/faqs/",
+      "https://aws.amazon.com/s3/consistency/"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "S3 の整合性モデルは? / S3 consistency model",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 2858,
+    "cacheWriteInputTokens": 0,
+    "shared": true,
+    "retrieval": {
+      "query": "S3 の整合性モデルは?",
+      "en": "S3 consistency model",
+      "en2": "S3 consistency",
+      "urls": [
+        "https://aws.amazon.com/s3/faqs/",
+        "https://aws.amazon.com/s3/consistency/",
+        "https://aws.amazon.com/blogs/media/me-releases-and-launches-from-reinvent-2020/",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html",
+        "https://aws.amazon.com/blogs/aws/amazon-s3-update-strong-read-after-write-consistency/",
+        "https://docs.aws.amazon.com/redshift/latest/dg/managing-data-consistency.html",
+        "https://aws.amazon.com/jp/s3/faqs/",
+        "https://aws.amazon.com/jp/s3/faqs/",
+        "https://aws.amazon.com/jp/s3/faqs/",
+        "https://aws.amazon.com/jp/s3/features/"
+      ],
+      "used": [
+        "docs",
+        "jp-kb"
+      ],
+      "failed": []
+    }
+  },
+  {
+    "id": "followup-price",
+    "variant": "A haiku",
+    "firstTokenMs": 2798,
+    "totalMs": 4341,
+    "usage": {
+      "inputTokens": 4743,
+      "outputTokens": 272,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 351,
+          "outputTokens": 43,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 4392,
+          "outputTokens": 229,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.006324780000000001,
+    "answer": "Lambda イベント関数の料金は、リクエスト数と実行時間（GB秒単位）に基づいて計算されます。[1] 無料利用枠には月間 100 万リクエストと 400,000 GB秒が含まれます。[1] リクエスト料金は月間 100 万リクエストあたり $0.20 です。[2] 実行時間の料金は割り当てメモリに応じて異なり、GB秒あたり $0.00001667 です。[2] 大規模ワークロードの場合、ティアード価格設定により x86 アーキテクチャで 60 億～150 億 GB秒は 10%、150 億 GB秒以上は 20% の割引が適用されます。[3]",
+    "sources": [
+      "https://aws.amazon.com/lambda/pricing/",
+      "https://docs.aws.amazon.com/whitepapers/latest/big-data-analytics-options/aws-lambda.html",
+      "https://aws.amazon.com/blogs/compute/introducing-tiered-pricing-for-aws-lambda/"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "Lambda関数の料金は? / AWS Lambda function pricing model and cost structure",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0,
+    "shared": true,
+    "retrieval": {
+      "query": "Lambda関数の料金は?",
+      "en": "AWS Lambda function pricing model and cost structure",
+      "en2": "Lambda pricing",
+      "urls": [
+        "https://docs.aws.amazon.com/whitepapers/latest/big-data-analytics-options/aws-lambda.html",
+        "https://aws.amazon.com/blogs/compute/optimizing-your-aws-lambda-costs-part-1/",
+        "https://aws.amazon.com/lambda/faqs/",
+        "https://aws.amazon.com/blogs/compute/introducing-tiered-pricing-for-aws-lambda/",
+        "https://aws.amazon.com/lambda/pricing/",
+        "https://docs.aws.amazon.com/whitepapers/latest/cost-modeling-data-lakes/cost-optimization-in-analytics-services.html",
+        "https://aws.amazon.com/jp/lambda/pricing/",
+        "https://aws.amazon.com/jp/lambda/pricing/",
+        "https://aws.amazon.com/jp/lambda/pricing/",
+        "https://aws.amazon.com/jp/lambda/pricing/"
+      ],
+      "used": [
+        "docs",
+        "jp-kb"
+      ],
+      "failed": []
+    }
+  },
+  {
+    "id": "followup-price",
+    "variant": "A ergo",
+    "firstTokenMs": 8477,
+    "totalMs": 8783,
+    "usage": {
+      "inputTokens": 3693,
+      "outputTokens": 2499,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 351,
+          "outputTokens": 43,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.amazon.ergo-1.0": {
+          "inputTokens": 3342,
+          "outputTokens": 2456,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 3338,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.012015080000000001,
+    "answer": "Lambda イベント関数の料金は、処理したリクエスト数とコードの実行時間（GB/秒）に基づいて計算され、割り当てメモリは 128 MB～10,240 MB の範囲で 1 MB 単位に設定できます。[1]\n無料利用枠は月間 1M リクエストと 400,000 GB-seconds で、超過後は 1M リクエストあたり $0.20、使用した 1 GB-second あたり $0.00001667 が課金されます。[2][1]\nオンデマンド実行時間には段階料金があり、x86 は 6～15 billion GB-seconds で 10%、15 billion GB-seconds 超で 20%、arm64 は 7.5～18.75 billion GB-seconds で 10%、18.75 billion GB-seconds 超で 20% の割引です。[3]\nこの階層は、同一アカウント・同一リージョン・同一アーキテクチャの関数の月間実行時間を集計して適用され、AWS Organizations の統合課金では組織内のアカウント間で集計されます。[1][4]\nなお、Lambda MicroVM はインスタンス秒単位、Lambda Web 関数はリクエスト数とアクティブ CPU 時間などに基づく料金です。[5][6]",
+    "sources": [
+      "https://aws.amazon.com/lambda/pricing/",
+      "https://docs.aws.amazon.com/whitepapers/latest/big-data-analytics-options/aws-lambda.html",
+      "https://aws.amazon.com/blogs/compute/introducing-tiered-pricing-for-aws-lambda/",
+      "https://aws.amazon.com/jp/lambda/pricing/",
+      "https://aws.amazon.com/lambda/faqs/",
+      "https://aws.amazon.com/jp/lambda/pricing/"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "Lambda関数の料金は? / AWS Lambda function pricing model and cost structure",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 3338,
+    "shared": true,
+    "retrieval": {
+      "query": "Lambda関数の料金は?",
+      "en": "AWS Lambda function pricing model and cost structure",
+      "en2": "Lambda pricing",
+      "urls": [
+        "https://docs.aws.amazon.com/whitepapers/latest/big-data-analytics-options/aws-lambda.html",
+        "https://aws.amazon.com/blogs/compute/optimizing-your-aws-lambda-costs-part-1/",
+        "https://aws.amazon.com/lambda/faqs/",
+        "https://aws.amazon.com/blogs/compute/introducing-tiered-pricing-for-aws-lambda/",
+        "https://aws.amazon.com/lambda/pricing/",
+        "https://docs.aws.amazon.com/whitepapers/latest/cost-modeling-data-lakes/cost-optimization-in-analytics-services.html",
+        "https://aws.amazon.com/jp/lambda/pricing/",
+        "https://aws.amazon.com/jp/lambda/pricing/",
+        "https://aws.amazon.com/jp/lambda/pricing/",
+        "https://aws.amazon.com/jp/lambda/pricing/"
+      ],
+      "used": [
+        "docs",
+        "jp-kb"
+      ],
+      "failed": []
+    }
+  },
+  {
+    "id": "off-topic",
+    "variant": "A haiku",
+    "firstTokenMs": 1507,
+    "totalMs": 1852,
+    "usage": {
+      "inputTokens": 2754,
+      "outputTokens": 104,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 237,
+          "outputTokens": 44,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 2517,
+          "outputTokens": 60,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.0032979100000000003,
+    "answer": "分かりません。取り込んだ会場・イベントの資料から、この質問に答えられる内容は見つかりませんでした。",
+    "sources": [],
+    "removed": 0,
+    "grounded": false,
+    "rewritten": "今夜のラスベガスで一番人気のピザ屋はどこですか? / popular pizza restaurants in Las Vegas tonight",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0,
+    "shared": true,
+    "retrieval": {
+      "query": "今夜のラスベガスで一番人気のピザ屋はどこですか?",
+      "en": "popular pizza restaurants in Las Vegas tonight",
+      "en2": "Las Vegas pizza restaurants",
+      "urls": [
+        "https://aws.amazon.com/events/reinvent/faqs/",
+        "https://registration.awsevents.com/flow/awsevents/reinvent2026/venueshotel/page/venuehotel",
+        "https://registration.awsevents.com/flow/awsevents/reinvent2026/venueshotel/page/venuehotel",
+        "https://aws.amazon.com/events/reinvent/know-before-you-go/",
+        "https://aws.amazon.com/events/reinvent/know-before-you-go/"
+      ],
+      "used": [
+        "venue"
+      ],
+      "failed": []
+    }
+  },
+  {
+    "id": "off-topic",
+    "variant": "A ergo",
+    "firstTokenMs": 2393,
+    "totalMs": 2429,
+    "usage": {
+      "inputTokens": 2049,
+      "outputTokens": 257,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 237,
+          "outputTokens": 44,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.amazon.ergo-1.0": {
+          "inputTokens": 1812,
+          "outputTokens": 213,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 1808,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.00289531,
+    "answer": "分かりません。取り込んだ会場・イベントの資料から、この質問に答えられる内容は見つかりませんでした。",
+    "sources": [],
+    "removed": 0,
+    "grounded": false,
+    "rewritten": "今夜のラスベガスで一番人気のピザ屋はどこですか? / popular pizza restaurants in Las Vegas tonight",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 1808,
+    "shared": true,
+    "retrieval": {
+      "query": "今夜のラスベガスで一番人気のピザ屋はどこですか?",
+      "en": "popular pizza restaurants in Las Vegas tonight",
+      "en2": "Las Vegas pizza restaurants",
+      "urls": [
+        "https://aws.amazon.com/events/reinvent/faqs/",
+        "https://registration.awsevents.com/flow/awsevents/reinvent2026/venueshotel/page/venuehotel",
+        "https://registration.awsevents.com/flow/awsevents/reinvent2026/venueshotel/page/venuehotel",
+        "https://aws.amazon.com/events/reinvent/know-before-you-go/",
+        "https://aws.amazon.com/events/reinvent/know-before-you-go/"
+      ],
+      "used": [
+        "venue"
+      ],
+      "failed": []
+    }
+  },
+  {
+    "id": "jp-events",
+    "variant": "A haiku",
+    "firstTokenMs": 3118,
+    "totalMs": 4292,
+    "usage": {
+      "inputTokens": 4398,
+      "outputTokens": 215,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 235,
+          "outputTokens": 40,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+          "inputTokens": 4163,
+          "outputTokens": 175,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.00572935,
+    "answer": "2011年4月には、東京でのAWS Cloud Advantage Seminarが開催されました。[1]また、宮崎、九州（福岡）、佐賀、山口、金沢、大阪、札幌、名古屋でJapan AWS User Groupのイベントが複数開催されました。[1]\n現在のイベントとしては、AWS SummitsとAWS re:Inventで、開発者がAWS AI Leagueのコンテストに参加できます。[2]",
+    "sources": [
+      "https://aws.amazon.com/blogs/aws/aws-events-and-webinars-for-april-2011/",
+      "https://aws.amazon.com/jp/ai/aileague/"
+    ],
+    "removed": 1,
+    "grounded": true,
+    "rewritten": "AWS 主催の日本のイベントやセミナーにはどんなものがありますか? / AWS events and seminars in Japan",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0,
+    "shared": true,
+    "retrieval": {
+      "query": "AWS 主催の日本のイベントやセミナーにはどんなものがありますか?",
+      "en": "AWS events and seminars in Japan",
+      "en2": "AWS Japan events",
+      "urls": [
+        "https://aws.amazon.com/blogs/aws/aws-events-and-webinars-for-april-2011/",
+        "https://aws.amazon.com/blogs/aws/now-open-aws-region-in-tokyo/",
+        "https://aws.amazon.com/blogs/aws/upcoming-events-in-asia/",
+        "https://aws.amazon.com/blogs/aws/aws-asia-pacific-osaka-region-now-open-to-all-with-three-azs-more-services/",
+        "https://aws.amazon.com/blogs/aws/amazon-web-serv/",
+        "https://docs.aws.amazon.com/athena/latest/ug/release-notes.html",
+        "https://aws.amazon.com/jp/events/terms/",
+        "https://aws.amazon.com/jp/ai/aileague/"
+      ],
+      "used": [
+        "docs",
+        "jp-kb"
+      ],
+      "failed": []
+    }
+  },
+  {
+    "id": "jp-events",
+    "variant": "A ergo",
+    "firstTokenMs": 4863,
+    "totalMs": 5322,
+    "usage": {
+      "inputTokens": 3989,
+      "outputTokens": 835,
+      "calls": 2,
+      "byModel": {
+        "us.amazon.nova-2-lite-v1:0": {
+          "inputTokens": 235,
+          "outputTokens": 40,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "stopReason": "end_turn"
+        },
+        "us.amazon.ergo-1.0": {
+          "inputTokens": 3754,
+          "outputTokens": 795,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 3750,
+          "stopReason": "end_turn"
+        }
+      }
+    },
+    "costUsd": 0.00694045,
+    "answer": "2011年4月のAWSイベント一覧では、4月6日に東京で「AWS Cloud Advantage Seminar」が開催される予定です。[1]\nまた、同月には日本各地でJapan AWS User Groupのイベントが予定されています。[1]\n- 4月16日：宮崎（Miyazaki）[1]\n- 4月19日：九州・福岡（Kyushu, Fukuoka）[1]\n- 4月20日：佐賀（Saga）[1]\n- 4月21日：山口（Yamaguchi）[1]\n- 4月22日：金沢（Kanazawa）[1]\n- 4月23日：大阪（Osaka）[1]\n- 4月25日：札幌（Sapporo）[1]\n- 4月26日：名古屋（Nagoya）[1]",
+    "sources": [
+      "https://aws.amazon.com/blogs/aws/aws-events-and-webinars-for-april-2011/"
+    ],
+    "removed": 0,
+    "grounded": true,
+    "rewritten": "AWS 主催の日本のイベントやセミナーにはどんなものがありますか? / AWS events and seminars in Japan",
+    "stopReason": "end_turn",
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 3750,
+    "shared": true,
+    "retrieval": {
+      "query": "AWS 主催の日本のイベントやセミナーにはどんなものがありますか?",
+      "en": "AWS events and seminars in Japan",
+      "en2": "AWS Japan events",
+      "urls": [
+        "https://aws.amazon.com/blogs/aws/aws-events-and-webinars-for-april-2011/",
+        "https://aws.amazon.com/blogs/aws/now-open-aws-region-in-tokyo/",
+        "https://aws.amazon.com/blogs/aws/upcoming-events-in-asia/",
+        "https://aws.amazon.com/blogs/aws/aws-asia-pacific-osaka-region-now-open-to-all-with-three-azs-more-services/",
+        "https://aws.amazon.com/blogs/aws/amazon-web-serv/",
+        "https://docs.aws.amazon.com/athena/latest/ug/release-notes.html",
+        "https://aws.amazon.com/jp/events/terms/",
+        "https://aws.amazon.com/jp/ai/aileague/"
+      ],
+      "used": [
+        "docs",
+        "jp-kb"
+      ],
+      "failed": []
+    }
+  }
+]

@@ -1,18 +1,47 @@
 // Evaluation of the venue/event knowledge in the 質問 tab (task rag-venue-knowledge, FEAT-002).
 // Runs each question through the real pipeline (runAsk, real Bedrock) and checks it against the expectation.
 // usage: AWS_REGION=us-west-2 npx tsx scripts/ask-bench/venue-eval.ts [out.json] [id,id,...]
+// ANSWER_MODEL=haiku (default, current ask) | nova | ergo selects the answer model; rewrite/verify stay Nova.
+// PAIR=1 runs haiku and ergo on one shared Nova rewrite/retrieval and writes both variants.
 // Network: Bedrock plus HEAD requests to the cited source URLs (validity check).
 import { writeFileSync } from 'node:fs';
-import { NO_ANSWER, runAsk, sourceAllowed, type AskEvent, type PipelineOptions, type Turn, type Usage } from '../../lambda/ask/pipeline';
-import { CLARIFY_TEXT } from '../../lambda/ask/venue';
+import {
+  NO_ANSWER,
+  answerFromPassages,
+  noAnswerText,
+  retrieve,
+  rewrite,
+  runAsk,
+  sourceAllowed,
+  type AskEvent,
+  type Origin,
+  type Passage,
+  type PipelineOptions,
+  type Rewritten,
+  type Turn,
+  type Usage,
+} from '../../lambda/ask/pipeline';
+import { CLARIFY_TEXT, needsBoothClarification } from '../../lambda/ask/venue';
 
 const NOVA = 'us.amazon.nova-2-lite-v1:0';
 const HAIKU = 'us.anthropic.claude-haiku-4-5-20251001-v1:0';
+const ERGO = 'us.amazon.ergo-1.0';
+// USD per 1K tokens (AWS Price List API, us-west-2, US profile; Ergo also verified for the session picker).
 const PRICE: Record<string, { in: number; out: number }> = {
   [NOVA]: { in: 0.00033, out: 0.00275 },
   [HAIKU]: { in: 0.0011, out: 0.0055 },
+  [ERGO]: { in: 0.0011, out: 0.0033 },
 };
-const OPTS: PipelineOptions = { modelId: NOVA, answerModelId: HAIKU, knowledgeBaseId: 'SQZ9Y909RH', region: 'us-west-2' };
+const VARIANTS = {
+  nova: { label: 'nova', answerModelId: NOVA },
+  haiku: { label: 'haiku', answerModelId: HAIKU },
+  ergo: { label: 'ergo', answerModelId: ERGO },
+} as const;
+type VariantName = keyof typeof VARIANTS;
+const requested = process.env.ANSWER_MODEL ?? 'haiku';
+if (!(requested in VARIANTS)) throw new Error(`ANSWER_MODEL must be one of ${Object.keys(VARIANTS).join(', ')}`);
+const VARIANT = requested as VariantName;
+const OPTS: PipelineOptions = { modelId: NOVA, answerModelId: VARIANTS[VARIANT].answerModelId, knowledgeBaseId: 'SQZ9Y909RH', region: 'us-west-2' };
 
 type Kind = 'answer' | 'clarify' | 'noanswer' | 'answer-or-noanswer';
 interface Q {
@@ -88,6 +117,7 @@ export const QUESTIONS: Q[] = [
 
 interface Row {
   id: string;
+  variant?: string;
   kind: Kind;
   ok: boolean;
   problems: string[];
@@ -96,8 +126,13 @@ interface Row {
   sources: { url: string; allowed: boolean; status: number }[];
   dateNote: boolean;
   ms: number;
+  firstTokenMs?: number;
   inputTokens: number;
   outputTokens: number;
+  removed: number;
+  cacheReadInputTokens?: number;
+  cacheWriteInputTokens?: number;
+  stopReason?: string;
   costUsd: number;
   answer: string;
 }
@@ -112,16 +147,8 @@ async function urlStatus(url: string): Promise<number> {
   }
 }
 
-async function runOne(q: Q): Promise<Row> {
-  const usage: Usage = { inputTokens: 0, outputTokens: 0, calls: 0 };
-  const t0 = Date.now();
-  let final: Extract<AskEvent, { type: 'final' }> | undefined;
-  await runAsk({ question: q.question, history: q.history ?? [] }, OPTS, (e) => {
-    if (e.type === 'final') final = e;
-  }, usage);
-  const ms = Date.now() - t0;
+async function evaluate(q: Q, final: Extract<AskEvent, { type: 'final' }>, usage: Usage, ms: number, first: number, variant: string, answerModelId: string): Promise<Row> {
   const problems: string[] = [];
-  if (!final) return { id: q.id, kind: q.kind, ok: false, problems: ['no final event'], clarify: false, grounded: false, sources: [], dateNote: false, ms, inputTokens: 0, outputTokens: 0, costUsd: 0, answer: '' };
   const answer = final.answer;
   const clarify = !!(final as { clarify?: boolean }).clarify;
   const noAns = answer.trim().startsWith(NO_ANSWER);
@@ -143,27 +170,178 @@ async function runOne(q: Q): Promise<Row> {
   const dateNote = answer.includes('最新の情報は公式アプリで確認してください');
   if (venueUsed && !dateNote) problems.push('venue answer without date note');
   const cost = Object.entries(usage.byModel ?? {}).reduce((s, [m, t]) => s + (t.inputTokens / 1000) * (PRICE[m]?.in ?? 0) + (t.outputTokens / 1000) * (PRICE[m]?.out ?? 0), 0);
-  return { id: q.id, kind: q.kind, ok: problems.length === 0, problems, clarify, grounded: final.grounded, sources, dateNote, ms, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: cost, answer };
+  const cacheReadInputTokens = Object.values(usage.byModel ?? {}).reduce((s, t) => s + (t.cacheReadInputTokens ?? 0), 0);
+  const cacheWriteInputTokens = Object.values(usage.byModel ?? {}).reduce((s, t) => s + (t.cacheWriteInputTokens ?? 0), 0);
+  return {
+    id: q.id,
+    variant,
+    kind: q.kind,
+    ok: problems.length === 0,
+    problems,
+    clarify,
+    grounded: final.grounded,
+    sources,
+    dateNote,
+    ms,
+    firstTokenMs: first,
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    removed: final.removed,
+    cacheReadInputTokens,
+    cacheWriteInputTokens,
+    stopReason: usage.byModel?.[answerModelId]?.stopReason,
+    costUsd: cost,
+    answer,
+  };
+}
+
+async function runOne(q: Q): Promise<Row> {
+  const usage: Usage = { inputTokens: 0, outputTokens: 0, calls: 0 };
+  const t0 = Date.now();
+  let first = 0;
+  let final: Extract<AskEvent, { type: 'final' }> | undefined;
+  await runAsk({ question: q.question, history: q.history ?? [] }, OPTS, (e) => {
+    if (e.type === 'delta' && !first) first = Date.now() - t0;
+    if (e.type === 'final') final = e;
+  }, usage);
+  const ms = Date.now() - t0;
+  if (!final) return { id: q.id, variant: VARIANT, kind: q.kind, ok: false, problems: ['no final event'], clarify: false, grounded: false, sources: [], dateNote: false, ms, firstTokenMs: 0, inputTokens: 0, outputTokens: 0, removed: 0, costUsd: 0, answer: '' };
+  return evaluate(q, final, usage, ms, first, VARIANT, OPTS.answerModelId ?? OPTS.modelId);
+}
+
+interface SharedVenue {
+  q: Rewritten;
+  passages: Passage[];
+  used: Origin[];
+  failed: Origin[];
+  usage: Usage;
+  prepMs: number;
+}
+
+const cloneUsage = (u: Usage): Usage => ({
+  inputTokens: u.inputTokens,
+  outputTokens: u.outputTokens,
+  calls: u.calls,
+  byModel: Object.fromEntries(Object.entries(u.byModel ?? {}).map(([m, t]) => [m, { ...t }])),
+});
+
+const errorRow = (q: Q, variant: string, err: unknown): Row => ({
+  id: q.id,
+  variant,
+  kind: q.kind,
+  ok: false,
+  problems: [`error ${String(err)}`],
+  clarify: false,
+  grounded: false,
+  sources: [],
+  dateNote: false,
+  ms: 0,
+  firstTokenMs: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  removed: 0,
+  costUsd: 0,
+  answer: '',
+});
+
+/** One Nova rewrite/retrieval for both answer models (venue questions mostly use the local index). */
+async function shareVenueFor(q: Q): Promise<SharedVenue> {
+  const opts: PipelineOptions = { modelId: NOVA, knowledgeBaseId: OPTS.knowledgeBaseId, region: OPTS.region };
+  const usage: Usage = { inputTokens: 0, outputTokens: 0, calls: 0 };
+  const t0 = Date.now();
+  const rewritten = await rewrite({ question: q.question, history: q.history ?? [] }, opts, usage);
+  const { passages, used, failed } = await retrieve(rewritten, opts, q.question);
+  return { q: rewritten, passages, used, failed, usage, prepMs: Date.now() - t0 };
+}
+
+/** Current ask (Haiku) vs Ergo on exactly the same rewrite and retrieval, scored with the same checks. */
+async function runPair(q: Q): Promise<Row[]> {
+  if (needsBoothClarification(q.question, q.history ?? [])) {
+    const final = { type: 'final', answer: CLARIFY_TEXT, sources: [], removed: 0, grounded: false, clarify: true } as Extract<AskEvent, { type: 'final' }>;
+    const zero: Usage = { inputTokens: 0, outputTokens: 0, calls: 0 };
+    const t0 = Date.now();
+    return [
+      await evaluate(q, final, zero, Date.now() - t0, 0, 'haiku', HAIKU),
+      await evaluate(q, final, zero, Date.now() - t0, 0, 'ergo', ERGO),
+    ];
+  }
+  let shared: SharedVenue;
+  try {
+    shared = await shareVenueFor(q);
+  } catch (err) {
+    return [errorRow(q, 'haiku', err), errorRow(q, 'ergo', err)];
+  }
+  if (!shared.used.length) {
+    const err = new Error('both retrieval sources failed');
+    return [errorRow(q, 'haiku', err), errorRow(q, 'ergo', err)];
+  }
+  const rows: Row[] = [];
+  for (const [variant, model] of [
+    ['haiku', HAIKU],
+    ['ergo', ERGO],
+  ] as const) {
+    const usage = cloneUsage(shared.usage);
+    const opts: PipelineOptions = { modelId: NOVA, answerModelId: model, knowledgeBaseId: OPTS.knowledgeBaseId, region: OPTS.region };
+    const t0 = Date.now();
+    let first = 0;
+    let v;
+    if (!shared.passages.length) {
+      v = { answer: noAnswerText(), sources: [], removed: 0, grounded: false };
+    } else {
+      v = await answerFromPassages({ question: q.question, history: q.history ?? [] }, shared.q, shared.passages, opts, (e) => {
+        if (e.type === 'delta' && !first) first = Date.now() - t0;
+      }, usage);
+    }
+    const ms = shared.prepMs + (Date.now() - t0);
+    const final = { type: 'final', ...v } as Extract<AskEvent, { type: 'final' }>;
+    rows.push(await evaluate(q, final, usage, ms, first ? shared.prepMs + first : 0, variant, model));
+  }
+  return rows;
+}
+
+function logRow(r: Row) {
+  console.log(`${r.ok ? 'PASS' : 'FAIL'} [${r.variant ?? VARIANT}] ${r.id} ${r.ms} ms (first ${r.firstTokenMs ?? 0}) in ${r.inputTokens} out ${r.outputTokens} cache ${r.cacheReadInputTokens ?? 0}/${r.cacheWriteInputTokens ?? 0} stop ${r.stopReason ?? '-'} $${r.costUsd.toFixed(5)} src ${r.sources.length}${r.problems.length ? `\n   ${r.problems.join('\n   ')}` : ''}`);
+  if (!r.ok) console.log(`   ANSWER: ${r.answer.replace(/\n/g, ' ').slice(0, 400)}`);
 }
 
 async function main() {
   const out = process.argv[2];
   const only = process.argv[3]?.split(',');
   const rows: Row[] = [];
+  const pair = process.env.PAIR === '1';
+  const save = () => {
+    if (out) writeFileSync(out, JSON.stringify(rows, null, 1));
+  };
   for (const q of QUESTIONS.filter((x) => !only || only.includes(x.id))) {
-    let r: Row;
-    try {
-      r = await runOne(q);
-    } catch (err) {
-      r = { id: q.id, kind: q.kind, ok: false, problems: [`error ${String(err)}`], clarify: false, grounded: false, sources: [], dateNote: false, ms: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, answer: '' };
+    if (pair) {
+      let pairRows: Row[];
+      try {
+        pairRows = await runPair(q);
+      } catch (err) {
+        pairRows = [errorRow(q, 'haiku', err), errorRow(q, 'ergo', err)];
+      }
+      for (const r of pairRows) {
+        rows.push(r);
+        logRow(r);
+      }
+    } else {
+      let r: Row;
+      try {
+        r = await runOne(q);
+      } catch (err) {
+        r = errorRow(q, VARIANT, err);
+      }
+      rows.push(r);
+      logRow(r);
     }
-    rows.push(r);
-    console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.id} ${r.ms} ms in ${r.inputTokens} out ${r.outputTokens} $${r.costUsd.toFixed(5)} src ${r.sources.length}${r.problems.length ? `\n   ${r.problems.join('\n   ')}` : ''}`);
-    if (!r.ok) console.log(`   ANSWER: ${r.answer.replace(/\n/g, ' ').slice(0, 400)}`);
+    save();
   }
   const med = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] ?? 0;
-  const model = rows.filter((r) => r.costUsd > 0);
-  console.log(`\n${rows.filter((r) => r.ok).length}/${rows.length} pass; median ms (model calls) ${med(model.map((r) => r.ms))}, median cost $${med(model.map((r) => r.costUsd)).toFixed(5)}, clarify rows ${rows.filter((r) => r.clarify).length}`);
+  for (const name of [...new Set(rows.map((r) => r.variant ?? VARIANT))]) {
+    const vr = rows.filter((r) => (r.variant ?? VARIANT) === name);
+    const model = vr.filter((r) => r.costUsd > 0);
+    console.log(`\n[${name}] ${vr.filter((r) => r.ok).length}/${vr.length} pass; median ms (model calls) ${med(model.map((r) => r.ms))}, median cost $${med(model.map((r) => r.costUsd)).toFixed(5)}, clarify rows ${vr.filter((r) => r.clarify).length}`);
+  }
   if (out) writeFileSync(out, JSON.stringify(rows, null, 1));
 }
 void main();
