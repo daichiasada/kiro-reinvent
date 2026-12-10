@@ -1,6 +1,6 @@
 # 同期するReadOnly共有の設計判断
 
-> **状態**: 実装中。仕様は [REFERENCE_MODE.md](REFERENCE_MODE.md) と [AI_ACCESS.md](AI_ACCESS.md)。ここでは、その仕様を実装するときに決めた判断と、退けた案を記録する。
+> **状態**: コードは実装済み。デプロイと実機の確認はまだ。仕様は [REFERENCE_MODE.md](REFERENCE_MODE.md) と [AI_ACCESS.md](AI_ACCESS.md)。ここでは、その仕様を実装するときに決めた判断と、退けた案を記録する。
 
 ## 判断一覧
 
@@ -46,9 +46,6 @@
 - ビューア: `/ref/#<shareId>` (`web/ref/index.html`, `web/src/ref/`)。AWS SDK、Amplify、`lib/db`、変更操作を一切 import しない。`scripts/sharesync-shares-check.mjs` が import グラフとビルド出力を検査する。外部リソースは読まない (CSP は `connect-src 'self'` と署名付き S3 URL のみ)。旧ビューアの部品を取り込むと `lib/events` 経由で `lib/db` が入るため、時刻・種別表示の小さな部品は `src/ref/parts.tsx` に複製した。
 - 作成者の画面: `views/TimelineSyncShare.tsx` (題名、パスコード必須、期限、一覧、取り消し)。作成直後に最初の投影を公開する。取り消すと、その共有の AI トークン (`ai:` 行の `shareId`) も取り消す。
 
-## 未決・後続
-
-- 共有の作成・取り消しとポインタの組み合わせ (後続の実装)。
 
 ## AI アクセス (Markdown / llms.txt / MCP)
 
@@ -59,3 +56,17 @@
 - MCP: `infra/lambda/mcp-share/` (旧 `lambda/mcp` は変更しない)。プロジェクション (manifest と日別ファイル) だけを読む。ツールは `get_share_status` / `list_days` / `get_day` / `search` / `get_memo_report` / `get_caption_run` / `get_conversation` / `get_markdown_summary` とプロンプト `write_trip_report`。すべて `readOnlyHint`、`get_backup_status` は無い。全応答に `syncedAt` と注意文を含み、JSON の文字列から不可視文字と方向制御文字を除く。応答は 200 KB 上限でカーソルにより分割。
 - IAM: 新 Lambda はバックアップ用バケットの権限を持たない。DynamoDB は byAiHash / byShareId の Query、GetItem、`lastUsedAt` などのカウンタ属性だけの UpdateItem。S3 は `sync/*` の GetObject だけ。MCP の Function URL は AuthType NONE (OAC は Authorization ヘッダーを置き換えるため。旧 MCP と同じ理由)。
 - 要求の頻度制限: MCP はコンテナ内の固定窓 (旧 MCP と同じ)。AI 用 URL は 256 ビットのトークンの推測が現実的でないことに頼り、IP 単位の制限は入れていない。
+
+## 旧共有との共存
+
+- 旧 v1 / v2 のスナップショット共有、旧 `llms.txt` インデックス、旧 MCP とその IAM は変更しない。自動変換もしない。`cdk synth` を刷新前のコミットと比べ、既存リソース (ShareFn、McpFn、ShareTable、ShareBucket、BackupBucket、各バケットの CORS) が同一で、変わったのは (1) ブラウザ用ロールの IAM に新しい Sid の文を足した、(2) CloudFront に `/share-sync-api/*`、`/ref`、`/ref/*` を足した (既存の振る舞いと原点は同じ)、(3) `config.json` の内容、だけであることを確認した。
+- 共有画面は「同期するReadOnly共有(新)」と「スナップショット共有(旧)」を分けて表示する。旧共有の行に「新しい共有として発行し直す」を置き、題名だけを引き継いで新規の共有フォームを開く (データは複製しない)。データ管理の旧 MCP のパネルには、バックアップ全体を読み、非表示とごみ箱を含みうるという警告と、新しい AI 共有への案内を出す。
+- 旧方式の新規発行は、利用者が止めてよいと合意するまで残す (既定: 撤去を決めるまで発行できる)。
+
+## 運用手順 (デプロイとロールバック)
+
+- デプロイ順: (1) `translator/infra` を先にデプロイ (新リソースは追加のみ。新しいバケット、テーブル、Lambda、CloudFront の動作)。(2) `translator/web` をビルドしてデプロイ (`deploy.sh`)。web だけが先に出ても、`config.json` に `shareSyncBucket` / `shareSyncTable` が無ければ、新しい機能は `isShareSyncConfigured()` が偽で、画面にも出ず、同期にも組み込まれない。
+- 有効化の確認: `config.json` に `shareSyncBucket`、`shareSyncTable`、`mcpShareUrl` があること。共有を 1 件作り、「いま同期する」で最終同期が出ること、閲覧画面でパスコードが要ること、AI 用 URL と MCP のトークンが動くこと、旧共有が開けることを順に見る。
+- ロールバック: 新リソースはすべて追加なので、新しい CloudFront の動作 (`/share-sync-api/*`、`/ref`、`/ref/*`) と web を戻せば、旧共有に影響しない。新しいバケットとテーブルは RETAIN のため残り、データ削除は別途手で行う。
+- 旧方式を止める基準 (案): 新しい共有への移行が済み、旧共有の閲覧と旧 MCP の利用が一定期間なくなったとき。その時点で、旧 MCP の IAM とバックアップ読み取り権限、旧共有の発行を順に外す。
+- 実機で確認できていないこと: デプロイ、CloudFront を通した実際の応答、Playwright (`qa/tests/ja.sharesync.spec.ts` は書いただけで未実行)、AI クライアントからの MCP 接続、大きな共有での同期時間。

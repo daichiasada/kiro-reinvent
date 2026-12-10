@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // Four bundles from one project (the fourth is the ReadOnly viewer of synced shares at /ref/, see SHARE_SYNC_DESIGN.md): re:Translate (/), the voice-only re:Voice (/voice/, see VOICE_DESIGN.md), and
-// the unauthenticated 共有リンク viewer (/share/, see SHARE_DESIGN.md).
+// the unauthenticated 共有リンク viewer (/share/, see REFERENCE_MODE.md).
 export default defineConfig({
   plugins: [react()],
   worker: { format: 'es' },

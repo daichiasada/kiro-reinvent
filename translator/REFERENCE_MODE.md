@@ -1,6 +1,6 @@
 # 参照モード（共有の刷新仕様）
 
-> **状態**: 2026-12-10 の設計刷新。実装・デプロイ前であり、本番の共有はまだこの仕様ではない。以下は刷新後に実装する仕様を定める。AI 用の Markdown・`llms.txt`・MCP は [AI_ACCESS.md](AI_ACCESS.md) を参照。
+> **状態**: 2026-12-10 の設計刷新。コードは実装済みだが、デプロイ前であり、本番の共有はまだこの仕様ではない (デプロイしたらこの注記を外す)。実装の判断と手順は [SHARE_SYNC_DESIGN.md](SHARE_SYNC_DESIGN.md) を参照。以下は刷新後に実装する仕様を定める。AI 用の Markdown・`llms.txt`・MCP は [AI_ACCESS.md](AI_ACCESS.md) を参照。
 
 ## 目的
 

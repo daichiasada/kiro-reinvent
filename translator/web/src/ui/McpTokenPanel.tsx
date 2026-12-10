@@ -59,6 +59,13 @@ export function McpTokenPanel() {
   return (
     <>
       <Heading level={3}>AIツール(MCP)用のトークンを発行</Heading>
+      <Banner
+        status="warning"
+        title="旧MCP (バックアップ全体を読む)"
+        description="このトークンは最後のクラウドバックアップを直接読むため、非表示にした項目やごみ箱の項目が含まれることがあります。新しい AI 共有 (共有画面の「同期するReadOnly共有(新)」の「AI用アクセス」) は、非表示とごみ箱を除いた共有用データだけを読みます。移行したら、AI ツールの設定からこの旧 MCP を削除してください。"
+        collapsible={false}
+        data-testid="mcp-legacy-warning"
+      />
       <Text color="secondary" textWrap="pretty">Kiro や Claude などの AI ツールから、バックアップした記録を読み取り専用で参照できます。トークンは持っている人なら誰でも読めるので、人に見せないでください。</Text>
       <Banner status="info" title="読み取れる範囲" description="読めるのは最後にとったクラウドバックアップだけで、古いことがあります (自動バックアップは初期設定ではオフです)。「共有に出さない」にした項目や非表示の項目も含みます。写真は文字情報だけで、画像そのものは返しません。なお AWS Quick から使うには、別途 Enterprise のサブスクリプションが必要です。" />
       <TextInput label="名前 (どの AI ツールか)" value={label} onChange={setLabel} width="100%" autoComplete="off" data-testid="mcp-label" />

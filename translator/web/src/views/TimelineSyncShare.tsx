@@ -22,7 +22,7 @@ const STATE_LABEL: Record<SyncShareRecord['state'], string> = { active: '有効'
  * 同期するReadOnly共有(新): a share is the right to read the data of the last cloud sync, read-only. No category choice, no
  * snapshot: hidden items and the trash are left out of what a sync publishes (see SHARE_SYNC_DESIGN.md). The passcode is mandatory.
  */
-export function TimelineSyncShare({ isOpen }: { isOpen: boolean }) {
+export function TimelineSyncShare({ isOpen, prefillTitle, onPrefillUsed }: { isOpen: boolean; prefillTitle?: string | null; onPrefillUsed?: () => void }) {
   const [shares, setShares] = useState<SyncShareRecord[] | null>(null);
   const [status, setStatus] = useState<ShareSyncStatus | null>(shareSyncStatus);
   const [title, setTitle] = useState('');
@@ -35,6 +35,13 @@ export function TimelineSyncShare({ isOpen }: { isOpen: boolean }) {
   const showToast = useToast();
   const configured = isShareSyncConfigured() && isShareSyncTableConfigured();
 
+  // 「新しい共有として発行し直す」 on a legacy share: only the title is carried over (no data copy, the passcode is chosen again).
+  useEffect(() => {
+    if (prefillTitle === null || prefillTitle === undefined) return;
+    setTitle(prefillTitle);
+    setPasscode('');
+    onPrefillUsed?.();
+  }, [prefillTitle, onPrefillUsed]);
   const refresh = useCallback(() => {
     if (!configured) return;
     listSyncShares().then(setShares, (e) => { setShares([]); setErr(errorMessage(e)); });

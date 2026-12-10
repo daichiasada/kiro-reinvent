@@ -1,6 +1,6 @@
 # MCP 連携 (Kiro や Claude から re:Translate の記録を読む) 設計
 
-状態: **実装済み、本番にデプロイ済み。** 個人用のアクセストークンで認証する、読み取り専用のリモート MCP サーバー。
+状態: **旧仕様 (レガシー)。実装済み、本番にデプロイ済み。** 刷新後の AI 共有 (共有用データだけを読む新しい MCP とトークン) は [AI_ACCESS.md](AI_ACCESS.md) と [SHARE_SYNC_DESIGN.md](SHARE_SYNC_DESIGN.md) を参照。この設計の MCP は最後のクラウドバックアップを直接読むため、非表示項目やごみ箱の項目を含みうる。移行期間中は残し、止める時期は SHARE_SYNC_DESIGN.md の撤去基準で決める。 個人用のアクセストークンで認証する、読み取り専用のリモート MCP サーバー。
 目的: 出張の記録から報告書を作る。Kiro や Claude Code などの AI ツールから、メモ、写真の説明文、タイムライン、字幕、会話履歴、場所を **読み取り専用** で引く。書き込み系のツールは無い。
 使う人向けの手順は [AI_ACCESS.md](AI_ACCESS.md)。試験結果は [qa/QA_REPORT.md](qa/QA_REPORT.md) の「MCP」の節。
 

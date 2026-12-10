@@ -98,6 +98,7 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
   const [idxBusy, setIdxBusy] = useState(false);
   const [confirmRevokeIdx, setConfirmRevokeIdx] = useState<IndexRecord | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<string | null>(null);
+  const [reissueTitle, setReissueTitle] = useState<string | null>(null);
   const showToast = useToast();
   const configured = isShareConfigured();
   const hiddenCount = overrides.filter((o) => o.shareHidden).length;
@@ -251,11 +252,15 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
     <BottomSheet isOpen={isOpen} onOpenChange={onOpenChange} label="共有リンク" height="tall">
       <div className="sheet-col" data-testid="tl-share-sheet">
         <Heading level={3}><span className="with-icon"><AppIcon name="link" size={20} color="accent" />共有リンク</span></Heading>
-        <TimelineSyncShare isOpen={isOpen} />
+        <TimelineSyncShare isOpen={isOpen} prefillTitle={reissueTitle} onPrefillUsed={() => setReissueTitle(null)} />
         {!configured ? (
           <Banner status="info" title="この環境ではまだ使えません" description="共有リンクの機能がデプロイされていません。" collapsible={false} />
         ) : (
           <>
+            <Heading level={4}>スナップショット共有(旧)</Heading>
+            <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-share-legacy-note">
+              発行した時点の内容を固定して配る旧方式です。すでに発行したリンクは、移行期間中は従来どおり開けます。自動では新しい共有に変換しません。これからは上の「同期するReadOnly共有(新)」を使うことをお勧めします。
+            </Text>
             <Banner
               status="warning"
               title="発行する前に確認してください"
@@ -328,7 +333,7 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
               />
             )}
 
-            <Heading level={4}>発行済みの共有</Heading>
+            <Heading level={4}>発行済みのスナップショット共有(旧)</Heading>
             {shares === null ? (
               <Spinner size="sm" label="読み込み中" />
             ) : shares.length === 0 ? (
@@ -343,6 +348,7 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
                         <span className="row" data-testid="tl-share-actions">
                           <Button label={copied === s.shareId ? 'コピー済' : 'リンクをコピー'} size="sm" icon={iconEl(copied === s.shareId ? 'check' : 'copy')} onClick={() => void copy(s.shareId)} data-testid="tl-share-copy" />
                           {s.hasMd && <Button label={copiedMd === s.shareId ? 'コピー済' : 'AI用URLをコピー'} size="sm" icon={iconEl(copiedMd === s.shareId ? 'check' : 'copy')} onClick={() => void copyMd(s.shareId)} data-testid="tl-share-copy-md" />}
+                          <Button label="新しい共有として発行し直す" size="sm" onClick={() => setReissueTitle(s.title ?? '')} data-testid="tl-share-reissue" />
                           <Button label="取り消す" size="sm" variant="destructive" onClick={() => setConfirmRevoke(s)} data-testid="tl-share-revoke" />
                         </span>
                       )}</>}
