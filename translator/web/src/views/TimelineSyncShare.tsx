@@ -11,6 +11,7 @@ import { errorMessage } from '../lib/aws';
 import { passcodeError } from '../lib/shareRef';
 import { isShareSyncConfigured, publishShareSync, shareSyncStatus, type ShareSyncStatus } from '../lib/shareSync/publishAws';
 import { createSyncShare, isShareSyncTableConfigured, listSyncShares, revokeSyncShare, syncShareViewerUrl, type SyncShareRecord } from '../lib/shareSync/shares';
+import { SyncAiAccess } from './SyncAiAccess';
 import { AppIcon } from './TimelineParts';
 
 const DAY_MS = 86_400_000;
@@ -111,6 +112,7 @@ export function TimelineSyncShare({ isOpen }: { isOpen: boolean }) {
             <>
               <Button label={copied === s.shareId ? 'コピーしました' : 'URLをコピー'} size="sm" onClick={() => void copy(s)} />
               <Button label="取り消す" size="sm" variant="secondary" onClick={() => setConfirmRevoke(s)} data-testid="tl-sync-share-revoke" />
+              <SyncAiAccess shareId={s.shareId} />
             </>
           )}
         </div>

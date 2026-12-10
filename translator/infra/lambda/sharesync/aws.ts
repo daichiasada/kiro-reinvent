@@ -3,7 +3,7 @@ import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { FAIL_WINDOW_MS, MAX_FAILS, type ShareRec } from './passcode';
-import type { Store } from './index';
+import type { AiTokenRow, Store } from './index';
 
 const REGION = process.env.AWS_REGION ?? 'us-west-2';
 const TABLE = process.env.SHARE_SYNC_TABLE ?? '';
@@ -18,6 +18,13 @@ async function reload(rec: ShareRec): Promise<ShareRec | undefined> {
 }
 
 export const awsStore: Store = {
+  async findAiToken(hash) {
+    const r = await ddb.send(new QueryCommand({ TableName: TABLE, IndexName: 'byAiHash', KeyConditionExpression: 'byAiHash = :h', ExpressionAttributeValues: { ':h': hash }, Limit: 1 }));
+    return r.Items?.[0] as AiTokenRow | undefined;
+  },
+  async touchAi(row, now) {
+    await ddb.send(new UpdateCommand({ TableName: TABLE, Key: { pk: row.pk, sk: row.sk }, UpdateExpression: 'SET lastUsedAt = :n', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':n': now } }));
+  },
   async findShare(shareId) {
     const r = await ddb.send(new QueryCommand({ TableName: TABLE, IndexName: 'byShareId', KeyConditionExpression: 'byShareId = :id', ExpressionAttributeValues: { ':id': shareId }, Limit: 1 }));
     return r.Items?.[0] as ShareRec | undefined;

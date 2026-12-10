@@ -40,7 +40,7 @@ if (process.argv.includes('--dist')) {
 }
 
 // ---- viewer source imports ----
-const FORBIDDEN = /(@aws-sdk|aws-amplify|\/lib\/aws|\/lib\/db|\/lib\/backup|\/lib\/share\.|\/lib\/shareSync\/(publish|shares)|\/lib\/timeline\/(actions|load|locLog)|\/lib\/trash|\/lib\/history|\/lib\/oplog\/db)/;
+const FORBIDDEN = /(@aws-sdk|aws-amplify|\/lib\/aws|\/lib\/db|\/lib\/backup|\/lib\/share\.|\/lib\/shareSync\/(publish|shares|aiToken\.)|\/lib\/timeline\/(actions|load|locLog)|\/lib\/trash|\/lib\/history|\/lib\/oplog\/db)/;
 const visited = new Set();
 const resolveImport = (from, spec) => {
   const base = resolve(dirname(from), spec);

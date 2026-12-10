@@ -18,6 +18,8 @@ export interface AppConfig {
   shareSyncBucket?: string;
   /** 同期するReadOnly共有: table of shares, AI tokens and the projection pointer (pk identity id). */
   shareSyncTable?: string;
+  /** Function URL of the read-only MCP over the share projection (bearer = AI token `rts_...`). */
+  mcpShareUrl?: string;
   /** AIツール(MCP)用のトークン表 (pk identity id, sk tokenId). Absent until the MCP stack is deployed. */
   mcpTable?: string;
   /** Function URL of the read-only MCP server (backups only). */

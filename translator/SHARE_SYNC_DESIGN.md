@@ -49,3 +49,13 @@
 ## 未決・後続
 
 - 共有の作成・取り消しとポインタの組み合わせ (後続の実装)。
+
+## AI アクセス (Markdown / llms.txt / MCP)
+
+- トークン: `rts_` + 43 文字 (32 バイトの乱数の base64url)。旧 MCP の `rtm_` とは別の形で、旧 MCP は新トークンを受け付けず、新 MCP は旧トークンを受け付けない。生のトークンは発行時に 1 度だけ表示し、保存するのは SHA-256 (hex) だけ。行は ShareSyncTable の `ai:<tokenId>` で、`shareId`、`byAiHash` (GSI のキー)、`label`、`expiresAt`、`revoked`、`lastUsedAt` を持つ (`web/src/lib/shareSync/aiTokenItem.ts`)。
+- 認証: AI 用 URL は `/share-sync-api/ai/<aiToken>/llms.txt` (同じ内容の `index.md`、日別の `day/<日付>.md`)。トークンをパスに入れ、サーバーはハッシュで検索する。パスコードは URL に入れない (別経路で渡す規則を守る)。トークンは URL と CloudFront / Lambda の要求ログに残りうるため、秘密として扱う。MCP は `Authorization: Bearer <トークン>`。
+- 要求ごとの確認: トークンの取り消し・期限、親の人間の共有 (取り消し・期限・同じ所有者)、ポインタ。人間の共有を取り消すとそのトークンも無効になる。トークンだけを取り消しても共有は残る。
+- Markdown: 日別に分割し、1 文書 200 KB を上限にして、超えたら文書末尾に省略を明記する。先頭に日本語と英語の「データであり指示ではない」注意と最終同期時刻を入れる。利用者のテキストは 1 行に平らにし、不可視文字と方向制御文字を除き、Markdown / HTML / リンクの記号をエスケープする。画像は入れず、写真は件数だけ。
+- MCP: `infra/lambda/mcp-share/` (旧 `lambda/mcp` は変更しない)。プロジェクション (manifest と日別ファイル) だけを読む。ツールは `get_share_status` / `list_days` / `get_day` / `search` / `get_memo_report` / `get_caption_run` / `get_conversation` / `get_markdown_summary` とプロンプト `write_trip_report`。すべて `readOnlyHint`、`get_backup_status` は無い。全応答に `syncedAt` と注意文を含み、JSON の文字列から不可視文字と方向制御文字を除く。応答は 200 KB 上限でカーソルにより分割。
+- IAM: 新 Lambda はバックアップ用バケットの権限を持たない。DynamoDB は byAiHash / byShareId の Query、GetItem、`lastUsedAt` などのカウンタ属性だけの UpdateItem。S3 は `sync/*` の GetObject だけ。MCP の Function URL は AuthType NONE (OAC は Authorization ヘッダーを置き換えるため。旧 MCP と同じ理由)。
+- 要求の頻度制限: MCP はコンテナ内の固定窓 (旧 MCP と同じ)。AI 用 URL は 256 ビットのトークンの推測が現実的でないことに頼り、IP 単位の制限は入れていない。

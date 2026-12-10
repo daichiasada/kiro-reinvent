@@ -404,17 +404,41 @@ export class TranslatorStack extends Stack {
       bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
     });
     shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncFindShare', actions: ['dynamodb:Query'], resources: [`${shareSyncTable.tableArn}/index/byShareId`] }));
+    // AI Markdown / llms.txt (token in the path): the token row is found by its SHA-256 through byAiHash.
+    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncFindAiToken', actions: ['dynamodb:Query'], resources: [`${shareSyncTable.tableArn}/index/byAiHash`] }));
     shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncReadRows', actions: ['dynamodb:GetItem'], resources: [shareSyncTable.tableArn] }));
-    // Only the counters the Lambda writes (same attribute list as ShareCountViews); it cannot touch revoked, passHash, expiresAt.
-    shareSyncFn.addToRolePolicy(new iam.PolicyStatement({
-      sid: 'ShareSyncCounters', actions: ['dynamodb:UpdateItem'], resources: [shareSyncTable.tableArn],
+    // Only the counters the Lambdas write (the ShareCountViews list plus lastUsedAt of an AI token); they cannot touch revoked, passHash, expiresAt.
+    const syncCounters = (sid: string) => new iam.PolicyStatement({
+      sid, actions: ['dynamodb:UpdateItem'], resources: [shareSyncTable.tableArn],
       conditions: {
-        'ForAllValues:StringEquals': { 'dynamodb:Attributes': ['pk', 'sk', 'views', 'lastViewedAt', 'failCount', 'failSince'] },
+        'ForAllValues:StringEquals': { 'dynamodb:Attributes': ['pk', 'sk', 'views', 'lastViewedAt', 'failCount', 'failSince', 'lastUsedAt'] },
         StringEqualsIfExists: { 'dynamodb:Select': 'SPECIFIC_ATTRIBUTES', 'dynamodb:ReturnValues': ['NONE', 'UPDATED_OLD', 'UPDATED_NEW'] },
       },
-    }));
+    });
+    shareSyncFn.addToRolePolicy(syncCounters('ShareSyncCounters'));
     shareSyncFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'ShareSyncReadObjects', actions: ['s3:GetObject'], resources: [shareSyncBucket.arnForObjects('sync/*')] }));
     const shareSyncFnUrl = shareSyncFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
+
+    // Read-only MCP over the projection (AI_ACCESS.md). A sibling of the sync share Lambda with its OWN role and the same narrow
+    // permissions (projection and table only). The old McpFn (backup reader) is left as it is. AuthType NONE: the AI token
+    // (`rts_...`) is checked in the Lambda, like McpFn, because OAC would replace the Authorization header.
+    const mcpShareFn = new nodejs.NodejsFunction(this, 'McpShareFn', {
+      entry: path.join(__dirname, '../lambda/mcp-share/handler.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: Duration.seconds(15),
+      reservedConcurrentExecutions: 3,
+      logGroup: new logs.LogGroup(this, 'McpShareFnLogs', { retention: logs.RetentionDays.TWO_WEEKS, removalPolicy: RemovalPolicy.DESTROY }),
+      environment: { SHARE_SYNC_TABLE: shareSyncTable.tableName, SHARE_SYNC_BUCKET: shareSyncBucket.bucketName },
+      bundling: { externalModules: [], minify: true, target: 'node24', sourceMap: false },
+    });
+    mcpShareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'McpShareFindToken', actions: ['dynamodb:Query'], resources: [`${shareSyncTable.tableArn}/index/byAiHash`, `${shareSyncTable.tableArn}/index/byShareId`] }));
+    mcpShareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'McpShareReadRows', actions: ['dynamodb:GetItem'], resources: [shareSyncTable.tableArn] }));
+    mcpShareFn.addToRolePolicy(syncCounters('McpShareTouchToken'));
+    mcpShareFn.addToRolePolicy(new iam.PolicyStatement({ sid: 'McpShareReadProjection', actions: ['s3:GetObject'], resources: [shareSyncBucket.arnForObjects('sync/*')] }));
+    const mcpShareFnUrl = mcpShareFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
 
     // ---------- MCP (read-only, personal access token) for Kiro / Claude: see MCP_DESIGN.md and lambda/mcp ----------
     // pk = owner's Cognito identity id, sk = tokenId. Only the SHA-256 hex of a token is stored (GSI byHash).
@@ -814,6 +838,7 @@ export class TranslatorStack extends Stack {
           shareTable: shareTable.tableName,
           shareSyncBucket: shareSyncBucket.bucketName,
           shareSyncTable: shareSyncTable.tableName,
+          mcpShareUrl: mcpShareFnUrl.url,
           mcpTable: mcpTable.tableName,
           mcpUrl: mcpFnUrl.url,
           knowledgeBaseId: props.knowledgeBaseId,
@@ -833,6 +858,7 @@ export class TranslatorStack extends Stack {
     new CfnOutput(this, 'Region', { value: this.region });
     new CfnOutput(this, 'AskUrl', { value: askUrl.url });
     new CfnOutput(this, 'McpUrl', { value: mcpFnUrl.url });
+    new CfnOutput(this, 'McpShareUrl', { value: mcpShareFnUrl.url });
     new CfnOutput(this, 'DedupeUrl', { value: dedupeUrl.url });
   }
 }

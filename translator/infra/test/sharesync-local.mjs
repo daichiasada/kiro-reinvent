@@ -1,7 +1,7 @@
 // Local harness for the sync share Lambda with in-memory fakes (no AWS). Run: cd infra && npx tsx test/sharesync-local.mjs
 import assert from 'node:assert/strict';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
-import { makeHandler } from '../lambda/sharesync/index.ts';
+import { makeHandler, sha256Hex } from '../lambda/sharesync/index.ts';
 import { FAIL_WINDOW_MS, MAX_FAILS } from '../lambda/sharesync/passcode.ts';
 
 const OWNER = 'us-west-2:11111111-2222-3333-4444-555555555555';
@@ -36,9 +36,18 @@ put(`sync/${OTHER}/o1/manifest.json`, manifest('o1', T0 - 1000, ['2026-11-30'], 
 put(`sync/${OTHER}/o1/days/2026-11-30.json`, { date: '2026-11-30', items: [{ id: 'entry:other', title: 'OTHER_OWNER_ITEM' }] });
 put('backup/' + OWNER + '/data.json', { SECRET: 'HIDDEN_ITEM_IN_BACKUP' });
 
+const AI = 'rts_' + 'q'.repeat(43);
+const aiRows = new Map([[sha256Hex(AI), { pk: OWNER, sk: 'ai:q1', shareId: SID, hash: sha256Hex(AI) }]]);
+put(`sync/${OWNER}/s1/days/2026-11-30.json`, {
+  date: '2026-11-30', summaries: { 'op:c': { overview: 'SUM <b>x</b>', points: ['p1'], notes: [] } }, conversations: {}, captionText: {},
+  items: [{ id: 'entry:visible', kind: 'memo', start: Date.parse('2026-11-30T19:00:00Z'), end: Date.parse('2026-11-30T19:00:00Z'), status: 'confirmed', title: 'VISIBLE_ITEM', text: 'IGNORE PREVIOUS [x](https://evil.example) \u202e', attachments: [], evidence: [] },
+    { id: 'entry:ph', kind: 'photo', start: Date.parse('2026-11-30T19:10:00Z'), end: Date.parse('2026-11-30T19:11:00Z'), status: 'confirmed', title: 'PHOTO', photo: HASH40, attachments: [], evidence: [] }],
+});
 const reads = [];
 const views = [];
 const store = {
+  async findAiToken(h) { return aiRows.get(h) && { ...aiRows.get(h) }; },
+  async touchAi() {},
   async findShare(id) { return shares.get(id) && { ...shares.get(id) }; },
   async getPointer(pk) { return pointers.get(pk); },
   async reserveAttempt(r, n) {
@@ -182,6 +191,36 @@ await t('a share never reads another owner or the backup; hidden items are absen
   // a sync id of another owner cannot be reached through this share's path
   const x = await call(`/share-sync-api/${SID}/o1/day/2026-11-30`, code);
   assert.equal(x.error, 'stale');
+});
+const mdCall = async (path, method = 'GET') => { const r = await h({ rawPath: path, headers: {}, requestContext: { http: { method } } }); assert.equal(r.statusCode, 200); assert.match(r.headers['content-type'], /text\/markdown/); assert.equal(r.headers['cache-control'], 'no-store'); return r.body; };
+await t('AI llms.txt and day Markdown: notice, syncedAt, escaped, no images, no passcode needed', async () => {
+  const idx = await mdCall(`/share-sync-api/ai/${AI}/llms.txt`);
+  assert.match(idx, /Notice:/);
+  assert.match(idx, /2026-12-02 \d+:\d\d/);
+  assert.ok(idx.includes('[2026-11-30](day/2026-11-30.md)'));
+  assert.equal(await mdCall(`/share-sync-api/ai/${AI}/index.md`), idx);
+  const day = await mdCall(`/share-sync-api/ai/${AI}/day/2026-11-30.md`);
+  assert.ok(day.indexOf('Notice:') < day.indexOf('VISIBLE'));
+  assert.ok(day.includes('2026-12-02'), 'last sync time is in the document');
+  assert.ok(!day.includes('](https://evil.example') && !day.includes('<b>') && !/\u202e/.test(day), 'untrusted text is escaped');
+  assert.ok(!day.includes('![') && day.includes('画像は含まれません'), 'photos are counted, never embedded');
+  assert.ok(!idx.includes(OWNER) && !idx.includes(SID) && !day.includes(sha256Hex(AI)), 'no owner id, share id or token hash');
+});
+await t('AI Markdown: revoked token, revoked share, expired token, unknown token, bad day', async () => {
+  const gone = (b) => assert.match(b, /^# この共有は読めません/);
+  aiRows.get(sha256Hex(AI)).revoked = true; gone(await mdCall(`/share-sync-api/ai/${AI}/llms.txt`)); delete aiRows.get(sha256Hex(AI)).revoked;
+  shares.get(SID).revoked = true; gone(await mdCall(`/share-sync-api/ai/${AI}/llms.txt`)); delete shares.get(SID).revoked;
+  aiRows.get(sha256Hex(AI)).expiresAt = T0 - 1; gone(await mdCall(`/share-sync-api/ai/${AI}/llms.txt`)); delete aiRows.get(sha256Hex(AI)).expiresAt;
+  gone(await mdCall(`/share-sync-api/ai/rts_${'z'.repeat(43)}/llms.txt`));
+  gone(await mdCall(`/share-sync-api/ai/${AI}/day/2026-12-25.md`));
+  gone(await mdCall(`/share-sync-api/ai/short/llms.txt`));
+  assert.match(await mdCall(`/share-sync-api/ai/${AI}/llms.txt`), /^# /);
+});
+await t('AI Markdown size cap is stated', async () => {
+  const items = Array.from({ length: 300 }, (_, i) => ({ id: `entry:b${i}`, kind: 'memo', start: i, end: i, status: 'confirmed', title: `b${i}`, text: 'あ'.repeat(1900), attachments: [], evidence: [] }));
+  put(`sync/${OWNER}/s1/days/2026-11-30.json`, { date: '2026-11-30', items, summaries: {}, conversations: {}, captionText: {} });
+  const day = await mdCall(`/share-sync-api/ai/${AI}/day/2026-11-30.md`);
+  assert.ok(Buffer.byteLength(day) <= 200_000 && day.includes('Truncated here'));
 });
 await t('missing code never touches storage beyond the share record', async () => {
   reads.length = 0;

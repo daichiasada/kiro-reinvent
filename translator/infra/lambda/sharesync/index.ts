@@ -5,10 +5,19 @@
 // Reads ONLY the projection (ShareSyncTable pointer, ShareSyncBucket sync/<owner>/...). It has no permission on the backup
 // bucket or the legacy share bucket. Always HTTP 200 with {ok:false,error} (CloudFront rewrites 403/404, see lambda/share).
 // The passcode is mandatory and travels in the x-share-code header, never the URL.
+import { createHash } from 'node:crypto';
+import { dayMarkdown, indexMarkdown, type DayDoc } from './markdown';
 import { checkCode, checkSession, lockRemainingMs, mintSession, type ShareRec } from './passcode';
 
 export interface Pointer { currentSyncId: string; prevSyncId?: string; syncedAt: number }
+/** One AI token row (ShareSyncTable sk `ai:<tokenId>`, GSI byAiHash). Only the SHA-256 hex of the token is stored. */
+export interface AiTokenRow { pk: string; sk: string; shareId: string; hash: string; label?: string; expiresAt?: number | null; revoked?: boolean; lastUsedAt?: number }
+export const AI_TOKEN_RE = /^rts_[A-Za-z0-9_-]{43}$/;
+export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
+
 export interface Store {
+  findAiToken(hash: string): Promise<AiTokenRow | undefined>;
+  touchAi(row: AiTokenRow, now: number): Promise<void>;
   findShare(shareId: string): Promise<ShareRec | undefined>;
   getPointer(pk: string): Promise<Pointer | undefined>;
   /** Atomically takes one passcode attempt. Returns the failSince of its window, or 'locked'. */
@@ -40,9 +49,19 @@ const json = (body: Body): FnUrlResult => ({
   body: JSON.stringify(body),
 });
 const fail = (error: string, message: string): FnUrlResult => json({ ok: false, error, message });
+const AI_GONE = '見つかりません (URL が間違っているか、取り消されています)。';
+const md = (text: string, head = false): FnUrlResult => ({
+  statusCode: 200,
+  headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' },
+  body: head ? '' : text,
+});
+const mdMsg = (message: string, head = false) => md(`# この共有は読めません\n\n${message}\n`, head);
 const NOT_FOUND = () => fail('not_found', '見つかりません (リンクが間違っているか、取り消されています)');
 
-interface Manifest { syncId: string; syncedAt: string; days: { date: string }[]; photos: string[] }
+export interface Manifest {
+  syncId: string; syncedAt: string; days: { date: string; items?: number; truncated?: boolean }[]; photos: string[];
+  period?: { from: string; to: string } | null; counts?: { days: number; items: number; photos: number }; dropped?: { days: number; items: number };
+}
 const isManifest = (v: unknown): v is Manifest => !!v && typeof v === 'object' && typeof (v as Manifest).syncId === 'string' && Array.isArray((v as Manifest).photos) && Array.isArray((v as Manifest).days) && typeof (v as Manifest).syncedAt === 'string';
 
 export function makeHandler(store: Store, clock: () => number = Date.now) {
@@ -56,6 +75,8 @@ export function makeHandler(store: Store, clock: () => number = Date.now) {
   };
 
   async function handle(event: FnUrlEvent): Promise<FnUrlResult> {
+    const ai = /\/share-sync-api\/ai\/([^/]+)\/(llms\.txt|index\.md|day\/(\d{4}-\d{2}-\d{2})\.md)$/.exec(event.rawPath ?? '');
+    if (ai) return handleAi(ai[1], ai[3], event.requestContext?.http?.method ?? '');
     if (event.requestContext?.http?.method !== 'GET') return fail('method_not_allowed', 'GET only');
     const m = /\/share-sync-api\/(.+)$/.exec(event.rawPath ?? '');
     const seg = (m?.[1] ?? '').split('/');
@@ -120,6 +141,46 @@ export function makeHandler(store: Store, clock: () => number = Date.now) {
     if (!man.photos.includes(route.hash)) return NOT_FOUND();
     const url = await store.presign(`${base}photos/${route.hash}.jpg`, PRESIGN_SECONDS);
     return json({ ok: true, syncId: man.syncId, syncedAt, url, ...(session ? { session: session.token, sessionExp: session.exp } : {}) });
+  }
+
+  // ---------- AI用 Markdown / llms.txt: /share-sync-api/ai/<aiToken>/... ----------
+  // The AI token in the path is the credential (a secret; it can appear in CloudFront/Lambda request logs). Each request re-checks the
+  // token (not revoked, not expired), its parent human share (not revoked, not expired) and the pointer. Reads only the projection.
+  async function handleAi(token: string, date: string | undefined, method: string): Promise<FnUrlResult> {
+    const head = method === 'HEAD';
+    try {
+      if (method !== 'GET' && !head) return mdMsg('GET だけ使えます。', head);
+      if (!AI_TOKEN_RE.test(token)) return mdMsg(AI_GONE, head);
+      const hash = sha256Hex(token);
+      const row = await store.findAiToken(hash);
+      if (!row || row.hash !== hash || !row.sk.startsWith('ai:')) return mdMsg(AI_GONE, head);
+      const now = clock();
+      if (row.revoked) return mdMsg('この AI 用 URL は取り消されています。', head);
+      if (typeof row.expiresAt === 'number' && row.expiresAt <= now) return mdMsg('この AI 用 URL の有効期限が過ぎています。', head);
+      const share = await store.findShare(row.shareId);
+      // The parent share decides too: revoking the human share stops its AI tokens. The share must belong to the same owner.
+      if (!share || share.pk !== row.pk || !share.sk.startsWith('share:') || share.revoked) return mdMsg('この共有は取り消されています。', head);
+      if (typeof share.expiresAt === 'number' && now > share.expiresAt) return mdMsg('この共有の公開期限が過ぎています。', head);
+      const ptr = await store.getPointer(row.pk);
+      if (!ptr) return mdMsg('まだ同期されていません。作成者がクラウド同期をすると読めるようになります。', head);
+      const base = `sync/${row.pk}/${ptr.currentSyncId}/`;
+      const man = await store.getJson(`${base}manifest.json`);
+      if (!isManifest(man) || man.syncId !== ptr.currentSyncId) return mdMsg('まだ同期されていません。', head);
+      const syncedAt = Date.parse(man.syncedAt);
+      let text: string;
+      if (date === undefined) text = indexMarkdown(share.title ?? '', syncedAt, man);
+      else {
+        if (!man.days.some((d) => d.date === date)) return mdMsg(AI_GONE, head);
+        const day = await store.getJson(`${base}days/${date}.json`);
+        if (!day || typeof day !== 'object') return mdMsg(AI_GONE, head);
+        text = dayMarkdown(share.title ?? '', syncedAt, day as DayDoc);
+      }
+      if (!row.lastUsedAt || now - row.lastUsedAt >= 60_000) await store.touchAi(row, now).catch(() => undefined);
+      return md(text, head);
+    } catch (e) {
+      console.error('share-sync ai failed', (e as { name?: string }).name);
+      return mdMsg('一時的に読めません。しばらくしてからもう一度試してください (temporarily unavailable, please try again).', head);
+    }
   }
 
   function locked(ms: number): FnUrlResult {
