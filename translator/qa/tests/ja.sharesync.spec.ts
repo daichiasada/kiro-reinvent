@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { expect, type Page, test } from '@playwright/test';
 import { goTab, shot } from './helpers';
 
-// 同期するReadOnly共有 (REFERENCE_MODE.md, AI_ACCESS.md, SHARE_SYNC_DESIGN.md): US329-US333.
+// 同期するReadOnly共有 (REFERENCE_MODE.md, AI_ACCESS.md, SHARE_SYNC_DESIGN.md): US329-US338.
 // 書いただけで、サンドボックスでは未実行 (デプロイ済みのスタックと認証が必要)。作った共有と同期データは afterAll が DynamoDB と S3 から消す。
 
 const BASE = process.env.APP_URL ?? 'https://d2bf5zclm989ck.cloudfront.net';
@@ -106,7 +106,7 @@ async function viewer(page: Page, url: string) {
   await expect(page.getByTestId('ref-app')).toBeVisible({ timeout: 30_000 });
 }
 
-test('US329 同期するReadOnly共有: パスコードは必須で、閲覧画面はReadOnlyと最終同期日時を出し、操作の入口が無い', async ({ page, browser }) => {
+test('US334 同期するReadOnly共有: パスコードは必須で、閲覧画面はReadOnlyと最終同期日時を出し、操作の入口が無い', async ({ page, browser }) => {
   await seed(page);
   const sheet = await openSheet(page);
   const sync = sheet.getByTestId('tl-sync-share');
@@ -130,7 +130,7 @@ test('US329 同期するReadOnly共有: パスコードは必須で、閲覧画�
   await ctx.close();
 });
 
-test('US330 非表示にした項目は、同期のあとで閲覧画面から消える。同期するまでは前回の内容のまま', async ({ page, browser }) => {
+test('US335 非表示にした項目は、同期のあとで閲覧画面から消える。同期するまでは前回の内容のまま', async ({ page, browser }) => {
   await seed(page);
   const { url, sync } = await createShare(page, 'qa-ss-title-2');
   const ctx = await browser.newContext();
@@ -152,7 +152,7 @@ test('US330 非表示にした項目は、同期のあとで閲覧画面から�
   await ctx.close();
 });
 
-test('US331 ごみ箱に入れた写真は、同期のあとで閲覧画面から消える', async ({ page, browser }) => {
+test('US336 ごみ箱に入れた写真は、同期のあとで閲覧画面から消える', async ({ page, browser }) => {
   await seed(page);
   const { url, sync } = await createShare(page, 'qa-ss-title-3');
   const ctx = await browser.newContext();
@@ -170,7 +170,7 @@ test('US331 ごみ箱に入れた写真は、同期のあとで閲覧画面か�
   await ctx.close();
 });
 
-test('US332 共有を取り消すと閲覧画面は読めなくなる', async ({ page, browser }) => {
+test('US337 共有を取り消すと閲覧画面は読めなくなる', async ({ page, browser }) => {
   await seed(page);
   const { url, row } = await createShare(page, 'qa-ss-title-4');
   await row.getByTestId('tl-sync-share-revoke').click();
@@ -184,7 +184,7 @@ test('US332 共有を取り消すと閲覧画面は読めなくなる', async ({
   await ctx.close();
 });
 
-test('US333 AI用トークンは共有とは別に取り消せ、AI用の Markdown は非表示を含まない', async ({ page }) => {
+test('US338 AI用トークンは共有とは別に取り消せ、AI用の Markdown は非表示を含まない', async ({ page }) => {
   await seed(page);
   await hideItem(page, 'entry:qa-ss-hide');
   const { id, row, sync } = await createShare(page, 'qa-ss-title-5');

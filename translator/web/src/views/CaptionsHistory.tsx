@@ -212,19 +212,20 @@ function RunDetail({ id, onBack, startNext }: { id: string; onBack: () => void; 
           photos={photos.map((p, i) => ({
             id: p.id,
             at: p.at,
-            node: (
+            node: (active) => (
               <span className="cap-hist-photo-box">
                 <ZoomImage
                   className="cap-hist-photo"
                   src={p.url}
                   alt={`字幕中の写真 ${i + 1}`}
-                  actions={
+                  hitTestId={active ? 'zoom-open' : 'zoom-open-hidden'}
+                  actions={active ? (
                     <>
                       <RestoreOriginalButton id={p.id} refresh={reloaded} testId="cap-hist-restore-btn" iconOnly onRestored={() => setReloaded((n) => n + 1)} />
                       <RotatePhotoButtons id={p.id} onRotated={() => setReloaded((n) => n + 1)} testId="cap-hist-rotate-btn" />
                       <OverlayIconButton icon="crop" label="トリミング" onClick={() => setCrop({ id: p.id })} testId="cap-hist-crop-btn" />
                     </>
-                  }
+                  ) : undefined}
                 />
               </span>
             ),

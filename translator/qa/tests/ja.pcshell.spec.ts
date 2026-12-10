@@ -106,22 +106,31 @@ for (const vp of PCS) {
       await page.getByRole('tab', { name: /^11\/30/ }).click();
       await expect(page.getByTestId('tl-pane-empty')).toBeVisible();
       await expect(page.getByTestId('tl-item').first()).toBeVisible();
-      const items = page.getByTestId('tl-item');
+      // Issue #41: captions open as a centered full-width reading surface, so use non-caption rows for the side-by-side check.
+      const items = page.locator('[data-testid="tl-item"]:not([data-kind="captions"])');
       const n = await items.count();
       expect(n).toBeGreaterThanOrEqual(2);
-      await items.nth(0).click();
+      await items.nth(0).locator('.tl-main').click();
       await expect(page.getByTestId('tl-detail')).toBeVisible();
       await expect(page.getByTestId('tl-pane-empty')).toHaveCount(0);
       // 一覧は見えたまま (シートが覆わない)。
       await expect(items.nth(1)).toBeVisible();
       const first = await page.getByTestId('tl-detail-title').textContent();
-      await items.nth(1).click();
+      await items.nth(1).locator('.tl-main').click();
       await expect(page.getByTestId('tl-detail')).toBeVisible();
       await expect.poll(() => page.getByTestId('tl-detail-title').textContent()).not.toBe(first);
       await shot(page, `257-pc-timeline-${vp.name}`);
       await page.getByTestId('tl-pane-close').click();
       await expect(page.getByTestId('tl-pane-empty')).toBeVisible();
       await checkLayout(page, `pc-timeline-${vp.name}`, { tabbar: false });
+
+      // Captions use the whole content width (the list is hidden) and can return to the list.
+      const cap = page.locator('[data-testid="tl-item"][data-kind="captions"]').first();
+      await cap.locator('.tl-main').click();
+      await expect(page.getByTestId('tl-cap-full')).toBeVisible();
+      await expect(page.getByTestId('timeline')).toHaveCount(0);
+      await page.getByTestId('tl-pane-close').click();
+      await expect(page.getByTestId('timeline')).toBeVisible();
 
       await page.getByTestId('nav-memo').click();
       await expect(page.getByTestId('memo-pane-empty')).toBeVisible();

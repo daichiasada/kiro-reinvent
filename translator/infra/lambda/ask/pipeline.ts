@@ -3,6 +3,7 @@
 import { BedrockAgentRuntimeClient, RetrieveCommand } from '@aws-sdk/client-bedrock-agent-runtime';
 import { BedrockRuntimeClient, ConverseCommand, ConverseStreamCommand, type Message, type TokenUsage } from '@aws-sdk/client-bedrock-runtime';
 import { CLARIFY_TEXT, MEET_TIPS, VENUE, VENUE_RESULTS, boothSpecified, dateNote, meetIntent, needsBoothClarification, searchVenue, venueIntent, venueUrlAllowed } from './venue';
+import { answerInferenceConfigFor, inputTokensOf, modelProfile } from './model';
 
 export const NO_ANSWER = '分かりません';
 export const MCP_ENDPOINT = 'https://knowledge-mcp.global.api.aws';
@@ -51,12 +52,22 @@ export type AskEvent =
   | { type: 'final'; answer: string; sources: SourceRef[]; removed: number; grounded: boolean; clarify?: boolean }
   | { type: 'error'; message: string };
 
+export interface ModelUsage {
+  inputTokens: number;
+  outputTokens: number;
+  /** Ergo reports most of its prompt here (inputTokens is near 0); already included in inputTokens. */
+  cacheReadInputTokens?: number;
+  cacheWriteInputTokens?: number;
+  /** Last stop reason seen for this model (answer stream messageStop, or Converse stopReason). */
+  stopReason?: string;
+}
+
 export interface Usage {
   inputTokens: number;
   outputTokens: number;
   calls: number;
-  /** Per model ID, for cost estimates. */
-  byModel?: Record<string, { inputTokens: number; outputTokens: number }>;
+  /** Per model ID, for cost estimates. inputTokens includes cache read/write tokens. */
+  byModel?: Record<string, ModelUsage>;
 }
 
 export interface PipelineOptions {
@@ -125,13 +136,17 @@ let agentClient: BedrockAgentRuntimeClient | undefined;
 const bedrock = (region: string) => (bedrockClient ??= new BedrockRuntimeClient({ region }));
 const agent = (region: string) => (agentClient ??= new BedrockAgentRuntimeClient({ region }));
 
-function addUsage(u: Usage, t: TokenUsage | undefined, model: string) {
+function addUsage(u: Usage, t: TokenUsage | undefined, model: string, stopReason?: string) {
   u.calls++;
-  u.inputTokens += t?.inputTokens ?? 0;
+  const input = inputTokensOf(t);
+  u.inputTokens += input;
   u.outputTokens += t?.outputTokens ?? 0;
   const m = ((u.byModel ??= {})[model] ??= { inputTokens: 0, outputTokens: 0 });
-  m.inputTokens += t?.inputTokens ?? 0;
+  m.inputTokens += input;
   m.outputTokens += t?.outputTokens ?? 0;
+  m.cacheReadInputTokens = (m.cacheReadInputTokens ?? 0) + (t?.cacheReadInputTokens ?? 0);
+  m.cacheWriteInputTokens = (m.cacheWriteInputTokens ?? 0) + (t?.cacheWriteInputTokens ?? 0);
+  if (stopReason) m.stopReason = stopReason;
 }
 
 function historyText(history: Turn[]): string {
@@ -165,7 +180,7 @@ export async function rewrite(input: AskInput, opts: PipelineOptions, usage: Usa
       }),
       { abortSignal: opts.signal },
     );
-    addUsage(usage, r.usage, opts.modelId);
+    addUsage(usage, r.usage, opts.modelId, r.stopReason);
     const text = r.output?.message?.content?.map((c) => c.text ?? '').join('') ?? '';
     const m = text.match(/\{[\s\S]*\}/);
     const j = m ? (JSON.parse(m[0]) as { ja?: unknown; en?: unknown; en2?: unknown }) : {};
@@ -499,7 +514,7 @@ export async function llmCheck(answer: string, passages: Passage[], opts: Pipeli
       }),
       { abortSignal: opts.signal },
     );
-    addUsage(usage, r.usage, opts.modelId);
+    addUsage(usage, r.usage, opts.modelId, r.stopReason);
     const text = r.output?.message?.content?.map((c) => c.text ?? '').join('') ?? '';
     const m = text.match(/\{[\s\S]*\}/);
     const j = m ? (JSON.parse(m[0]) as { unsupported?: unknown }) : {};
@@ -520,6 +535,52 @@ export function withVenueNotes(v: Verified, question: string): Verified {
 /** The question, plus the recent questions when it is a bare booth reply ("ブース 1234 です") to a meet-up question. */
 function meetContext(input: AskInput): string {
   return boothSpecified(input.question) ? [input.question, ...input.history.slice(-2).map((h) => h.q)].join('\n') : input.question;
+}
+
+/**
+ * Answer + verify from passages that were already rewritten/retrieved. Extracted from runAsk so the benchmark can
+ * run two answer models on exactly the same rewrite and retrieval. Non-Ergo requests are unchanged: the system
+ * prompt is used as-is and inferenceConfig stays { maxTokens: 900, temperature: 0.1 }.
+ */
+export async function answerFromPassages(
+  input: AskInput,
+  q: Rewritten,
+  passages: Passage[],
+  opts: PipelineOptions,
+  emit: (e: AskEvent) => void,
+  usage: Usage,
+): Promise<Verified> {
+  emit({ type: 'status', step: 'answer' });
+  const answerModelId = opts.answerModelId ?? opts.modelId;
+  const base = passages.some((p) => p.origin === 'venue') ? ANSWER_PROMPT + VENUE_RULES : ANSWER_PROMPT;
+  const res = await bedrock(opts.region).send(
+    new ConverseStreamCommand({
+      modelId: answerModelId,
+      system: [{ text: base + modelProfile(answerModelId).promptHint }],
+      messages: answerMessages(input, q, passages),
+      inferenceConfig: answerInferenceConfigFor(answerModelId),
+    }),
+    { abortSignal: opts.signal },
+  );
+  let answer = '';
+  let streamUsage: TokenUsage | undefined;
+  let stopReason: string | undefined;
+  for await (const ev of res.stream ?? []) {
+    const t = ev.contentBlockDelta?.delta?.text;
+    if (t) {
+      answer += t;
+      emit({ type: 'delta', text: t });
+    }
+    if (ev.messageStop?.stopReason) stopReason = ev.messageStop.stopReason;
+    if (ev.metadata?.usage) streamUsage = ev.metadata.usage;
+  }
+  if (streamUsage) addUsage(usage, streamUsage, answerModelId, stopReason);
+
+  emit({ type: 'status', step: 'verify' });
+  // Venue answers are always verified: the citation check alone cannot tell whether a passage supports the sentence.
+  const verify = opts.llmVerify || passages.some((p) => p.origin === 'venue');
+  const reject = verify && !answer.trim().startsWith(NO_ANSWER) ? await llmCheck(answer, passages, opts, usage) : new Set<number>();
+  return withVenueNotes(enforceCitations(answer, passages, reject), meetContext(input));
 }
 
 /** Runs the full pipeline, emitting NDJSON-ready events. */
@@ -548,31 +609,7 @@ export async function runAsk(input: AskInput, opts: PipelineOptions, emit: (e: A
     return v;
   }
 
-  emit({ type: 'status', step: 'answer' });
-  const res = await bedrock(opts.region).send(
-    new ConverseStreamCommand({
-      modelId: opts.answerModelId ?? opts.modelId,
-      system: [{ text: passages.some((p) => p.origin === 'venue') ? ANSWER_PROMPT + VENUE_RULES : ANSWER_PROMPT }],
-      messages: answerMessages(input, q, passages),
-      inferenceConfig: { maxTokens: 900, temperature: 0.1 },
-    }),
-    { abortSignal: opts.signal },
-  );
-  let answer = '';
-  for await (const ev of res.stream ?? []) {
-    const t = ev.contentBlockDelta?.delta?.text;
-    if (t) {
-      answer += t;
-      emit({ type: 'delta', text: t });
-    }
-    if (ev.metadata?.usage) addUsage(usage, ev.metadata.usage, opts.answerModelId ?? opts.modelId);
-  }
-
-  emit({ type: 'status', step: 'verify' });
-  // Venue answers are always verified: the citation check alone cannot tell whether a passage supports the sentence.
-  const verify = opts.llmVerify || passages.some((p) => p.origin === 'venue');
-  const reject = verify && !answer.trim().startsWith(NO_ANSWER) ? await llmCheck(answer, passages, opts, usage) : new Set<number>();
-  const v = withVenueNotes(enforceCitations(answer, passages, reject), meetContext(input));
+  const v = await answerFromPassages(input, q, passages, opts, emit, usage);
   emit({ type: 'final', ...v });
   return v;
 }

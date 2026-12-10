@@ -6,7 +6,7 @@ import { stats as thumbStats, thumbBlob } from '../lib/timeline/thumbs';
 import { fmtTime, type Zone } from '../lib/timeline/time';
 import type { TimelineItem, TimelineKind } from '../lib/timeline/types';
 import { AppIcon, type IconKey } from '../ui/icons';
-import { ZoomFrame } from '../ui/ZoomFrame';
+import { PhotoGalleryProvider, usePhotoGallery, ZoomFrame } from '../ui/ZoomFrame';
 
 export const KIND_ICON: Record<TimelineKind, IconKey> = {
   session: 'ticket', photo: 'image', memo: 'notebook', move: 'route', stay: 'pin', conv: 'chat', cam: 'camera', ask: 'search',
@@ -83,16 +83,20 @@ export function Photo({ src, alt, className }: { src?: PhotoSource; alt: string;
 }
 
 /**
- * A thumbnail with a zoom badge (Issue #38). The thumbnail stays lazy; the full image is read into an object URL only while the viewer is open.
+ * A thumbnail with a zoom affordance (Issue #38). The thumbnail stays lazy; the full image is read into an object URL only while the viewer is open.
  * Imported photos (data URLs) are shown as they are. Never put this inside a <button>.
  */
-export function ZoomPhoto({ src, alt, className, frameClass }: { src?: PhotoSource; alt: string; className: string; frameClass?: string }) {
+export function ZoomPhoto({ src, alt, className, frameClass, fullOnMount = false, hitTestId }: { src?: PhotoSource; alt: string; className: string; frameClass?: string; fullOnMount?: boolean; hitTestId?: string }) {
   const [open, setOpen] = useState(false);
-  const fullUrl = useObjectUrl(open ? (src?.full ?? (src?.small ? undefined : src?.blob)) : undefined);
+  const gallery = usePhotoGallery();
+  const fullUrl = useObjectUrl(fullOnMount || open || gallery?.isOpen ? (src?.full ?? (src?.small ? undefined : src?.blob)) : undefined);
   if (!src) return null;
+  const full = src.url ?? fullUrl;
   return (
-    <ZoomFrame src={src.url ?? fullUrl ?? ''} alt={alt} className={frameClass} onOpenChange={setOpen}>
-      <Photo src={src} alt={alt} className={className} />
+    <ZoomFrame src={full ?? ''} alt={alt} className={frameClass} onOpenChange={setOpen} hitTestId={hitTestId}>
+      {fullOnMount && full
+        ? <img className={className} src={full} alt={alt} loading="lazy" decoding="async" />
+        : <Photo src={src} alt={alt} className={className} />}
     </ZoomFrame>
   );
 }
@@ -107,9 +111,11 @@ export const GRID_MAX = 10;
 export function ThumbGrid({ members, cover, photoOf, coverClass }: { members: TimelineItem[]; cover: TimelineItem; photoOf: (id: string) => PhotoSource | undefined; coverClass: string }) {
   const ordered = [cover, ...members.filter((m) => m.id !== cover.id)].slice(0, GRID_MAX);
   return (
-    <span className="tl-grid" data-testid="tl-grid">
-      {ordered.map((m) => <ZoomPhoto key={m.id} src={photoOf(m.id)} alt={`${fmtTime(m.start)} の写真`} className={m.id === cover.id ? coverClass : 'tl-thumb'} frameClass="tl-zf" />)}
-    </span>
+    <PhotoGalleryProvider>
+      <span className="tl-grid" data-testid="tl-grid">
+        {ordered.map((m) => <ZoomPhoto key={m.id} src={photoOf(m.id)} alt={`${fmtTime(m.start)} の写真`} className={m.id === cover.id ? coverClass : 'tl-thumb'} frameClass="tl-zf" />)}
+      </span>
+    </PhotoGalleryProvider>
   );
 }
 

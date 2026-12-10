@@ -1,4 +1,4 @@
-import { ZoomImage } from '../ui/ZoomFrame';
+import { PhotoGalleryProvider, ZoomImage } from '../ui/ZoomFrame';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -236,33 +236,37 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
       )}
 
       {group && (
-        <section className="tl-section" aria-label="この写真グループ" data-testid="tl-group">
-          <Heading level={4}>{`${group.members.length}枚の写真`}</Heading>
-          {!readOnly && <Text size="sm" color="secondary" textWrap="pretty">代表にした写真が、タイムラインに表示されます。</Text>}
-          {group.members.map((m) => (
-            <div className="tl-kidrow" key={m.id} data-testid="tl-group-photo" data-photo-id={m.id}>
-              {photoSrc(m.id) && <ZoomPhoto src={photoSrc(m.id)} alt={`${fmtTime(m.start)} の写真`} className="tl-kid-photo" />}
-              <Text size="sm" textWrap="pretty" className="tl-kid-text">{`${fmtTime(m.start)}${m.id === group.cover.id ? ' (代表)' : ''}`}</Text>
-              {!readOnly && m.id !== group.cover.id && (
-                <Button label="この写真を代表にする" icon={iconEl('check')} onClick={() => void run(() => setCover(m.id, group.members.map((x) => x.id)), '代表の写真を変えました')} data-testid="tl-cover-set" />
-              )}
-            </div>
-          ))}
-        </section>
+        <PhotoGalleryProvider>
+          <section className="tl-section" aria-label="この写真グループ" data-testid="tl-group">
+            <Heading level={4}>{`${group.members.length}枚の写真`}</Heading>
+            {!readOnly && <Text size="sm" color="secondary" textWrap="pretty">代表にした写真が、タイムラインに表示されます。</Text>}
+            {group.members.map((m) => (
+              <div className="tl-kidrow" key={m.id} data-testid="tl-group-photo" data-photo-id={m.id}>
+                {photoSrc(m.id) && <ZoomPhoto src={photoSrc(m.id)} alt={`${fmtTime(m.start)} の写真`} className="tl-kid-photo" />}
+                <Text size="sm" textWrap="pretty" className="tl-kid-text">{`${fmtTime(m.start)}${m.id === group.cover.id ? ' (代表)' : ''}`}</Text>
+                {!readOnly && m.id !== group.cover.id && (
+                  <Button label="この写真を代表にする" icon={iconEl('check')} onClick={() => void run(() => setCover(m.id, group.members.map((x) => x.id)), '代表の写真を変えました')} data-testid="tl-cover-set" />
+                )}
+              </div>
+            ))}
+          </section>
+        </PhotoGalleryProvider>
       )}
 
       {kids.length > 0 && (
-        <section className="tl-section" aria-label="このセッションに付いている記録">
-          <Heading level={4}>付いている記録</Heading>
-          {kids.map((c) => (
-            <div className="tl-kidrow" key={c.id} data-testid="tl-kid">
-              <AppIcon name={KIND_ICON[c.kind]} size={16} />
-              {photoSrc(c.id) && <ZoomPhoto src={photoSrc(c.id)} alt={`${fmtTime(c.start)} の写真`} className="tl-kid-photo" />}
-              <Text size="sm" textWrap="pretty" className="tl-kid-text">{`${fmtTime(c.start)} ${isOpKind(c.kind) ? c.title : c.text || c.title}`}</Text>
-              {!readOnly && <Button label="外す" icon={iconEl('undo')} onClick={() => void run(() => patchOverride(c.id, { attachTo: null }), 'セッションから外しました')} data-testid="tl-detach" />}
-            </div>
-          ))}
-        </section>
+        <PhotoGalleryProvider>
+          <section className="tl-section" aria-label="このセッションに付いている記録">
+            <Heading level={4}>付いている記録</Heading>
+            {kids.map((c) => (
+              <div className="tl-kidrow" key={c.id} data-testid="tl-kid">
+                <AppIcon name={KIND_ICON[c.kind]} size={16} />
+                {photoSrc(c.id) && <ZoomPhoto src={photoSrc(c.id)} alt={`${fmtTime(c.start)} の写真`} className="tl-kid-photo" />}
+                <Text size="sm" textWrap="pretty" className="tl-kid-text">{`${fmtTime(c.start)} ${isOpKind(c.kind) ? c.title : c.text || c.title}`}</Text>
+                {!readOnly && <Button label="外す" icon={iconEl('undo')} onClick={() => void run(() => patchOverride(c.id, { attachTo: null }), 'セッションから外しました')} data-testid="tl-detach" />}
+              </div>
+            ))}
+          </section>
+        </PhotoGalleryProvider>
       )}
 
       {editable && entry && (

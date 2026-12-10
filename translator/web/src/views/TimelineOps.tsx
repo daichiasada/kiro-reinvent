@@ -124,7 +124,7 @@ function CaptionsBody({ item, d, id, dur, recovered, onOpen, onChanged, photoOf,
   const runPhotos = (item.links ?? []).flatMap((lid) => {
     const src = photoOf?.(lid);
     const at = atOf?.(lid);
-    return src && at !== undefined ? [{ id: lid, at, node: <ZoomPhoto src={src} alt={`${fmtTime(at)} の写真`} className="cap-run-img" /> }] : [];
+    return src && at !== undefined ? [{ id: lid, at, node: (active: boolean) => <ZoomPhoto src={src} alt={`${fmtTime(at)} の写真`} className="cap-run-img" fullOnMount={active} hitTestId={active ? 'zoom-open' : 'zoom-open-hidden'} /> }] : [];
   });
   return (
     <section className="tl-section" data-testid="tl-op-captions">
@@ -138,7 +138,7 @@ function CaptionsBody({ item, d, id, dur, recovered, onOpen, onChanged, photoOf,
       {text === undefined ? null : (
         <>
           {(text?.lines.length || runPhotos.length > 0) ? (
-            <div className="tl-optext">
+            <div className="tl-optext tl-opcaps">
               {!!text?.lines.length && <Heading level={4}>字幕の本文</Heading>}
               <CaptionsRunView lines={text?.lines ?? []} photos={runPhotos} ids={{ photos: 'tl-op-photos', lines: 'tl-op-text', line: 'tl-op-line' }} />
             </div>
