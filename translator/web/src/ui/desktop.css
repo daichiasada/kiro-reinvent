@@ -7,7 +7,7 @@
 /* Keyboard focus and hover for the existing custom controls. */
 .desk-frame button:focus-visible, .desk-frame a:focus-visible, .desk-frame [tabindex]:focus-visible { outline: 2px solid var(--focus-outline-color, var(--color-accent)); outline-offset: 2px; }
 .desk-frame .tl-card:hover { background: var(--color-overlay-hover); }
-.desk-frame .tl-card[aria-current='true'] { border-color: var(--color-accent); background: var(--color-accent-muted); }
+.desk-frame .tl-card:has(> .tl-main[aria-current='true']) { border-color: var(--color-accent); background: var(--color-accent-muted); }
 
 /* Events: cards in a wider grid, group headers span the row. */
 .desk-frame .ev-section { display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: var(--spacing-3); container-type: normal; }

@@ -1,5 +1,5 @@
 import type { AppEvent } from '../events';
-import { TYPE_LABEL } from '../events';
+import { TYPE_LABEL, endMs, startMs } from '../events';
 import { recoMeta } from '../recoMeta';
 import type { SessionSummary } from './types';
 
@@ -42,4 +42,21 @@ let titles: Promise<Record<string, string>> | undefined;
 /** Japanese titles for catalog sessions, loaded on demand as a separate chunk (about 300 KB). */
 export function loadTitlesJa(): Promise<Record<string, string>> {
   return (titles ??= import('../../data/titlesJa.json').then((m) => m.default as unknown as Record<string, string>).catch(() => ({})));
+}
+
+const HOUR_MS = 3_600_000;
+/**
+ * Resident (all-day) catalog listings: SWAG pickup, Merch Store, Expo booths, Self-Paced Labs. They are open all day
+ * and not attended start to end, so the timeline does not show them as spans and never attaches anything to them.
+ * Rule (catalog entries only, never the user's own events): length of 6h or more (any type, e.g. Lab workshops),
+ * or type 'expo' longer than 3h, or type 'other' longer than 2.5h. Pure; derived from existing fields only.
+ */
+export function isResident(e: Pick<AppEvent, 'type' | 'start' | 'end' | 'source'>): boolean {
+  if (e.source === 'user') return false;
+  const len = endMs(e as AppEvent) - startMs(e as AppEvent);
+  if (!(len > 0)) return false;
+  if (len >= 6 * HOUR_MS) return true;
+  if (e.type === 'expo') return len > 3 * HOUR_MS;
+  if (e.type === 'other') return len > 2.5 * HOUR_MS;
+  return false;
 }

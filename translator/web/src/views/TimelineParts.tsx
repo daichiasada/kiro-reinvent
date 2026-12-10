@@ -6,6 +6,7 @@ import { stats as thumbStats, thumbBlob } from '../lib/timeline/thumbs';
 import { fmtTime, type Zone } from '../lib/timeline/time';
 import type { TimelineItem, TimelineKind } from '../lib/timeline/types';
 import { AppIcon, type IconKey } from '../ui/icons';
+import { ZoomFrame } from '../ui/ZoomFrame';
 
 export const KIND_ICON: Record<TimelineKind, IconKey> = {
   session: 'ticket', photo: 'image', memo: 'notebook', move: 'route', stay: 'pin', conv: 'chat', cam: 'camera', ask: 'search',
@@ -17,6 +18,8 @@ export interface PhotoSource {
   blob?: Blob;
   /** The Blob is already a thumbnail (a camera thumb), so it is shown as it is. */
   small?: boolean;
+  /** The full-size Blob. Only turned into an object URL while the viewer is open. */
+  full?: Blob;
   url?: string;
 }
 
@@ -79,6 +82,21 @@ export function Photo({ src, alt, className }: { src?: PhotoSource; alt: string;
   return url ? <img className={className} src={url} alt={alt} loading="lazy" decoding="async" /> : <span ref={holder} className={`${className} tl-ph`} aria-hidden="true" />;
 }
 
+/**
+ * A thumbnail with a zoom badge (Issue #38). The thumbnail stays lazy; the full image is read into an object URL only while the viewer is open.
+ * Imported photos (data URLs) are shown as they are. Never put this inside a <button>.
+ */
+export function ZoomPhoto({ src, alt, className, frameClass }: { src?: PhotoSource; alt: string; className: string; frameClass?: string }) {
+  const [open, setOpen] = useState(false);
+  const fullUrl = useObjectUrl(open ? (src?.full ?? (src?.small ? undefined : src?.blob)) : undefined);
+  if (!src) return null;
+  return (
+    <ZoomFrame src={src.url ?? fullUrl ?? ''} alt={alt} className={frameClass} onOpenChange={setOpen}>
+      <Photo src={src} alt={alt} className={className} />
+    </ZoomFrame>
+  );
+}
+
 /** Most thumbnails a card shows; the rest of a bigger group are one tap away in its detail. */
 export const GRID_MAX = 10;
 
@@ -90,7 +108,7 @@ export function ThumbGrid({ members, cover, photoOf, coverClass }: { members: Ti
   const ordered = [cover, ...members.filter((m) => m.id !== cover.id)].slice(0, GRID_MAX);
   return (
     <span className="tl-grid" data-testid="tl-grid">
-      {ordered.map((m) => <Photo key={m.id} src={photoOf(m.id)} alt={`${fmtTime(m.start)} の写真`} className={m.id === cover.id ? coverClass : 'tl-thumb'} />)}
+      {ordered.map((m) => <ZoomPhoto key={m.id} src={photoOf(m.id)} alt={`${fmtTime(m.start)} の写真`} className={m.id === cover.id ? coverClass : 'tl-thumb'} frameClass="tl-zf" />)}
     </span>
   );
 }

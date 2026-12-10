@@ -3,7 +3,7 @@ import type { Entry, Report } from '../db';
 import { type AppEvent, type Plan, endMs, startMs, venueMatches } from '../events';
 import { placeById } from '../venues';
 import { deriveStays } from './stays';
-import { summarize } from './sessions';
+import { summarize, isResident } from './sessions';
 import type { OpRecord } from '../oplog/types';
 import { opItems, translateConvIds } from './opItems';
 import { isOpKind, type Fix, type Override, type TimelineItem, type TimelineRef } from './types';
@@ -30,13 +30,6 @@ export interface BuildInput {
 
 /** A photo or memo belongs to a session when taken from this long before the start to this long after the end. */
 export const ATTACH_MARGIN_MS = 15 * 60_000;
-/**
- * Sessions longer than this (e.g. the all-day SWAG pickup, Expo booths, "Hydrate & Help") are catalog listings for
- * a 10+ hour window, not something attended start to end. Treating the whole span as "inside" would make every
- * photo and caption taken anywhere at that venue all day attach to one booth. Past this length, only the real
- * edges (±ATTACH_MARGIN_MS around the printed start and end) count as "near", same as a normal session's margin.
- */
-const LONG_SESSION_MS = 150 * 60_000; // 2.5h: longer than any workshop/keynote, shorter than a 1-day booth
 const PHOTO_SPAN_MS = 60_000;
 /** A fix this close in time tells where an item happened. */
 const FIX_NEAR_MS = 15 * 60_000;
@@ -59,6 +52,32 @@ function placeIdByName(name?: string): string | undefined {
   return undefined;
 }
 
+export interface PickItem { start: number; end: number; placeId?: string; /** Operation items (captions etc.) have a real run; match by overlap. */ span?: boolean }
+export interface PickCand { id: string; start: number; end: number; placeId?: string; keynote?: boolean }
+
+/**
+ * Chooses the session an unattached item belongs to, or undefined. Candidates: the item's start falls within
+ * ATTACH_MARGIN_MS of the session (or, for a run such as captions, the run overlaps it). Ranking: longest overlap,
+ * keynote first, shorter session, same venue, nearest start. Operation items are not filtered by venue (stay
+ * locations can be coarse); photos and memos still are. Resident sessions must be removed from `cands` by the caller.
+ */
+export function pickSession(it: PickItem, cands: PickCand[]): string | undefined {
+  const itEnd = it.span ? Math.max(it.end, it.start) : it.start;
+  const overlap = (s: PickCand) => {
+    const ov = Math.min(itEnd, s.end) - Math.max(it.start, s.start);
+    if (ov > 0) return ov;
+    return it.start >= s.start && it.start <= s.end ? 1 : 0; // a point inside counts as a tiny overlap
+  };
+  const near = (s: PickCand) => overlap(s) > 0 || (it.start >= s.start - ATTACH_MARGIN_MS && it.start <= s.end + ATTACH_MARGIN_MS);
+  const venueOk = (s: PickCand) => it.span || !it.placeId || !s.placeId || venueMatches(s.placeId, it.placeId);
+  const list = cands.filter((s) => near(s) && venueOk(s));
+  const same = (s: PickCand) => (it.placeId && s.placeId && venueMatches(s.placeId, it.placeId) ? 0 : 1);
+  list.sort((a, b) =>
+    overlap(b) - overlap(a) || (b.keynote ? 1 : 0) - (a.keynote ? 1 : 0) || (a.end - a.start) - (b.end - b.start) ||
+    same(a) - same(b) || Math.abs(a.start - it.start) - Math.abs(b.start - it.start));
+  return list[0]?.id;
+}
+
 export function buildTimeline(inp: BuildInput): TimelineItem[] {
   const ov = new Map(inp.overrides.map((o) => [o.id, o]));
   const plans = new Map(inp.plans.map((p) => [p.eventId, p]));
@@ -78,12 +97,26 @@ export function buildTimeline(inp: BuildInput): TimelineItem[] {
 
   // ---- sessions ----
   const sessions: TimelineItem[] = [];
+  const residentIds = new Set<string>();
+  const keynoteIds = new Set(inp.events.filter((e) => e.type === 'keynote').map((e) => `session:${e.id}`));
   for (const e of inp.events) {
     const p = plans.get(e.id);
     if (!p || p.status === 'skipped') continue;
     const s = startMs(e);
     const en = endMs(e);
     const stamped = p.status === 'attended' || p.stampedAt !== undefined;
+    if (isResident(e)) {
+      // Resident listing: no span. Planned only: hidden. Stamped: a single point at the stamp time.
+      if (!stamped) continue;
+      const at = p.stampedAt ?? s;
+      residentIds.add(`session:${e.id}`);
+      sessions.push({
+        id: `session:${e.id}`, kind: 'session', start: at, end: at, placeId: e.venueId, placeName: placeName(e.venueId),
+        status: 'confirmed', title: e.titleJa ?? inp.titlesJa?.[e.id] ?? e.title,
+        refs: [{ type: 'event', id: e.id }], attachments: [], evidence: ['stamp'], session: summarize(e, inp.titlesJa), needsConfirm: false,
+      });
+      continue;
+    }
     const evidence: string[] = [];
     if (stamped) evidence.push('stamp');
     const hasStay = e.venueId ? stays.some((st) => venueMatches(e.venueId, st.placeId) && st.start < en && st.end > s) : false;
@@ -154,30 +187,16 @@ export function buildTimeline(inp: BuildInput): TimelineItem[] {
   const looseEdited = loose.map(apply);
 
   // ---- attach loose items to sessions ----
-  const attachable = allSessions.filter((s) => !s.hidden);
+  const attachable = allSessions.filter((s) => !s.hidden && !residentIds.has(s.id));
   for (const it of looseEdited) {
     const o = ov.get(it.id);
     if (o?.attachTo === null) continue; // detached by the user
     let target: TimelineItem | undefined;
     if (o?.attachTo) target = attachable.find((s) => s.id === o.attachTo);
     else {
-      const near = (s: TimelineItem) => {
-        // A long all-day listing (booth, Expo, SWAG) is not something attended start to end: only its edges count,
-        // not anywhere in between, or every photo taken at that venue all day would attach to it.
-        if (s.end - s.start > LONG_SESSION_MS) {
-          return (it.start >= s.start - ATTACH_MARGIN_MS && it.start <= s.start + ATTACH_MARGIN_MS) ||
-            (it.start >= s.end - ATTACH_MARGIN_MS && it.start <= s.end + ATTACH_MARGIN_MS);
-        }
-        return it.start >= s.start - ATTACH_MARGIN_MS && it.start <= s.end + ATTACH_MARGIN_MS;
-      };
-      const cands = attachable.filter((s) => {
-        if (!near(s)) return false;
-        return !it.placeId || !s.placeId || venueMatches(s.placeId, it.placeId);
-      });
-      // prefer a session the item falls inside, then the nearest start
-      const inside = (s: TimelineItem) => (it.start >= s.start && it.start <= s.end ? 0 : 1);
-      cands.sort((a, b) => inside(a) - inside(b) || Math.abs(a.start - it.start) - Math.abs(b.start - it.start));
-      target = cands[0];
+      const cands = attachable.map((s) => ({ id: s.id, start: s.start, end: s.end, placeId: s.placeId, keynote: keynoteIds.has(s.id) }));
+      const id = pickSession({ start: it.start, end: it.end, placeId: it.placeId, span: isOpKind(it.kind) }, cands);
+      target = attachable.find((s) => s.id === id);
     }
     if (target) {
       it.sessionId = target.id;

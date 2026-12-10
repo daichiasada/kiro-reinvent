@@ -9,10 +9,12 @@ import './zoom.css';
  * ctrl-wheel or double-click with a mouse, + / - / 0 on a keyboard, and Escape or a tap beside the photo to close.
  *  - `cover` (default): the whole photo is the button.
  *  - `corner`: only a zoom button in the corner is, for photos that carry their own tap targets (AR labels).
- * `src` is what the Lightbox shows (pass the full-size image, not a thumbnail, when there is one).
+ * `src` is what the Lightbox shows (pass the full-size image, not a thumbnail, when there is one). An empty `src` shows no viewer yet:
+ * a caller that loads the full image lazily gets `onOpenChange(true)`, fills `src`, and releases it on `onOpenChange(false)`.
  */
-export function ZoomFrame({ src, alt, mode = 'cover', className, children, actions }: { src: string; alt: string; mode?: 'cover' | 'corner'; className?: string; children: ReactNode; actions?: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function ZoomFrame({ src, alt, mode = 'cover', className, children, actions, onOpenChange }: { src: string; alt: string; mode?: 'cover' | 'corner'; className?: string; children: ReactNode; actions?: ReactNode; onOpenChange?: (open: boolean) => void }) {
+  const [open, setOpenState] = useState(false);
+  const setOpen = (v: boolean) => { setOpenState(v); onOpenChange?.(v); };
   return (
     <span className={`zoom-frame ${className ?? ''}`}>
       {children}
@@ -22,7 +24,7 @@ export function ZoomFrame({ src, alt, mode = 'cover', className, children, actio
       {actions && <span className="zoom-actions">{actions}</span>}
       {/* Portalled to <body>: a photo here can sit inside a BottomSheet (itself a <dialog>), and a nested
           <dialog> does not out-rank its ancestor dialog for hit-testing, so the viewer would be unclickable. */}
-      {open && createPortal(<Lightbox isOpen onOpenChange={setOpen} media={{ src, alt }} hasZoom />, document.body)}
+      {open && src && createPortal(<Lightbox isOpen onOpenChange={setOpen} media={{ src, alt }} hasZoom />, document.body)}
     </span>
   );
 }

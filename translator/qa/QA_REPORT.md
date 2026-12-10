@@ -1687,3 +1687,31 @@ US197-US201、US204 の Bedrock は `page.route` で答えた (候補の ID は�
 - 本物のハンズオンの画面 (コンソールの各種エラー、長い一覧) での回答の質。本物の ask は短い S3 の AccessDenied の 1 件だけ。「次にやること」の本物の呼び出しは試していない。
 - 実際の取り込み画像の OCR の質 (読み違えたキーは伏せられないことがある)。
 - 実機 (PC の実ブラウザ、スマホ) での表示と操作。
+
+## Issue #38 (第 1 部): 常駐枠、添付先、タイムラインの間隔、写真の拡大バッジ (US303〜US306、2026-12-13)
+
+要望: (1) 長時間のセッションでタイムラインの時間がおかしい。(2) SWAG に関係のない字幕や写真が付く。(3) 間隔のルールが分かりにくい。(4) 写真の UI を改善したい。
+
+### 変更
+1. 常駐枠 `isResident` (`web/src/lib/timeline/sessions.ts`): カタログ・アジェンダ由来 (ユーザー自作は除く) で、長さ 6 時間以上、または expo で 3 時間超、または other で 2.5 時間超。予定にしただけなら行を出さず、押印済みなら押印時刻の 1 点にする。`LONG_SESSION_MS` は廃止。3 時間ちょうどの Expo ゾーン枠 6 件は通常の枠のまま。
+2. 添付先 `pickSession` (`build.ts`): 前後 15 分または重なりを候補にし、重なり、基調講演、短い枠、同じ会場、開始の近さの順で選ぶ。常駐枠は添付先にならない。字幕などの run は重なりで選び、会場では絞らない。手動の `attachTo` は優先。
+3. 間隔: カード間 8px → 4px、行の余白 8px → 4px、移動の行 88px → 46px (PC)、100px → 53px (スマホ)、一覧の高さ 1383 → 1292px (PC)、1415 → 1318px (スマホ、約 -7%)。`contain-intrinsic-size` は auto 4.5rem。
+4. 写真: `ZoomPhoto` と拡大バッジ。カードは枠 (div) と文字のボタン `.tl-main` に分け、ボタンの入れ子をなくした。「開く」ボタンは廃止。反応する範囲は写真全体 (40px 以上)。
+- ルールは `TIMELINE_DESIGN.md` (43 行目付近) に記載済み。
+
+### 自動確認 (本番、CloudFront、main バンドル `main-l_TOq_MP.js`)
+cdk diff は DeploySite の SourceObjectKeys だけ。
+| spec | 件数 | 結果 |
+|---|---|---|
+| ja.timeline38 (US303〜US306、スマホ・PC) | 8 | 成功 |
+| ja.timelinethumbs -g US218 | 2 | 成功 |
+| ja.share | 3 | 成功 |
+| ja.reference -g US245 | 2 | 成功 |
+| ja.timeline -g US90 / -g US96 | 2 / 2 | 成功 |
+| ja.lochistory37 -g 412 | 6 | 成功 |
+
+`npm run build` (`timeline-check.mjs` を含む) も成功。ja.longsession US137 は SWAG の行が出ない仕様に書き直した。ja.photogroup US149 と ja.timelinemap US146/US147 はこの変更の前から失敗している既知の項目。
+
+### 確認できていないこと
+- 持ち主の実際のカタログ上の予定 (実データの常駐枠の判定と添付先)。
+- 実機のスクリーンショットでの見た目。

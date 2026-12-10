@@ -4,8 +4,7 @@ import path from 'node:path';
 import { goTab, shot } from './helpers';
 
 // US137: a long all-day catalog listing (SWAG pickup, Expo, booths) must not swallow every photo and caption
-// taken at that venue all day. Only items near its real start/end edges should attach; a midday item should
-// stay loose (or attach to whatever session it is actually near). Reproduces the user's report with the real
+// taken at that venue all day. Since Issue #38 such resident listings are not shown at all (unless stamped, as a point). Reproduces the user's report with the real
 // catalog entry (re:Invent SWAG, ACT068-R0, 7:30-19:30 at the Venetian on 11/30).
 
 const photoFile = path.join(import.meta.dirname, '../media/menu.png');
@@ -45,26 +44,15 @@ async function seed(page: Page) {
   await goTab(page, 'timeline');
 }
 
-test('US137 終日の展示枠 (re:Invent SWAG) は日中のメモや写真をすべて取り込まない。開始・終了の近くだけ付く', async ({ page }) => {
+test('US137 終日の展示枠 (re:Invent SWAG) は行に出ず、日中のメモや写真を取り込まない (Issue #38: 常駐枠は除外)', async ({ page }) => {
   await seed(page);
   await page.getByRole('tab', { name: /^11\/30/ }).click();
 
-  // The Japanese title (from titlesJa.json) is shown, e.g. "re:Inventスワッグ"; match by the stable English code instead.
-  const swagRow = page.getByTestId('tl-item').filter({ hasText: 'ACT068-R0' }).first();
-  await expect(swagRow).toBeVisible();
+  // A planned-only resident listing is not a timeline row any more, so nothing can attach to it.
+  await expect(page.getByTestId('tl-item').filter({ hasText: 'ACT068-R0' })).toHaveCount(0);
 
-  // The edge item attaches and is nested under the SWAG row.
-  await swagRow.click();
-  const detail = page.getByTestId('tl-detail');
-  await expect(detail).toContainText('qa-ls-edge');
-  await expect(detail).not.toContainText('qa-ls-mid');
-  await shot(page, '137-swag-detail');
-
-  // The midday memo is its own row on the day, not swallowed into the SWAG item.
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(400);
-  const midRow = page.getByTestId('tl-item').filter({ hasText: 'qa-ls-mid' });
-  await expect(midRow).toBeVisible();
-  await expect(midRow).not.toHaveCount(0);
+  // Both the edge photo and the midday memo stay as their own rows.
+  await expect(page.getByTestId('tl-item').filter({ hasText: 'qa-ls-edge' })).toBeVisible();
+  await expect(page.getByTestId('tl-item').filter({ hasText: 'qa-ls-mid' })).toBeVisible();
   await shot(page, '137-day-rows');
 });

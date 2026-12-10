@@ -215,9 +215,12 @@ for (const vp of VIEWPORTS) {
     await shot(page, `216-grid-${vp.width}`);
     await checkLayout(page, `thumbs-${vp.width}`);
 
-    // Tapping a thumbnail opens the item's detail as before.
+    // Issue #38: tapping a thumbnail zooms it (the zoom badge covers the tile); tapping the card's text opens the detail.
     await page.getByTestId('timeline').evaluate((e) => { e.scrollTop = 0; });
-    await burst.locator('[data-testid=tl-grid] img').nth(2).click();
+    await burst.locator('[data-testid=tl-grid] [data-testid=zoom-open]').nth(2).click();
+    await expect(page.locator('dialog[open] img, [role="dialog"] img').last()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await burst.locator('.tl-main').click();
     await expect(page.getByTestId('tl-detail')).toBeVisible();
     await expect(page.getByTestId('tl-group-photo')).toHaveCount(6);
     await closeSheet(page);

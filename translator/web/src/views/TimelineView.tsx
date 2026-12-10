@@ -26,7 +26,7 @@ import { TimelineDetail } from './TimelineDetail';
 import { TimelineExport } from './TimelineExport';
 import { TimelineReport } from './TimelineReport';
 import { TimelineShare } from './TimelineShare';
-import { KIND_ICON, Photo, StatusBadge, ThumbGrid, TimeCol, kindName, AppIcon, type PhotoSource } from './TimelineParts';
+import { KIND_ICON, StatusBadge, ThumbGrid, TimeCol, ZoomPhoto, kindName, AppIcon, type PhotoSource } from './TimelineParts';
 import './place.css';
 import './timeline.css';
 
@@ -101,7 +101,7 @@ export function TimelineView() {
   const photoOf = useCallback((id: string): PhotoSource | undefined => {
     if (imported) return imported.photos[id] ? { url: imported.photos[id] } : undefined;
     const b = data?.blobs.get(id);
-    return b ? { blob: b.thumb, small: b.thumb !== b.full } : undefined;
+    return b ? { blob: b.thumb, small: b.thumb !== b.full, full: b.full } : undefined;
   }, [data, imported]);
 
   const spanDays = !!place && allDays;
@@ -235,7 +235,19 @@ export function TimelineView() {
         </div>
       )}
       <ol className="tl-list" aria-label={spanDays ? `${placeById(place!)?.name ?? place} のタイムライン` : `${fmtDay(day)} のタイムライン`}>
-        {shown.map(({ item, children }, idx) => (
+        {shown.map(({ item, children }, idx) => {
+          // Children that are photos (or a photo group) go below the card button; the rest are text inside it.
+          const photoKids: { c: TimelineItem; g?: ReturnType<typeof groups.get> }[] = [];
+          const textKids: TimelineItem[] = [];
+          for (const c of children) {
+            const g = groups.get(c.id);
+            const inGroup = !!g && g.key === `session:${item.id}`;
+            if (inGroup && g.cover.id !== c.id) continue;
+            const sh = inGroup ? g.cover : c;
+            if (inGroup || photoOf(sh.id)) photoKids.push({ c: sh, g: inGroup ? g : undefined });
+            else textKids.push(c);
+          }
+          return (
           <Fragment key={item.id}>
           {spanDays && (idx === 0 || dayKey(shown[idx - 1].item.start) !== dayKey(item.start)) && (
             <li className="tl-day-head" data-testid="tl-day-head"><Text weight="semibold">{fmtDay(dayKey(item.start))}</Text></li>
@@ -244,41 +256,57 @@ export function TimelineView() {
             <TimeCol item={item} jst={jst} />
             <span className="tl-rail" aria-hidden="true"><span className="tl-dot" /></span>
             <div className="tl-body">
-              <button type="button" className="tl-card" aria-current={desktop && openId === item.id ? 'true' : undefined} onClick={() => setOpenId(item.id)} aria-label={`${fmtTime(item.start)} ${kindName(item.kind)} ${item.title}`}>
-                <span className="tl-head">
-                  <AppIcon name={KIND_ICON[item.kind]} size={16} color="accent" />
-                  <Text size="sm" color="secondary">{kindName(item.kind)}</Text>
-                  <StatusBadge item={item} />
-                  {item.hidden && <Text size="sm" color="secondary">非表示</Text>}
-                </span>
-                <Text weight="semibold" textWrap="pretty" className="tl-title">{item.title}</Text>
-                {item.session && <Text size="sm" color="secondary" textWrap="pretty">{[item.session.code, item.session.levelLabel, item.session.typeLabel].filter(Boolean).join(' / ')}</Text>}
-                {(item.placeName !== item.title || item.session?.room) && (item.placeName || item.session?.room) && <Text size="sm" color="secondary" textWrap="pretty">{[item.placeName === item.title ? '' : item.placeName, item.session?.room].filter(Boolean).join(' / ')}</Text>}
-                {item.text && item.kind !== 'session' && item.text !== item.title && <Text size="sm" textWrap="pretty" className="tl-text">{item.text}</Text>}
-                {burstOf(item)
-                  ? <ThumbGrid members={burstOf(item)!.members} cover={burstOf(item)!.cover} photoOf={photoOf} coverClass="tl-photo" />
-                  : photoOf(item.id) && <span className="tl-grid" data-testid="tl-grid"><Photo src={photoOf(item.id)} alt={`${fmtTime(item.start)} の写真`} className="tl-photo" /></span>}
-                {burstOf(item) && <Text size="sm" color="secondary" data-testid="tl-photo-count">{`+${burstOf(item)!.members.length - 1}枚`}</Text>}
-                {children.length > 0 && (
-                  <span className="tl-kids">
-                    {children.map((c) => {
-                      const g = groups.get(c.id);
-                      const inGroup = !!g && g.key === `session:${item.id}`;
-                      if (inGroup && g.cover.id !== c.id) return null;
-                      const shown = inGroup ? g.cover : c;
-                      return (
-                        <span key={c.id} className={`tl-kid${inGroup ? ' tl-kid-group' : ''}`} data-testid="tl-attached">
+              <div className={`tl-card${item.kind === 'move' ? ' tl-move' : ''}`}>
+                <button type="button" className="tl-main" aria-current={desktop && openId === item.id ? 'true' : undefined} onClick={() => setOpenId(item.id)} aria-label={`${fmtTime(item.start)} ${kindName(item.kind)} ${item.title}`}>
+                  {item.kind === 'move' ? (
+                    <span className="tl-head">
+                      <AppIcon name={KIND_ICON[item.kind]} size={16} color="accent" />
+                      <Text size="sm" color="secondary" textWrap="pretty" className="tl-title">{item.title}</Text>
+                    </span>
+                  ) : (
+                    <>
+                      <span className="tl-head">
+                        <AppIcon name={KIND_ICON[item.kind]} size={16} color="accent" />
+                        <Text size="sm" color="secondary">{kindName(item.kind)}</Text>
+                        <StatusBadge item={item} />
+                        {item.hidden && <Text size="sm" color="secondary">非表示</Text>}
+                      </span>
+                      <Text weight="semibold" textWrap="pretty" className="tl-title">{item.title}</Text>
+                      {item.session && <Text size="sm" color="secondary" textWrap="pretty">{[item.session.code, item.session.levelLabel, item.session.typeLabel].filter(Boolean).join(' / ')}</Text>}
+                      {(item.placeName !== item.title || item.session?.room) && (item.placeName || item.session?.room) && <Text size="sm" color="secondary" textWrap="pretty">{[item.placeName === item.title ? '' : item.placeName, item.session?.room].filter(Boolean).join(' / ')}</Text>}
+                      {item.text && item.kind !== 'session' && item.text !== item.title && <Text size="sm" textWrap="pretty" className="tl-text">{item.text}</Text>}
+                    </>
+                  )}
+                  {burstOf(item) && <Text size="sm" color="secondary" data-testid="tl-photo-count">{`+${burstOf(item)!.members.length - 1}枚`}</Text>}
+                  {textKids.length > 0 && (
+                    <span className="tl-kids">
+                      {textKids.map((c) => (
+                        <span key={c.id} className="tl-kid" data-testid="tl-attached">
                           <AppIcon name={KIND_ICON[c.kind]} size={16} />
-                          {inGroup && <Text size="sm" color="secondary" data-testid="tl-photo-count">{`+${g.members.length - 1}枚`}</Text>}
-                          {inGroup
-                            ? <ThumbGrid members={g.members} cover={g.cover} photoOf={photoOf} coverClass="tl-kid-photo" />
-                            : photoOf(shown.id) ? <Photo src={photoOf(shown.id)} alt={`${fmtTime(shown.start)} の写真`} className="tl-kid-photo" /> : <Text size="sm" textWrap="pretty" className="tl-kid-text">{isOpKind(c.kind) ? c.title : c.text || c.title}</Text>}
+                          <Text size="sm" textWrap="pretty" className="tl-kid-text">{isOpKind(c.kind) ? c.title : c.text || c.title}</Text>
                         </span>
-                      );
-                    })}
-                  </span>
+                      ))}
+                    </span>
+                  )}
+                </button>
+                {/* Photos sit beside the card button, not in it: a zoom badge is a button and buttons cannot nest. */}
+                {(burstOf(item) || photoOf(item.id) || photoKids.length > 0) && (
+                  <div className="tl-media">
+                    {burstOf(item)
+                      ? <ThumbGrid members={burstOf(item)!.members} cover={burstOf(item)!.cover} photoOf={photoOf} coverClass="tl-photo" />
+                      : photoOf(item.id) && <span className="tl-grid" data-testid="tl-grid"><ZoomPhoto src={photoOf(item.id)} alt={`${fmtTime(item.start)} の写真`} className="tl-photo" frameClass="tl-zf" /></span>}
+                    {photoKids.map(({ c, g }) => (
+                      <span key={c.id} className={`tl-kid${g ? ' tl-kid-group' : ''}`} data-testid="tl-attached">
+                        <AppIcon name={KIND_ICON[c.kind]} size={16} />
+                        {g && <Text size="sm" color="secondary" data-testid="tl-photo-count">{`+${g.members.length - 1}枚`}</Text>}
+                        {g
+                          ? <ThumbGrid members={g.members} cover={g.cover} photoOf={photoOf} coverClass="tl-kid-photo" />
+                          : <ZoomPhoto src={photoOf(c.id)} alt={`${fmtTime(c.start)} の写真`} className="tl-kid-photo" />}
+                      </span>
+                    ))}
+                  </div>
                 )}
-              </button>
+              </div>
               {item.needsConfirm && !imported && (
                 <div className="tl-ask" data-testid="tl-confirm">
                   <Text size="sm" weight="semibold">参加しましたか?</Text>
@@ -291,7 +319,8 @@ export function TimelineView() {
             </div>
           </li>
           </Fragment>
-        ))}
+          );
+        })}
       </ol>
       {rows.length > shown.length && <Button label={`さらに表示 (残り ${rows.length - shown.length} 件)`} onClick={() => setLimit(limit + PAGE)} data-testid="tl-more" />}
       {gapsToday.length > 0 && (

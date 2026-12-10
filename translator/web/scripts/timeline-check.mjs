@@ -143,20 +143,56 @@ ok(edited.find((i) => i.id === 'entry:m-late').edited && edited.find((i) => i.id
 const man = T.buildTimeline({ ...base, overrides: [{ id: 'manual:1', manual: { title: 'Expo をまわった', placeId: 'venetian', start: at('2026-11-30T13:00:00-08:00'), end: at('2026-11-30T14:00:00-08:00') } }] });
 ok(man.some((i) => i.id === 'manual:1' && i.kind === 'stay' && i.status === 'confirmed'), 'manual "I was here" item');
 
-// a long all-day listing (booth, Expo, SWAG) only attaches items near its real edges, not anywhere inside
-const LONG = [ev({ code: 'ACT068-R0', id: 'swag', start: '2026-11-30T07:30:00-08:00', end: '2026-11-30T19:30:00-08:00' })];
-const longPlans = [{ eventId: 'swag', status: 'planned' }];
-const longBase = { now, events: LONG, plans: longPlans, reports: [], convSessions: [], camShots: [], askThreads: [], fixes: [], overrides: [] };
-const longEntries = [
-  entry('swag-start', '2026-11-30T07:35:00-08:00'), // 5 min after start: near the edge
-  entry('swag-mid', '2026-11-30T13:00:00-08:00'), // midday: nowhere near either edge
-  entry('swag-end', '2026-11-30T19:20:00-08:00'), // 10 min before end: near the edge
-];
-const longItems = T.buildTimeline({ ...longBase, entries: longEntries });
-const longById = Object.fromEntries(longItems.map((i) => [i.id, i]));
-eq(longById['entry:swag-start'].sessionId, 'session:swag', 'item near the start edge of a long listing attaches');
-eq(longById['entry:swag-end'].sessionId, 'session:swag', 'item near the end edge of a long listing attaches');
-ok(!longById['entry:swag-mid'].sessionId, 'item in the middle of a long listing does not attach (would catch everything taken at the venue all day)');
+// resident (all-day) listings: no span, planned only is hidden, stamped is a single point, never an attach target
+const CAT = JSON.parse(readFileSync(join(root, 'src/data/events.json'), 'utf8')).events;
+const swagCat = CAT.find((e) => e.title === 're:Invent SWAG' && e.start.startsWith('2026-11-30'));
+const keyCat = CAT.find((e) => e.id === 'KEY002@2026-12-01T08:30');
+ok(swagCat && keyCat, 'catalog has a SWAG item and a keynote');
+ok(T.isResident(swagCat), 'real catalog SWAG item (12h, other) is resident');
+ok(!T.isResident(keyCat), 'real catalog keynote is not resident');
+ok(CAT.filter((e) => e.type === 'expo' && Date.parse(e.end) - Date.parse(e.start) > 3 * 3600_000).every((e) => T.isResident(e)), 'every catalog expo item over 3h is resident (3h Expo zone windows are not)');
+ok(CAT.filter((e) => e.type === 'keynote' || e.type === 'chalk-talk').every((e) => !T.isResident(e)), 'no keynote or chalk talk is resident');
+const rr = (type, h, m = 0, source = 'catalog') => ({ type, source, start: '2026-11-30T08:00:00-08:00', end: new Date(at('2026-11-30T08:00:00-08:00') + (h * 60 + m) * MIN).toISOString() });
+ok(!T.isResident(rr('other', 2, 30)) && T.isResident(rr('other', 2, 31)), 'other: over 2.5h is resident');
+ok(!T.isResident(rr('expo', 3)) && T.isResident(rr('expo', 3, 1)), 'expo: over 3h is resident');
+ok(!T.isResident(rr('workshop', 5, 59)) && T.isResident(rr('workshop', 6)) && !T.isResident(rr('workshop', 4)), 'workshop: 6h or more is resident, 4h is not');
+ok(!T.isResident(rr('other', 10, 0, 'user')), 'user-made events are never resident');
+ok(!T.isResident(rr('session', 2)), 'normal session is not resident');
+{
+  const swag = { ...swagCat, id: 'swag', type: 'other', venueId: 'venetian' };
+  const key = ev({ code: 'KEY002', id: 'key', type: 'keynote', start: '2026-11-30T08:30:00-08:00', end: '2026-11-30T10:45:00-08:00' });
+  const sw = { ...swag, start: '2026-11-30T07:30:00-08:00', end: '2026-11-30T19:30:00-08:00' };
+  const evs = [sw, key];
+  const pics = [entry('k-photo', '2026-11-30T09:00:00-08:00', { kind: 'photo', text: undefined, caption: 'slide' }), entry('k-early', '2026-11-30T08:20:00-08:00'), entry('k-mid', '2026-11-30T09:30:00-08:00')];
+  const bb = { now, events: evs, reports: [], entries: pics, convSessions: [], camShots: [], askThreads: [], fixes: [], overrides: [] };
+  const planned = T.buildTimeline({ ...bb, plans: [{ eventId: 'swag', status: 'planned' }, { eventId: 'key', status: 'planned' }] });
+  const pb = Object.fromEntries(planned.map((i) => [i.id, i]));
+  ok(!pb['session:swag'], 'planned-only resident session is hidden');
+  ok(['k-photo', 'k-early', 'k-mid'].every((k) => pb['entry:' + k].sessionId === 'session:key'), 'photos and memos during a keynote attach to the keynote, not the SWAG listing');
+  const stampAt = at('2026-11-30T07:45:00-08:00');
+  const stamped = T.buildTimeline({ ...bb, plans: [{ eventId: 'swag', status: 'attended', stampedAt: stampAt }, { eventId: 'key', status: 'planned' }] });
+  const sb = Object.fromEntries(stamped.map((i) => [i.id, i]));
+  ok(sb['session:swag'] && sb['session:swag'].start === stampAt && sb['session:swag'].end === stampAt && sb['session:swag'].status === 'confirmed', 'stamped resident becomes a single point at the stamp time');
+  eq(sb['session:swag'].attachments, [], 'stamped resident has no attachments');
+  ok(sb['entry:k-mid'].sessionId === 'session:key', 'stamped resident is not an attach target either');
+  const man = T.buildTimeline({ ...bb, plans: [{ eventId: 'swag', status: 'planned' }, { eventId: 'key', status: 'planned' }], overrides: [{ id: 'entry:k-mid', attachTo: 'session:key' }, { id: 'entry:k-early', attachTo: 'session:nope' }] });
+  eq(man.find((i) => i.id === 'entry:k-mid').sessionId, 'session:key', 'manual attachTo wins');
+  // a normal 4h workshop (not resident) still exists as a session
+  const w = ev({ code: 'WSS301', id: 'ws', type: 'workshop', start: '2026-11-30T12:00:00-08:00', end: '2026-11-30T16:00:00-08:00' });
+  ok(T.buildTimeline({ ...bb, events: [w], plans: [{ eventId: 'ws', status: 'planned' }] }).some((i) => i.id === 'session:ws'), '4h workshop stays a session');
+  // captions run (a span) overlapping SWAG and keynote: ranks by overlap, then keynote
+  const D = (iso) => at(iso);
+  const cand = (id, s, e, keynote) => ({ id, start: D(s), end: D(e), placeId: 'venetian', keynote });
+  const run = { start: D('2026-11-30T08:40:00-08:00'), end: D('2026-11-30T09:40:00-08:00'), placeId: 'wynn', span: true };
+  eq(T.pickSession(run, [cand('swag', '2026-11-30T07:30:00-08:00', '2026-11-30T19:30:00-08:00'), cand('key', '2026-11-30T08:30:00-08:00', '2026-11-30T10:45:00-08:00', true)]), 'key', 'equal overlap (SWAG as a candidate): keynote first; build never passes residents anyway');
+  eq(T.pickSession(run, [cand('key', '2026-11-30T08:30:00-08:00', '2026-11-30T10:45:00-08:00', true)]), 'key', 'captions run attaches to the keynote despite a coarse venue (op items are not venue filtered)');
+  eq(T.pickSession({ ...run, placeId: 'wynn', span: false, end: run.start }, [cand('key', '2026-11-30T08:30:00-08:00', '2026-11-30T10:45:00-08:00', true)]), undefined, 'a point item at another venue is still venue filtered');
+  const long = cand('talk', '2026-11-30T08:00:00-08:00', '2026-11-30T09:00:00-08:00', false);
+  eq(T.pickSession(run, [cand('key', '2026-11-30T08:30:00-08:00', '2026-11-30T10:45:00-08:00', true), long]), 'key', 'overlap 60 min (keynote) beats overlap 20 min');
+  const t1 = cand('t1', '2026-11-30T08:30:00-08:00', '2026-11-30T09:30:00-08:00', false), t2 = cand('k2', '2026-11-30T08:30:00-08:00', '2026-11-30T09:30:00-08:00', true);
+  eq(T.pickSession({ start: D('2026-11-30T09:00:00-08:00'), end: D('2026-11-30T09:00:00-08:00') }, [t1, t2]), 'k2', 'equal overlap: keynote first');
+  eq(T.pickSession({ start: D('2026-11-30T09:00:00-08:00'), end: D('2026-11-30T09:00:00-08:00') }, [cand('long', '2026-11-30T08:00:00-08:00', '2026-11-30T12:00:00-08:00'), cand('short', '2026-11-30T08:45:00-08:00', '2026-11-30T09:15:00-08:00')]), 'short', 'equal overlap, neither keynote: shorter session');
+}
 
 // venue conflict blocks auto-attach
 const far = T.buildTimeline({ ...base, entries: [entry('m-mgm', '2026-11-30T09:30:00-08:00')], fixes: [mk(at('2026-11-30T09:30:00-08:00'), 'mgm')] });

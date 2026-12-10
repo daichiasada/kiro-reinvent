@@ -27,7 +27,7 @@ import { groupIndex, photoGroups } from '../lib/timeline/photoGroups';
 import { isOpKind, type TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
 import { OpDetail } from './TimelineOps';
-import { KIND_ICON, Photo, StatusBadge, kindName, AppIcon, useObjectUrl } from './TimelineParts';
+import { KIND_ICON, StatusBadge, ZoomPhoto, kindName, AppIcon, useObjectUrl } from './TimelineParts';
 
 interface Props {
   item: TimelineItem | null;
@@ -133,7 +133,7 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
   const inGroup = new Set(group?.members.map((m) => m.id));
   const kids = item.attachments.map((a) => all.find((i) => i.id === a)).filter((x): x is TimelineItem => !!x && !inGroup.has(x.id));
   const loose = !['session', 'stay', 'move'].includes(item.kind);
-  const photoSrc = (id: string) => (photos?.[id] ? { url: photos[id] } : data?.blobs.get(id) ? { blob: data.blobs.get(id)!.thumb } : undefined);
+  const photoSrc = (id: string) => (photos?.[id] ? { url: photos[id] } : data?.blobs.get(id) ? { blob: data.blobs.get(id)!.thumb, small: data.blobs.get(id)!.thumb !== data.blobs.get(id)!.full, full: data.blobs.get(id)!.full } : undefined);
   const s = item.session;
   const mapTarget = readOnly ? null : mapTargetOf(item, Date.now());
   const ownTarget = readOnly ? null : ownTargetOf(item, Date.now());
@@ -235,9 +235,8 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
           {!readOnly && <Text size="sm" color="secondary" textWrap="pretty">代表にした写真が、タイムラインに表示されます。</Text>}
           {group.members.map((m) => (
             <div className="tl-kidrow" key={m.id} data-testid="tl-group-photo" data-photo-id={m.id}>
-              {photoSrc(m.id) && <Photo src={photoSrc(m.id)} alt={`${fmtTime(m.start)} の写真`} className="tl-kid-photo" />}
+              {photoSrc(m.id) && <ZoomPhoto src={photoSrc(m.id)} alt={`${fmtTime(m.start)} の写真`} className="tl-kid-photo" />}
               <Text size="sm" textWrap="pretty" className="tl-kid-text">{`${fmtTime(m.start)}${m.id === group.cover.id ? ' (代表)' : ''}`}</Text>
-              {m.id !== item.id && onOpen && <Button label="開く" onClick={() => onOpen(m.id)} data-testid="tl-group-open" />}
               {!readOnly && m.id !== group.cover.id && (
                 <Button label="この写真を代表にする" icon={iconEl('check')} onClick={() => void run(() => setCover(m.id, group.members.map((x) => x.id)), '代表の写真を変えました')} data-testid="tl-cover-set" />
               )}
@@ -252,7 +251,7 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
           {kids.map((c) => (
             <div className="tl-kidrow" key={c.id} data-testid="tl-kid">
               <AppIcon name={KIND_ICON[c.kind]} size={16} />
-              {photoSrc(c.id) && <Photo src={photoSrc(c.id)} alt={`${fmtTime(c.start)} の写真`} className="tl-kid-photo" />}
+              {photoSrc(c.id) && <ZoomPhoto src={photoSrc(c.id)} alt={`${fmtTime(c.start)} の写真`} className="tl-kid-photo" />}
               <Text size="sm" textWrap="pretty" className="tl-kid-text">{`${fmtTime(c.start)} ${isOpKind(c.kind) ? c.title : c.text || c.title}`}</Text>
               {!readOnly && <Button label="外す" icon={iconEl('undo')} onClick={() => void run(() => patchOverride(c.id, { attachTo: null }), 'セッションから外しました')} data-testid="tl-detach" />}
             </div>
