@@ -14,7 +14,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { useToast } from '@astryxdesign/core/Toast';
 import { useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../lib/aws';
-import { deleteShareRecord, hasExtraCategory, isShareConfigured, listShares, loadExtraPool, loadSummaryPool, publishShare, revokeShare, shareMarkdownUrl, shareViewerUrl, type ShareRecord } from '../lib/share';
+import { INDEX_DEFAULT_TITLE, deleteShareRecord, hasExtraCategory, indexCandidates, indexUrl, isShareConfigured, listIndexes, listShares, loadExtraPool, loadSummaryPool, publishIndex, publishShare, revokeIndex, revokeShare, shareMarkdownUrl, shareViewerUrl, type IndexRecord, type ShareRecord } from '../lib/share';
 import {
   CATEGORY_LABEL, CATEGORY_ORDER, CATEGORY_SHORT, DEFAULT_CATEGORIES, MAX_DESC, MAX_TITLE, NEVER_SHARED, filterSummaries, passcodeError, previewCounts, previewEntries, previewText,
   type PreviewEntry, type RefSummary, type ShareCategories, type ShareExtraPool,
@@ -90,6 +90,13 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
   const [markdown, setMarkdown] = useState(false);
   const [confirmExtra, setConfirmExtra] = useState(false);
   const [copiedMd, setCopiedMd] = useState<string | null>(null);
+  const [indexes, setIndexes] = useState<IndexRecord[] | null>(null);
+  const [idxOff, setIdxOff] = useState<Set<string>>(new Set());
+  const [idxTitle, setIdxTitle] = useState('');
+  const [idxExpiry, setIdxExpiry] = useState<'none' | '7' | '30'>('7');
+  const [idxBusy, setIdxBusy] = useState(false);
+  const [confirmRevokeIdx, setConfirmRevokeIdx] = useState<IndexRecord | null>(null);
+  const [copiedIdx, setCopiedIdx] = useState<string | null>(null);
   const showToast = useToast();
   const configured = isShareConfigured();
   const hiddenCount = overrides.filter((o) => o.shareHidden).length;
@@ -138,7 +145,44 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
     if (!configured) return;
     setErr(null);
     listShares().then(setShares, (e: Error) => setErr(errorMessage(e)));
+    listIndexes().then(setIndexes, (e: Error) => setErr(errorMessage(e)));
   };
+  const candidates = useMemo(() => indexCandidates(shares ?? []), [shares]);
+  const idxPicked = candidates.filter((c) => !idxOff.has(c.shareId));
+  const createIndex = async () => {
+    setIdxBusy(true);
+    setErr(null);
+    try {
+      await publishIndex({ title: idxTitle, members: idxPicked.map((c) => c.shareId), ...(idxExpiry !== 'none' ? { expiresAt: Date.now() + Number(idxExpiry) * 86_400_000 } : {}) });
+      showToast({ body: 'AI用インデックスを作りました', isAutoHide: true });
+      refresh();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setIdxBusy(false);
+    }
+  };
+  const copyIdx = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(indexUrl(id));
+      setCopiedIdx(id);
+      showToast({ body: 'インデックスのURLをコピーしました', isAutoHide: true });
+      setTimeout(() => setCopiedIdx(null), 2000);
+    } catch (e) {
+      showToast({ body: errorMessage(e), type: 'error', isAutoHide: true });
+    }
+  };
+  const revokeIdx = async (rec: IndexRecord) => {
+    setConfirmRevokeIdx(null);
+    try {
+      await revokeIndex(rec.indexId);
+      showToast({ body: 'インデックスを取り消しました', isAutoHide: true });
+    } catch (e) {
+      setErr(errorMessage(e));
+    }
+    refresh();
+  };
+  const fmtShort = (ms: number) => new Date(ms).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   useEffect(() => { if (isOpen) refresh(); }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const publish = async () => {
@@ -313,6 +357,56 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
                 ))}
               </List>
             )}
+            <Heading level={4}>AI用インデックス (llms.txt)</Heading>
+            <Text size="sm" color="secondary" textWrap="pretty">
+              選んだ AI用 (Markdown) の共有を 1 つの URL にまとめ、AI にはこの URL だけを渡せます。ここで選んだ共有だけが載ります。取り消した共有や期限が切れた共有は、自動で消えます。パスコード付きの共有は入れられません。
+            </Text>
+            <div className="sheet-col" data-testid="tl-idx-form">
+              {shares === null ? <Spinner size="sm" label="読み込み中" /> : candidates.length === 0 ? (
+                <Text size="sm" color="secondary" data-testid="tl-idx-empty">入れられる共有がありません。「AI用 (Markdown) のリンクも作る」をオンにして、パスコードなしで発行してください。</Text>
+              ) : (
+                <>
+                  <div className="sheet-col" role="group" aria-label="インデックスに入れる共有" data-testid="tl-idx-members">
+                    {candidates.map((c) => (
+                      <CheckboxInput
+                        key={c.shareId}
+                        label={`${c.title || '(題名なし)'} ・ 発行 ${fmtShort(c.createdAt)}${c.periodFrom ? ` ・ ${c.periodFrom}${c.periodTo && c.periodTo !== c.periodFrom ? ` から ${c.periodTo}` : ''}` : ''}`}
+                        value={!idxOff.has(c.shareId)}
+                        onChange={(v) => setIdxOff((o) => { const n = new Set(o); if (v) n.delete(c.shareId); else n.add(c.shareId); return n; })}
+                        data-testid="tl-idx-member"
+                      />
+                    ))}
+                  </div>
+                  <TextInput label="インデックスの題名 (任意)" value={idxTitle} onChange={(v) => setIdxTitle(v.slice(0, 100))} placeholder={INDEX_DEFAULT_TITLE} width="100%" data-testid="tl-idx-title" />
+                  <SegmentedControl label="インデックスの公開期限" layout="fill" value={idxExpiry} onChange={(v) => setIdxExpiry(v as typeof idxExpiry)} data-testid="tl-idx-expiry">
+                    <SegmentedControlItem value="none" label="無期限" />
+                    <SegmentedControlItem value="7" label="1週間" />
+                    <SegmentedControlItem value="30" label="1か月" />
+                  </SegmentedControl>
+                  <Button label={idxBusy ? '作成中…' : `選んだ ${idxPicked.length} 件でインデックスを作る`} icon={iconEl('link')} variant="primary" isLoading={idxBusy} isDisabled={idxPicked.length === 0} onClick={() => void createIndex()} data-testid="tl-idx-create" />
+                </>
+              )}
+            </div>
+            {indexes && indexes.length > 0 && (
+              <List hasDividers aria-label="作成済みのインデックス">
+                {indexes.map((x) => (
+                  <ListItem
+                    key={x.indexId}
+                    label={x.title}
+                    description={<>
+                      <Text size="sm" color="secondary">{`${x.expired ? '【期限切れ】' : ''}${x.members.length} 件を選択 ・ 作成 ${fmtShort(x.createdAt)} ・ 期限: ${x.expiresAt ? fmtShort(x.expiresAt) : 'なし'}`}</Text>
+                      <Text size="sm" color="secondary" className="share-md-url" data-testid="tl-idx-url">{indexUrl(x.indexId)}</Text>
+                      <span className="row">
+                        <Button label={copiedIdx === x.indexId ? 'コピー済' : 'インデックスのURLをコピー'} size="sm" icon={iconEl(copiedIdx === x.indexId ? 'check' : 'copy')} onClick={() => void copyIdx(x.indexId)} data-testid="tl-idx-copy" />
+                        <Button label="取り消す" size="sm" variant="destructive" onClick={() => setConfirmRevokeIdx(x)} data-testid="tl-idx-revoke" />
+                      </span>
+                    </>}
+                    startContent={<AppIcon name="link" size={24} />}
+                    data-testid="tl-idx-row"
+                  />
+                ))}
+              </List>
+            )}
           </>
         )}
       </div>
@@ -324,6 +418,15 @@ export function TimelineShare({ isOpen, onOpenChange, items, overrides, data, on
         actionLabel="取り消す"
         cancelLabel="キャンセル"
         onAction={() => confirmRevoke && void revoke(confirmRevoke)}
+      />
+      <AlertDialog
+        isOpen={!!confirmRevokeIdx}
+        onOpenChange={(o) => !o && setConfirmRevokeIdx(null)}
+        title="このインデックスを取り消しますか?"
+        description="このインデックスの URL は読めなくなります。載っていた共有そのものは取り消されません。元に戻せません。"
+        actionLabel="取り消す"
+        cancelLabel="キャンセル"
+        onAction={() => confirmRevokeIdx && void revokeIdx(confirmRevokeIdx)}
       />
     </BottomSheet>
   );

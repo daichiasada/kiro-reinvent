@@ -9,6 +9,7 @@ import { captionTextEnabled, oplogEnabled } from './oplog/settings';
 import { renderShareMarkdown } from './shareMarkdown';
 import { EXTRA_CATEGORIES, REF_VERSION, buildShareFile, filterSummaries, hashPasscode, sanitizeShareItems, selectShareItems, type RefCaptionRun, type RefConv, type RefSummary, type ShareCategories, type ShareExtraPool } from './shareRef';
 import { sharePhotos } from './timeline/load';
+import { dayKey } from './timeline/time';
 import { MAX_IMPORT_BYTES } from './timeline/export';
 import type { TimelineData } from './timeline/load';
 import type { Override, TimelineItem } from './timeline/types';
@@ -46,6 +47,9 @@ export interface ShareRecord {
   summaryCount?: number;
   /** A Markdown copy (share/<id>.md, read through /share-api/<id>/md) was uploaded. Absent on shares made before. */
   hasMd?: boolean;
+  /** Period of the snapshot (Las Vegas days, YYYY-MM-DD), for the AI index. Absent on shares made before Issue #40. */
+  periodFrom?: string;
+  periodTo?: string;
   /** Derived from the record: 'active', 'expired' (past expiresAt, the Lambda refuses it but the object is still stored)
    * or 'purge-pending' (revoked, but the S3 object could not be deleted yet). */
   state?: 'active' | 'expired' | 'purge-pending';
@@ -111,11 +115,11 @@ const bucket = () => getConfig().shareBucket!;
 export async function listShares(): Promise<ShareRecord[]> {
   const r = await ddb().send(new QueryCommand({ TableName: table(), KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': await myIdentityId() } }));
   return (r.Items ?? [])
-    .filter((i) => !i.revoked || i.purgePending)
+    .filter((i) => i.kind !== 'index' && (!i.revoked || i.purgePending))
     .map((i) => ({
       shareId: i.sk as string, createdAt: i.createdAt as number, itemCount: i.itemCount as number, photoCount: i.photoCount as number,
       v: i.v as number | undefined, title: i.title as string | undefined, expiresAt: i.expiresAt as number | undefined, hasPasscode: !!i.passHash,
-      views: (i.views as number | undefined) ?? 0, lastViewedAt: i.lastViewedAt as number | undefined, summaryCount: i.summaryCount as number | undefined, hasMd: i.hasMd === true,
+      views: (i.views as number | undefined) ?? 0, lastViewedAt: i.lastViewedAt as number | undefined, summaryCount: i.summaryCount as number | undefined, hasMd: i.hasMd === true, periodFrom: i.periodFrom as string | undefined, periodTo: i.periodTo as string | undefined,
       state: i.revoked ? ('purge-pending' as const) : typeof i.expiresAt === 'number' && Date.now() > i.expiresAt ? ('expired' as const) : ('active' as const),
     }))
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -151,12 +155,15 @@ export async function publishShare(items: TimelineItem[], overrides: Override[],
     if (md !== undefined) await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: `share/${shareId}.md` })).catch(() => undefined);
     throw e;
   }
-  const rec: ShareRecord = { shareId, createdAt: Date.now(), itemCount: exportItems.length, photoCount: Object.keys(photos).length, v: REF_VERSION, title: reference.title, expiresAt: opts.expiresAt, hasPasscode: !!pass, views: 0, summaryCount: summaries.length, hasMd: md !== undefined };
+  const times = [...file.items.map((i) => i.start), ...summaries.map((x) => x.at)].filter(Number.isFinite);
+  const periodFrom = times.length ? dayKey(Math.min(...times)) : undefined;
+  const periodTo = times.length ? dayKey(Math.max(...times)) : undefined;
+  const rec: ShareRecord = { shareId, createdAt: Date.now(), itemCount: exportItems.length, photoCount: Object.keys(photos).length, v: REF_VERSION, title: reference.title, expiresAt: opts.expiresAt, hasPasscode: !!pass, views: 0, summaryCount: summaries.length, hasMd: md !== undefined, periodFrom, periodTo };
   await ddb().send(new PutCommand({
     TableName: table(),
     Item: {
       pk: await myIdentityId(), sk: shareId, byShareId: shareId, createdAt: rec.createdAt, itemCount: rec.itemCount, photoCount: rec.photoCount, revoked: false,
-      v: REF_VERSION, summaryCount: summaries.length, ...(md !== undefined ? { hasMd: true } : {}), ...(reference.title ? { title: reference.title } : {}), ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
+      v: REF_VERSION, summaryCount: summaries.length, ...(md !== undefined ? { hasMd: true } : {}), ...(periodFrom ? { periodFrom, periodTo } : {}), ...(reference.title ? { title: reference.title } : {}), ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
       ...(pass ? { passSalt: pass.salt, passHash: pass.hash, passIter: pass.iter, failCount: 0 } : {}),
     },
   }));
@@ -198,3 +205,47 @@ export async function deleteShareRecord(shareId: string): Promise<void> {
 export const shareViewerUrl = (shareId: string) => `${location.origin}/share/#${shareId}`;
 /** The AI-readable Markdown URL (no passcode, ever, in it). */
 export const shareMarkdownUrl = (shareId: string) => `${location.origin}/share-api/${shareId}/md`;
+
+// ---------- AI用インデックス (Issue #40) ----------
+// A separate record in the same table (sk `idx:<indexId>`, kind 'index', byShareId = indexId) that lists the share ids the
+// owner chose. The public Lambda resolves the list at request time (revoked / expired / passcode shares are dropped there),
+// serving it at /share-api/<indexId>/llms.txt. Same IAM as shares (own pk). No passcode, no global listing.
+export const INDEX_DEFAULT_TITLE = 're:Invent 2026 の記録 (AI用)';
+export const INDEX_MAX_MEMBERS = 50;
+export interface IndexRecord { indexId: string; createdAt: number; title: string; members: string[]; expiresAt?: number; expired: boolean }
+
+/** Shares that may be put in an index: active, not expired, no passcode, with a Markdown copy. */
+export const indexCandidates = (shares: ShareRecord[]) => shares.filter((s) => s.state === 'active' && s.v === 2 && !s.hasPasscode && s.hasMd).slice(0, INDEX_MAX_MEMBERS);
+
+export const indexUrl = (indexId: string) => `${location.origin}/share-api/${indexId}/llms.txt`;
+
+export async function listIndexes(): Promise<IndexRecord[]> {
+  const r = await ddb().send(new QueryCommand({ TableName: table(), KeyConditionExpression: 'pk = :pk AND begins_with(sk, :p)', ExpressionAttributeValues: { ':pk': await myIdentityId(), ':p': 'idx:' } }));
+  return (r.Items ?? [])
+    .filter((i) => i.kind === 'index' && !i.revoked)
+    .map((i) => ({
+      indexId: (i.sk as string).slice(4), createdAt: i.createdAt as number, title: (i.title as string) || INDEX_DEFAULT_TITLE, members: (i.members as string[] | undefined) ?? [],
+      expiresAt: i.expiresAt as number | undefined, expired: typeof i.expiresAt === 'number' && Date.now() > i.expiresAt,
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function publishIndex(opts: { title: string; members: string[]; expiresAt?: number }): Promise<IndexRecord> {
+  if (!isShareConfigured()) throw new Error('共有の機能がまだ用意されていません');
+  const members = [...new Set(opts.members)].slice(0, INDEX_MAX_MEMBERS);
+  if (!members.length) throw new Error('インデックスに入れる共有を 1 つ以上選んでください');
+  const indexId = crypto.randomUUID();
+  const title = opts.title.trim().slice(0, 100) || INDEX_DEFAULT_TITLE;
+  const createdAt = Date.now();
+  await ddb().send(new PutCommand({
+    TableName: table(),
+    Item: { pk: await myIdentityId(), sk: `idx:${indexId}`, byShareId: indexId, kind: 'index', createdAt, title, members, origin: location.origin, revoked: false, ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}) },
+  }));
+  return { indexId, createdAt, title, members, expiresAt: opts.expiresAt, expired: false };
+}
+
+/** Stops the index from listing anything at once (the Lambda checks `revoked`), and drops the stored list. */
+export async function revokeIndex(indexId: string): Promise<void> {
+  if (!isShareConfigured()) throw new Error('共有の機能がまだ用意されていません');
+  await ddb().send(new UpdateCommand({ TableName: table(), Key: { pk: await myIdentityId(), sk: `idx:${indexId}` }, UpdateExpression: 'SET revoked = :t REMOVE members', ExpressionAttributeValues: { ':t': true } }));
+}

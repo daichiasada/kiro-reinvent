@@ -44,7 +44,7 @@ Android の Chrome で動く PWA です。ホーム画面に追加すると、�
 
 ## AI に記録を読ませる (Markdown の共有リンク)
 
-タイムラインの共有リンクに「AI用 (Markdown) のリンク」を付けると、`/share-api/<id>/md` で、AI が読みやすい Markdown として記録を読めます (これは MCP ではなく、URL を読ませる方法です。MCP は上の節)。メモ、会話の履歴、字幕の全文は既定でオフです。使い方、入るもの・入らないもの、プライバシーの注意、確認できていないことは [AI_ACCESS.md](AI_ACCESS.md) を参照してください。
+タイムラインの共有リンクに「AI用 (Markdown) のリンク」を付けると、`/share-api/<id>/md` で、AI が読みやすい Markdown として記録を読めます (これは MCP ではなく、URL を読ませる方法です。MCP は上の節)。メモ、会話の履歴、字幕の全文は既定でオフです。使い方、入るもの・入らないもの、プライバシーの注意、確認できていないことは [AI_ACCESS.md](AI_ACCESS.md) を参照してください。複数の共有は「AI用インデックス (llms.txt)」で 1 つの URL (`/share-api/<id>/llms.txt`) にまとめて渡せます。
 
 ## AI ツール (Kiro、Claude) から記録を読ませる (MCP)
 
