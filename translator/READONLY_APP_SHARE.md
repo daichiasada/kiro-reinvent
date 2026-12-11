@@ -15,10 +15,10 @@
 | # | 論点 | 決定 | 補足 |
 |---|---|---|---|
 | D1 | 入口 | ハッシュ経路 `/#/shared/<共有ID>`。`main.tsx` が `App` をマウントする前にハッシュを見て、合えば `SharedApp` をマウントする。Authenticator と Shell の副作用 (`resumeSharing`、`maybeAutoBackup`、`purgeExpired`) は走らない。経路が変わったら `location.reload()` で 2 つの世界を混ぜない | 現状の `main.tsx` は `loadConfig` -> `Amplify.configure` -> `<App/>`。`Amplify.configure` はネットワークを使わないので、共有の経路でも呼んでよい |
-| D2 | 同じ部品 | 実物の `TimelineView` に `shared` を渡し、既存の `imported` (読み取り専用) モードを `readOnly = !!imported \|\| !!shared` に広げる。`!imported` の判定は `!readOnly` に置き換える | **補正**: `TimelineView` は `lib/aws` (`errorMessage`)、`lib/events`、`lib/timeline/actions` を静的に import している。そのため `SharedApp` 全体の import 先を禁止モジュールで縛ることはできない。縛るのは共有用に新しく書くファイル (`readonlySource.ts`、`SharedExtras.tsx`) だけにし、`TimelineView` 側は D7 の実行時ガードで守る |
+| D2 | 同じ部品 | 実物の `TimelineView` に `shared` を渡し、既存の `imported` (読み取り専用) モードを `readOnly = !!imported \|\| !!shared` に広げる。`!imported` の判定は `!readOnly` に置き換える | **補正**: `TimelineView` は `lib/aws` (`errorMessage`)、`lib/events`、`lib/timeline/actions` を静的に import している。そのため `SharedApp` 全体の import 先を禁止モジュールで縛ることはできない。縛るのは共有用に新しく書くファイル (`readonlySource.ts`、`sharedShim.ts`) だけにし、`TimelineView` 側は D7 の実行時ガードで守る |
 | D3 | データ源 | `lib/shareSync/readonlySource.ts` (純粋な TS)。旧 `src/ref/data.ts` の `makeApi`、`ApiError`、`toTimelineItem` を移し、共有 ID の解析、`loadShared`、`makePhotoResolver` を足した。`src/ref/data.ts` は FEAT-004 で消すまで再 export する | `loadShared` は日を同時 4 件まで読む。`stale` なら manifest から読み直す (最大 2 回)。1 件失敗したら、ほかの要求が止まるのを待ってから失敗を返す (やり直しと重ならないように)。`TimelineData` 互換の殻 (blobs、entries などを空にしたもの) は画面を組み込むときに作る |
 | D4 | 写真 | `PhotoSource` に `resolve?: () => Promise<string>` を足し、画面に近づいたときと開いたときだけ呼ぶ。内容ハッシュで重複を取り除く。署名付き URL -> fetch (`credentials: 'omit'`、`cache: 'no-store'`) -> blob -> object URL。`dispose()` で全部 revoke | `makePhotoResolver` は実装済み。`PhotoSource` の変更は次の作業 |
-| D5 | 詳細の追加情報 | 閲覧専用では、投影の要約、会話、字幕の全文を小さな部品 (`views/SharedExtras.tsx`) で出す。`ConvBody`、`OpDetail`、`MakeSummary` (IndexedDB を読む) はマウントしない | 次の作業 |
+| D5 | 詳細の本文 | 共有専用の表示部品は持たない。会話の詳細は所有者と同じ `ConvBody`、字幕の詳細は同じ `OpDetail` (`CaptionsBody`) で出し、データだけを投影から渡す。`TimelineView` は共有でも `sharedShim` の `TimelineData` を `TimelineDetail` に渡す。出さないのは変更と端末依存の操作だけ (下の対応表)。`MakeSummary` (要約を作る) はマウントしない | 当初は `SharedExtras.tsx` に別の表示を書いていたが、所有者の画面と見た目が違った (会話が 1 つの文字のかたまりになった)。同じ部品に替えて `SharedExtras.tsx` を削除した |
 | D6 | IndexedDB に触れない | 4 つの open 関数 (`lib/db.ts`、`lib/oplog/db.ts`、`lib/timeline/locLog.ts`、`lib/handson/db.ts`) の `indexedDB.open` の直前に `assertWritable()` を置いた | **補正**: 呼び出しは Promise の executor の中にあるので、投げると reject になり、その reject が `dbPromise` に残る。閲覧専用は 1 回きりのモードなので問題ない。同期の例外にはならず、呼び出し側の `await` が受ける |
 | D7 | 変更ガード | `lib/readonly.ts` (`setReadOnlyMode`、`isReadOnlyMode`、`assertWritable`)。前記の 4 か所と、`lib/aws.ts` の `credentials()` と `myIdentityId()` に 1 行ずつ | **補正**: `ddb()`、`s3()` などのクライアントは遅延生成で、認証情報は `credentials()` を通る。入口はここ 1 つなので、クライアントごとには置かない。`lib/dedupe.ts`、`lib/rag.ts`、`orient/main.tsx` は `fetchAuthSession` を直接呼ぶが、閲覧専用の経路からは到達しない (`TimelineView` は import しない)。守りを増やさず、記録だけする |
 | D8 | 除外 | 非表示とごみ箱だけ。`shareHidden` は無視する (保存データにある分は読み流す)。画面の「共有に出さない」とカテゴリ切り替えは後で消す | 投影は構築時に除外済み (`project.ts`) |
@@ -28,6 +28,44 @@
 | D12 | Service Worker | 存在しない (`serviceWorker` の登録はコードにない)。manifest だけ。`readonly-guard-check.mjs` が `serviceWorker.register` と `caches.open` が入らないことを見張る | 共有データは `/share-sync-api/*` (キャッシュなし) と署名付き URL だけから来る |
 | D13 | CSP と CORS | 本体の `index.html` に CSP はないので `connect-src` の変更は要らない。同期用バケットの CORS は `https://*.cloudfront.net` の GET を許可済み。CSP を本体に足すときは `connect-src` に S3 の署名付き URL の配信元を足す | |
 | D14 | AI と写真 | sharesync、mcp-share、`rts_` トークン、投影のスキーマ、公開の手順は変えない | `test:sharesync` 19、`test:mcpshare` 18 を保つ |
+
+## 所有者の画面と共有の画面の対応 (見た目を 1 つに保つ)
+
+方針: 共有は「普段の画面を読み取り専用で出す」だけ。画面の部品は 1 つで、共有専用の表示は持たない。違うのは、データの出どころ (投影) と、変更や端末依存の操作を出さないことだけ。
+
+| 所有者の画面の要素 | 共有 | 理由 |
+|---|---|---|
+| 日付タブ、種類の絞り込み、時刻の表示切替、一覧の各カード (セッション、写真、メモ、滞在、移動、会話、字幕、質問ほか) | 同じ部品で表示 | 閲覧のみ |
+| 会話の詳細 (`ConvBody`: 発言ごとのカード、あなた/相手、言語、時刻、原文と訳、見出し「N から M 発話」、さらに表示) | 同じ部品で表示 | 投影の `conversations` を `ConvSession` にして渡す。相手の名前は投影にないので、相手の名前を登録していた会話でだけ、見出しの「相手: ...」と相手の行の名前が出ず「相手」になる |
+| 字幕の詳細 (`CaptionsBody`: 時間、字幕の行数、撮影、要約、字幕の本文、写真つきの本文、撮影した写真の詳細へのボタン、開始時刻の注記) | 同じ部品で表示 | 投影の `captionText` と `summaries` を渡す。`getCaptionText` (端末内) は読まない |
+| 一覧カードの字幕の抜粋と要約、会話の題名 (AI 要約)、「要約なし」 | 同じ部品で表示 | `sharedShim` が `excerpts`、`summaries`、`convs` を渡す |
+| 「操作の記録を表示」の切り替え | 隠す | 端末の設定。共有では常に表示 (所有者の初期値と同じ)。操作の項目と「字幕・翻訳」の絞り込みも出る |
+| 報告書を作る、共有リンク、ここにいた、書き出し・共有 | 隠す | 変更または端末の機能 |
+| 要約を作る (`MakeSummary`)、まとめて要約 (`SummaryBatch`) | 隠す | AI の呼び出しと保存 |
+| 字幕の詳細のセッションの紐づけ (`RunSessionLink`)、字幕を開く | 隠す | 紐づけは保存の変更。字幕を開くは端末内の画面への移動 |
+| 詳細の編集、時刻の修正、セッションへの付け外し、代表写真の変更、非表示、削除 | 隠す | 変更 |
+| 詳細の地図で見る、自分の記録で見る | 隠す | 端末内の位置の記録を開く |
+| 非表示の件数の表示 | 隠す | 非表示の項目は投影に含めない |
+| 参加しましたか? (参加済み、見送り) | 隠す | 変更 |
+| 位置が取れなかった時間 | 出ない | 端末内の位置の記録から作るため、投影にない |
+| 字幕の「AR カメラ」「終わり方」の行 | 出ない | 投影に事実がないため。誤って「使わなかった」と出さないように行ごと外す |
+| 操作の記録の詳細 (翻訳、音声、アナウンス、おすすめ、報告書) | 見出しだけ | 投影に操作の記録の本文はない。一覧にタイトルは出る |
+| 字幕の本文がない (保存しない設定、または上限で落ちた) | 本文欄を出さない | 所有者の「本文は保存されていません」は端末の設定の説明なので、共有では出さない |
+
+### 見つけた違い (今回の修正)
+
+意図した違い: 上の表で「隠す」「出ない」としたもの。
+
+意図しない違い (修正済み):
+
+1. 会話の詳細が、発言ごとのカードではなく 1 つの文字のかたまり (`<details>`) だった。
+2. 字幕の詳細が、要約、行数、写真つきの本文を出さず、別の `<details>` だった。
+3. 操作の項目 (字幕、翻訳、音声、アナウンス、おすすめ、報告書) と「字幕・翻訳」の絞り込みが共有では出なかった (`showOps` の初期値が共有だけ false)。所有者の初期値は出す。
+4. 会話カードの題名が要約の題名として扱われず、「要約なし」の行もなかった (`convs` が空だったため)。
+
+### 投影のスキーマ
+
+変更なし (`SHARE_SYNC_VERSION` は 1 のまま、項目も増やしていない)。共有の画面側で、すでに入っている `conversations`、`captionText`、`summaries` を所有者の部品に渡す形に変えただけ。すでに同期した共有は、再同期なしでそのまま新しい見た目になる。デプロイ (web の配信) だけ要る。
 
 ## 触れたメインアプリのファイル (フェーズ 1-2)
 
@@ -51,10 +89,9 @@
 |---|---|
 | `web/src/main.tsx` | `#/shared/<uuid>` なら `setReadOnlyMode()` の後に `SharedApp` だけを動的 import (Amplify、設定、`App.tsx` は経路に入れない)。`/ref/#<uuid>` は付け替え。共有に入る、出る、別の共有に移るときは `location.reload()`。通常の `App` も動的 import に変更 |
 | `web/src/views/SharedApp.tsx` | 新規。パスコード画面、`loadShared`、ReadOnly の帯、`<TimelineView shared>` |
-| `web/src/views/SharedExtras.tsx` | 新規。詳細に出す字幕の要約、会話の履歴、字幕の全文 (厳密な import 検査の対象) |
 | `web/src/views/sharedShim.ts` | 新規。共有の投影を `TimelineData` の形にする (記録は空) |
 | `web/src/views/TimelineView.tsx` | 任意の `shared` prop。`!imported` の判定を `readOnly` に置き換え。共有では `loadTimeline`、`takeTimelineRequest`、書き出し、非表示の表示切替を使わない |
-| `web/src/views/TimelineDetail.tsx` | `shared` prop。共有では `SharedExtras` を出し `OpDetail` を出さない。`shareHidden` の注記とボタン (共有に出す/出さない) を削除 (D8) |
+| `web/src/views/TimelineDetail.tsx` | `shared` prop。共有でも `ConvBody` と `OpDetail` を使う (字幕の本文と要約は `sharedCaption` で渡す)。`shareHidden` の注記とボタン (共有に出す/出さない) を削除 (D8) |
 | `web/src/views/TimelineParts.tsx` | `PhotoSource.resolve`。`Photo` は近くに来たとき、`ZoomPhoto` は拡大するときに取得。Blob の経路は変えていない |
 | `web/src/lib/shareSync/readonlySource.ts` | `SharedTimeline` 型を追加 |
 | `web/scripts/readonly-guard-check.mjs` | 共有の入口が `App.tsx` に届かないこと、変更用の操作 (`data-testid`) が読み取り専用の条件の下にあることの検査を追加 |
@@ -96,7 +133,7 @@ import 時の副作用の確認: `SharedApp` から届く 98 ファイルの最�
 | 区分 | ファイル |
 |---|---|
 | 入口 | `web/src/main.tsx` (共有ハッシュの分岐、`/ref/` の付け替え、`App` の動的 import) |
-| 共有専用 (新規) | `web/src/views/SharedApp.tsx`、`SharedExtras.tsx`、`sharedShim.ts`、`shared.css`、`web/src/lib/readonly.ts`、`lib/shareSync/readonlySource.ts`、`lib/shareSync/passcode.ts` |
+| 共有専用 (新規) | `web/src/views/SharedApp.tsx`、`sharedShim.ts`、`shared.css`、`web/src/lib/readonly.ts`、`lib/shareSync/readonlySource.ts`、`lib/shareSync/passcode.ts` |
 | 通常画面と共用 | `web/src/views/TimelineView.tsx`、`TimelineDetail.tsx`、`TimelineParts.tsx` (`shared` / `resolve` の追加、`!imported` を `!readOnly` に)、`TimelineShare.tsx` (同期共有の管理だけに)、`TimelineSyncShare.tsx`、`views/timeline.css` |
 | ガード 1 行 | `web/src/lib/db.ts`、`lib/oplog/db.ts`、`lib/timeline/locLog.ts`、`lib/handson/db.ts`、`lib/aws.ts` |
 | 整理 (型と関数) | `web/src/lib/timeline/load.ts`、`export.ts`、`types.ts` (`sharePhotos`、`toShareItems` を削除、`Override.shareHidden` は型だけ残す)、`lib/shareSync/shares.ts` (共有 URL) |

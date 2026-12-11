@@ -15,13 +15,19 @@ const day = {
   schema: 'retranslate-share-sync', v: 1, syncId: SYNC, date: '2026-11-30',
   items: [
     { id: 'm1', kind: 'memo', start: T0, end: T0, status: 'confirmed', title: 'qa-ro-memo', text: 'qa-ro-memo 閲覧用のメモ', attachments: [], evidence: ['memo'] },
+    { id: 'conv:c1', kind: 'conv', start: T0 + 120_000, end: T0 + 300_000, status: 'confirmed', title: 'qa-ro-conv', attachments: [], evidence: ['conversation'] },
     { id: 'p1', kind: 'photo', start: T0 + 60_000, end: T0 + 60_000, status: 'confirmed', title: 'qa-ro-photo', attachments: [], evidence: ['photo'], photo: 'abc123' },
   ],
-  summaries: {}, conversations: {}, captionText: {},
+  summaries: {},
+  conversations: { 'conv:c1': { id: 'c1', startedAt: T0 + 120_000, endedAt: T0 + 300_000, title: 'qa-ro-conv', items: [
+    { at: T0 + 120_000, lang: 'en-US', original: 'qa-ro-hello', translated: 'こんにちは' },
+    { at: T0 + 180_000, lang: 'ja-JP', original: 'はじめまして', translated: 'qa-ro-nice-to-meet-you' },
+  ] } },
+  captionText: {},
 };
 const manifest = {
   schema: 'retranslate-share-sync', v: 1, syncId: SYNC, syncedAt: new Date(T0).toISOString(), period: null,
-  counts: { days: 1, items: 2, photos: 1 }, days: [{ date: '2026-11-30', file: 'days/2026-11-30.json', items: 2, chars: 100 }], photos: ['abc123'],
+  counts: { days: 1, items: 3, photos: 1 }, days: [{ date: '2026-11-30', file: 'days/2026-11-30.json', items: 3, chars: 100 }], photos: ['abc123'],
   limits: { maxDayChars: 1, maxDays: 1, maxItems: 1 }, dropped: { days: 0, items: 0 },
 };
 // 1x1 の PNG
@@ -76,6 +82,23 @@ test('パスコードの入力画面。違うパスコードはエラーにな�
   await expect(page.locator('img.tl-photo, img.tl-big').first()).toBeVisible();
   const hosts = new Set(requests.map((u) => new URL(u).host));
   for (const h of hosts) expect(h).not.toMatch(/cognito-idp|cognito-identity|amazonaws\.com/);
+});
+
+test('会話の詳細は所有者と同じ発言ごとのカードで出て、変更の操作は出ない', async ({ page }) => {
+  await mock(page, []);
+  await enter(page);
+  await page.locator('[data-testid="tl-item"][data-kind="conv"]').getByRole('button').first().click();
+  await expect(page.getByTestId('tl-detail')).toBeVisible();
+  await expect(page.getByTestId('tl-conv-body')).toContainText('会話の内容');
+  await expect(page.getByTestId('tl-conv')).toContainText('2 発話');
+  await expect(page.getByTestId('tl-utt')).toHaveCount(2);
+  await expect(page.getByTestId('tl-utt').nth(0)).toHaveAttribute('data-who', 'them');
+  await expect(page.getByTestId('tl-utt').nth(0)).toContainText('qa-ro-hello');
+  await expect(page.getByTestId('tl-utt').nth(1)).toHaveAttribute('data-who', 'me');
+  await expect(page.getByTestId('tl-utt').nth(1)).toContainText('qa-ro-nice-to-meet-you');
+  // 別の表示 (details のかたまり) は出ない
+  await expect(page.getByTestId('tl-shared-conv')).toHaveCount(0);
+  for (const id of [...MUTATION, 'tl-mksum', 'tl-open-map', 'tl-open-own', 'tl-op-open-subs']) await expect(page.getByTestId(id)).toHaveCount(0);
 });
 
 test('端末内のデータベースを作らない', async ({ page }) => {
