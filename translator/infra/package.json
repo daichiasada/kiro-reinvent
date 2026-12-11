@@ -6,7 +6,7 @@
     "test:mcp": "tsx test/mcp-local.mjs",
     "test:sharesync": "tsx test/sharesync-local.mjs",
     "test:mcpshare": "tsx test/mcpshare-local.mjs",
-    "check": "tsc -p . && tsx scripts/ask-bench/check.ts && tsx scripts/dedupe-check.ts",
+    "check": "tsc -p . && tsx scripts/ask-bench/check.ts && tsx scripts/dedupe-check.ts && tsx scripts/orient-check.ts",
     "venue-pack": "node scripts/venue-pack/build.mjs",
     "synth": "cdk synth",
     "deploy": "cdk deploy --require-approval never",

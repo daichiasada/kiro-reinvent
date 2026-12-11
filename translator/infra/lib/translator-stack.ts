@@ -20,6 +20,7 @@ import {
   aws_s3_deployment as s3deploy,
 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
+import { ORIENT_REWRITE_CODE } from './orient-rewrite';
 
 export interface TranslatorStackProps extends StackProps {
   /** Bedrock inference profile ID used for the camera "AI explain" feature. */
@@ -591,6 +592,12 @@ export class TranslatorStack extends Stack {
   return request;
 }`),
     });
+    // TEMPORARY re:Orient tool at /orient/ (see PHOTO_ORIENT_TOOL.md). Own function so the legacy rewrites stay untouched.
+    const orientRewrite = new cloudfront.Function(this, 'OrientRewrite', {
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      comment: '一時ツール re:Orient: /orient -> /orient/, /orient/<page> -> /orient/index.html',
+      code: cloudfront.FunctionCode.fromInline(ORIENT_REWRITE_CODE),
+    });
     const siteOrigin = origins.S3BucketOrigin.withOriginAccessControl(siteBucket);
 
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
@@ -638,6 +645,20 @@ export class TranslatorStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
           responseHeadersPolicy: shareApiHeaders,
           functionAssociations: [{ function: refRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
+        },
+        '/orient': {
+          origin: siteOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          responseHeadersPolicy: shareApiHeaders,
+          functionAssociations: [{ function: orientRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
+        },
+        '/orient/*': {
+          origin: siteOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          responseHeadersPolicy: shareApiHeaders,
+          functionAssociations: [{ function: orientRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
         },
       },
       errorResponses: [403, 404].map((httpStatus) => ({
