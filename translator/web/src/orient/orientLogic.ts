@@ -7,34 +7,52 @@ export const MAX_PER_RUN = 200;
 export const SEND_SIDE = 768;
 export const SEND_QUALITY = 0.7;
 export const MAX_RETRIES = 2;
-export const CACHE_KEY = 'orientScanV1';
+export const CACHE_KEY = 'orientScanV2';
 
-export const ORIENT_PROMPT = [
-  'You look at ONE photo and decide how many degrees it must be rotated CLOCKWISE to be upright (the way a person would hold it to view it normally).',
-  'The image may be rotated by 0, 90, 180 or 270 degrees. Do not assume the EXIF orientation is correct; judge only from what you see.',
-  'Answer with strict JSON only, no other text: {"rotate_cw":0|90|180|270|null,"confidence":0..1}',
-  'rotate_cw is the clockwise rotation in degrees that makes the image upright. 0 means it is already upright.',
-  'Use null for rotate_cw when you are unsure (confidence low). Never guess.',
+/** Two passes over a 2x2 contact sheet; the tile order differs so no letter or position bias survives both. */
+export const PASS_ORDERS: Turn[][] = [[0, 90, 180, 270], [270, 180, 90, 0]];
+export const PASSES = PASS_ORDERS.length;
+export const AGREE_CONFIDENCE = 0.9;
+export const DISAGREE_CONFIDENCE = 0.3;
+const LABELS = ['A', 'B', 'C', 'D'] as const;
+
+/** The tile with label L shows the photo turned clockwise by `turn`. Answering L means rotate_cw = that turn. */
+export const tilesFor = (passIndex: number): { label: string; turn: Turn }[] =>
+  PASS_ORDERS[passIndex].map((turn, i) => ({ label: LABELS[i], turn }));
+
+export const SHEET_PROMPT = [
+  'You see ONE image: a 2x2 contact sheet of the SAME photo turned in four different ways. The tiles are labelled A, B, C, D in their corners.',
+  'Exactly one tile shows the photo the way a person would normally see it (upright). Pick that tile. Judge only from what you see.',
+  'Answer with strict JSON only, no other text: {"upright":"A"|"B"|"C"|"D"|null,"reason":"<=15 words naming what is at the top and bottom"}',
+  'Use null for upright when you are unsure. Never guess.',
   'Clues: slides and text: follow the reading direction of the text, a headline is at the top. People: heads up, feet down. Food: the plate and table edge are at the bottom. Dark scenes: use light sources and the floor. Screens: status bar or window title is at the top. Floors and ceilings: the floor is at the bottom, the ceiling at the top.',
 ].join('\n');
 
+export interface SheetAnswer { turn: Turn | null; reason: string }
+
+/** Reads the model text of one pass. Tolerates fences and prose. Only an exact A-D (any case) counts; anything else is null. Extra fields (such as a self-reported confidence) are ignored. */
+export function parseSheetAnswer(text: string, passIndex: number): SheetAnswer {
+  const none: SheetAnswer = { turn: null, reason: '' };
+  const m = /\{[^{}]*\}/.exec(text ?? '');
+  if (!m) return none;
+  let o: unknown;
+  try { o = JSON.parse(m[0]); } catch { return none; }
+  if (!o || typeof o !== 'object') return none;
+  const r = o as { upright?: unknown; reason?: unknown };
+  const reason = typeof r.reason === 'string' ? r.reason.trim().slice(0, 120) : '';
+  if (typeof r.upright !== 'string' || !/^[A-Da-d]$/.test(r.upright)) return { turn: null, reason };
+  const label = r.upright.toUpperCase();
+  const tile = tilesFor(passIndex).find((t) => t.label === label);
+  return { turn: tile ? tile.turn : null, reason };
+}
+
 export interface Verdict { turn: Turn | null; confidence: number }
 
-const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
-
-/** Reads the model text. Tolerates code fences and prose around the JSON. Garbage, null or a non multiple of 90 is "unsure" (turn null). */
-export function parseVerdict(text: string): Verdict {
-  const unsure: Verdict = { turn: null, confidence: 0 };
-  const m = /\{[^{}]*\}/.exec(text ?? '');
-  if (!m) return unsure;
-  let o: unknown;
-  try { o = JSON.parse(m[0]); } catch { return unsure; }
-  if (!o || typeof o !== 'object') return unsure;
-  const r = o as { rotate_cw?: unknown; confidence?: unknown };
-  const c = typeof r.confidence === 'number' && Number.isFinite(r.confidence) ? clamp01(r.confidence) : 0;
-  const d = typeof r.rotate_cw === 'number' ? r.rotate_cw : NaN;
-  if (!Number.isInteger(d) || d < 0 || d > 270 || d % 90 !== 0) return { turn: null, confidence: c };
-  return { turn: d as Turn, confidence: c };
+/** Confidence comes from agreement only: every pass names the same turn => AGREE, anything else (a null, a difference) => unsure. */
+export function combinePasses(passes: (Turn | null)[]): Verdict {
+  const first = passes[0];
+  if (passes.length > 0 && first !== null && first !== undefined && passes.every((t) => t === first)) return { turn: first, confidence: AGREE_CONFIDENCE };
+  return { turn: null, confidence: DISAGREE_CONFIDENCE };
 }
 
 /** Turn the AI gave to use by default: only a sure verdict counts, else 0 (leave as is). */
@@ -53,11 +71,42 @@ export function stepFor(turn: Turn): Step | null {
   }
 }
 
+/** THE mapping from a chosen turn to a rotation step, used by both the preview and the apply (0 = nothing to do). */
+export const previewStep = (turn: Turn): Step | 0 => stepFor(turn) ?? 0;
+
+/** Detail page routes: #/photo/<id>. */
+export const photoHref = (id: string) => '#/photo/' + encodeURIComponent(id);
+export function parseRoute(hash: string): { name: 'list' } | { name: 'photo'; id: string } {
+  const m = /^#\/photo\/(.+)$/.exec(hash ?? '');
+  if (!m) return { name: 'list' };
+  try { return { name: 'photo', id: decodeURIComponent(m[1]) }; } catch { return { name: 'list' }; }
+}
+/** Previous and next id in the list (no wrap-around). A missing id has index -1 and no neighbours. */
+export function neighbors(ids: string[], id: string): { prev?: string; next?: string; index: number; total: number } {
+  const index = ids.indexOf(id);
+  if (index < 0) return { index: -1, total: ids.length };
+  return { prev: index > 0 ? ids[index - 1] : undefined, next: index < ids.length - 1 ? ids[index + 1] : undefined, index, total: ids.length };
+}
+
+/** On-device self-check: photos turned by these clockwise angles are judged; the right answer is the turn that undoes it. */
+export const SELF_CHECK_TURNS: Turn[] = [180, 180, 90, 270, 180, 90];
+export const SELF_CHECK_MAX = 6;
+export const expectedFor = (appliedTurn: Turn): Turn => ((360 - appliedTurn) % 360) as Turn;
+export function summarizeSelfCheck(rows: { applied: Turn; got: Turn | null }[]): { total: number; right: number; wrong: number; unsure: number } {
+  let right = 0, wrong = 0, unsure = 0;
+  for (const r of rows) {
+    if (r.got === null) unsure++;
+    else if (r.got === expectedFor(r.applied)) right++;
+    else wrong++;
+  }
+  return { total: rows.length, right, wrong, unsure };
+}
+
 /** Manual fix: 左に回す / 右に回す on the chosen turn. */
 export const turnLeft = (cur: Turn): Turn => addTurn(cur, -90);
 export const turnRight = (cur: Turn): Turn => addTurn(cur, 90);
 
-export interface ScanRecord { rev: number; turn: Turn | null; confidence: number }
+export interface ScanRecord { rev: number; turn: Turn | null; confidence: number; passes: (Turn | null)[]; reasons: string[] }
 export type ScanCache = Record<string, ScanRecord>;
 
 export const isFresh = (r: ScanRecord | undefined, currentRev: number): r is ScanRecord => !!r && r.rev === currentRev;
@@ -74,7 +123,9 @@ export function readCache(raw: string | null): ScanCache {
     const o = JSON.parse(raw) as ScanCache;
     const out: ScanCache = {};
     for (const [id, r] of Object.entries(o ?? {})) {
-      if (r && typeof r.rev === 'number' && typeof r.confidence === 'number' && (r.turn === null || [0, 90, 180, 270].includes(r.turn))) out[id] = r;
+      const isTurn = (t: unknown) => t === null || (typeof t === 'number' && [0, 90, 180, 270].includes(t));
+      if (r && typeof r.rev === 'number' && typeof r.confidence === 'number' && isTurn(r.turn)
+        && Array.isArray(r.passes) && r.passes.every(isTurn) && Array.isArray(r.reasons) && r.reasons.every((x) => typeof x === 'string')) out[id] = r;
     }
     return out;
   } catch { return {}; }

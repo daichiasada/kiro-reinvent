@@ -14,7 +14,7 @@ import { listEntries, listReports } from '../lib/db';
 import { toJpeg } from '../lib/image';
 import { isPortrait, type Turn } from '../lib/rotateMath';
 import { askOrientation } from './orientAi';
-import { applyRotations, undoBatch, CACHE_KEY, defaultSelected, defaultTurn, isUnsure, MAX_PARALLEL, MAX_PER_RUN, pruneCache, readCache, runLimited, turnLeft, turnRight, isFresh, type ScanCache } from './orientLogic';
+import { applyRotations, undoBatch, previewStep, CACHE_KEY, defaultSelected, defaultTurn, isUnsure, MAX_PARALLEL, MAX_PER_RUN, pruneCache, readCache, runLimited, turnLeft, turnRight, isFresh, parseRoute, photoHref, neighbors, expectedFor, summarizeSelfCheck, SELF_CHECK_MAX, SELF_CHECK_TURNS, type ScanCache, type ScanRecord } from './orientLogic';
 import './orient.css';
 
 interface Item { id: string; rev: number; at: number; portrait: boolean }
@@ -22,6 +22,17 @@ type Filter = 'fix' | 'unsure' | 'ok' | 'all';
 
 const when = (at: number) => new Date(at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const turnLabel = (t: Turn) => (t === 90 ? '右に90度' : t === 270 ? '左に90度' : t === 180 ? '180度' : '回さない');
+const whenFull = (at: number) => new Date(at).toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/** What the two passes said, in words. No percentage: the confidence is derived from agreement, not reported by the model. */
+const verdictText = (r: ScanRecord): string => (isUnsure(r)
+  ? (r.passes.includes(null) ? '自信なし (判定できず)' : '自信なし (判定が割れた)')
+  : r.turn === 0 ? '問題なし (2回一致)' : `AI: ${turnLabel(r.turn!)} (2回一致)`);
+const passLine = (r: ScanRecord, p: number): string => {
+  const t = r.passes[p];
+  const reason = r.reasons[p] ? ` (${r.reasons[p]})` : '';
+  return `${p + 1}回目: ${t === null || t === undefined ? '判定できず' : turnLabel(t)}${reason}`;
+};
+interface CheckRow { id: string; at: number; applied: Turn; got: Turn | null; failed?: boolean }
 const saveCache = (c: ScanCache) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(c)); } catch { /* storage full: verdicts are simply asked again */ } };
 
 export function OrientApp() {
@@ -43,6 +54,23 @@ export function OrientApp() {
   const cacheRef = useRef<ScanCache>({});
   const blobsMade = useRef<Set<string>>(new Set());
   const urls = useRef<string[]>([]);
+  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
+  const scrollY = useRef(0);
+  const navIds = useRef<string[] | null>(null);
+  const [checkRows, setCheckRows] = useState<CheckRow[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  useEffect(() => {
+    const on = () => setRoute(parseRoute(window.location.hash));
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  // Back to the list: the state above never unmounts, only the scroll position needs putting back.
+  useEffect(() => {
+    if (route.name !== 'list') return;
+    const y = scrollY.current;
+    const f = requestAnimationFrame(() => window.scrollTo(0, y));
+    return () => cancelAnimationFrame(f);
+  }, [route.name]);
 
   const load = useCallback(async () => {
     setItems(null);
@@ -91,7 +119,7 @@ export function OrientApp() {
         const e = await loadPhotoEntry(it.id);
         if (!e?.photo) throw new Error('no photo');
         const v = await askOrientation(e.photo);
-        cacheRef.current = { ...cacheRef.current, [it.id]: { rev: it.rev, turn: v.turn, confidence: v.confidence } };
+        cacheRef.current = { ...cacheRef.current, [it.id]: { rev: it.rev, turn: v.turn, confidence: v.confidence, passes: v.passes, reasons: v.reasons } };
         saveCache(cacheRef.current);
         setCache(cacheRef.current);
       } catch { bad++; setFailures(bad); }
@@ -131,7 +159,7 @@ export function OrientApp() {
         if (!live || t === 0 || !src || previews[k] || blobsMade.current.has(k)) continue;
         blobsMade.current.add(k);
         try {
-          const u = URL.createObjectURL(await rotateJpeg(await (await fetch(src)).blob(), t, 0.7));
+          const u = URL.createObjectURL(await rotateJpeg(await (await fetch(src)).blob(), previewStep(t), 0.7));
           urls.current.push(u);
           setPreviews((p) => ({ ...p, [k]: u }));
         } catch { /* no preview */ }
@@ -172,13 +200,45 @@ export function OrientApp() {
   };
   const backToList = async () => { setPhase('pick'); await load(); };
 
+  // Self-check: known-upright photos are turned by known amounts and judged again. Nothing is written to the photos.
+  const eligible = useMemo(() => (items ?? []).filter((i) => { const r = cache[i.id]; return isFresh(r, i.rev) && !isUnsure(r) && r.turn === 0; }).slice(0, SELF_CHECK_MAX), [items, cache]);
+  const selfCheck = async () => {
+    setChecking(true);
+    setCheckRows([]);
+    const rows: CheckRow[] = [];
+    for (let k = 0; k < eligible.length; k++) {
+      const i = eligible[k];
+      const applied = SELF_CHECK_TURNS[k % SELF_CHECK_TURNS.length];
+      try {
+        const e = await loadPhotoEntry(i.id);
+        const small = await toJpeg(e!.photo!, 768, 0.7);
+        const v = await askOrientation(await rotateJpeg(small, previewStep(applied), 0.7));
+        rows.push({ id: i.id, at: i.at, applied, got: isUnsure(v) ? null : v.turn });
+      } catch { rows.push({ id: i.id, at: i.at, applied, got: null, failed: true }); }
+      setCheckRows([...rows]);
+    }
+    setChecking(false);
+  };
+  const summary = checkRows ? summarizeSelfCheck(checkRows) : null;
+
   return (
     <VStack className="ori-root" gap={3} padding={3} data-testid="ori-root">
       <Heading level={3}>re:Orient (一時ツール)</Heading>
       <Text size="sm" color="secondary" textWrap="pretty" data-testid="ori-note">
         写真の向きを AI で調べて、直すための一時的なツールです。読むのは、このブラウザの IndexedDB「retranslate」の entries にある写真 (kind が photo のもの) だけです。ごみ箱とカメラの撮影履歴は読みません。選んで適用するまで、写真は何も変わりません。
       </Text>
-      {phase === 'done' ? (
+      {route.name === 'photo' ? (
+        <OrientDetail
+          id={route.id}
+          items={items}
+          record={(() => { const it = items?.find((x) => x.id === route.id); return it && isFresh(cache[it.id], it.rev) ? cache[it.id] : undefined; })()}
+          ids={navIds.current && navIds.current.includes(route.id) ? navIds.current : shown.some((x) => x.id === route.id) ? shown.map((x) => x.id) : [route.id]}
+          chosen={(() => { const it = items?.find((x) => x.id === route.id); return manual[route.id] ?? (it && isFresh(cache[it.id], it.rev) ? defaultTurn(cache[it.id]) : 0); })()}
+          selected={(() => { const it = items?.find((x) => x.id === route.id); return sel[route.id] ?? (it && isFresh(cache[it.id], it.rev) ? defaultSelected(cache[it.id]) : false); })()}
+          onTurn={(t) => { const it = items?.find((x) => x.id === route.id); if (it) setTurn(it, t); }}
+          onSelect={(v) => setSel((s) => ({ ...s, [route.id]: v }))}
+        />
+      ) : phase === 'done' ? (
         <VStack gap={3}>
           <Banner status={failedIds.length ? 'warning' : 'success'} collapsible={false} title={`${undo.length} 枚を回転しました${failedIds.length ? ` (${failedIds.length} 枚は回転できませんでした。読み込み後に変わった写真は回していません)` : ''}`} data-testid="ori-done" />
           <Text size="sm" color="secondary" textWrap="pretty">「まとめて元に戻す」は、この画面を開いている間だけ使えます。閉じたあとは、メインのアプリの写真ごとの「元に戻す」で戻します。</Text>
@@ -204,6 +264,30 @@ export function OrientApp() {
               {failures > 0 && <Text size="sm" color="secondary" data-testid="ori-failures">{`${failures} 枚は調べられませんでした`}</Text>}
             </HStack>
           )}
+          {items && (
+            <VStack gap={1} data-testid="ori-selfcheck-box">
+              <HStack gap={2} align="center" wrap="wrap">
+                <Button label="精度を試す" variant="secondary" isDisabled={!!progress || checking || eligible.length < 1 || phase !== 'pick'} onClick={() => void selfCheck()} data-testid="ori-selfcheck" />
+                {checking && <Spinner label="試しています" />}
+              </HStack>
+              <Text size="sm" color="secondary" textWrap="pretty">{`「問題なし」と判定済みの写真を最大 ${SELF_CHECK_MAX} 枚、わざと回してから AI に判定させ、当たるかを見ます (調べ済みの写真が必要です)。約 12 回 Bedrock を呼びます。選んだ写真が本当に正しい向きであることが前提です。写真は書き換えません。`}</Text>
+              {checkRows && checkRows.length > 0 && (
+                <table className="ori-table" data-testid="ori-selfcheck-table">
+                  <thead><tr><th>日時</th><th>回した向き</th><th>正解</th><th>AI</th><th>結果</th></tr></thead>
+                  <tbody>
+                    {checkRows.map((x) => (
+                      <tr key={x.id}>
+                        <td>{when(x.at)}</td><td>{turnLabel(x.applied)}</td><td>{turnLabel(expectedFor(x.applied))}</td>
+                        <td>{x.failed ? '失敗' : x.got === null ? '自信なし' : turnLabel(x.got)}</td>
+                        <td>{x.got !== null && x.got === expectedFor(x.applied) ? 'OK' : 'NG'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {summary && !checking && <Text size="sm" hasTabularNumbers data-testid="ori-selfcheck-result">{`${summary.right}/${summary.total} 正解 (間違い ${summary.wrong}、自信なし ${summary.unsure})`}</Text>}
+            </VStack>
+          )}
           {items && pending > MAX_PER_RUN && <Text size="sm" color="secondary">{`1 回に調べるのは最大 ${MAX_PER_RUN} 枚です。残りは「続きを調べる」で調べます。`}</Text>}
           {judged.length > 0 && (
             <>
@@ -221,19 +305,22 @@ export function OrientApp() {
                   const on = selectedOf(i);
                   const cur = thumbs[`${i.id}:${i.rev}`];
                   const after = t === 0 ? cur : previews[`${i.id}:${i.rev}:${t}`];
-                  const verdict = isUnsure(r) ? '自信なし' : r.turn === 0 ? '問題なし' : `AI: ${turnLabel(r.turn!)}`;
+                  const verdict = verdictText(r);
                   return (
                     <li key={i.id} className="ori-cell" data-testid="ori-cell" data-photo-id={i.id}>
+                      <a className="ori-link" href={photoHref(i.id)} aria-label={`${when(i.at)} の写真の詳細を開く`} data-testid="ori-open" onClick={() => { scrollY.current = window.scrollY; navIds.current = shown.map((x) => x.id); }}>
                       <HStack gap={1} className="ori-pair">
                         {cur ? <img className="ori-img" src={cur} alt={`${when(i.at)} の写真 (いま)`} draggable={false} data-testid="ori-now" /> : <Spinner label="読み込み中" />}
                         {after ? <img className="ori-img" src={after} alt={`${when(i.at)} の写真 (直したあと)`} draggable={false} data-testid="ori-after" /> : <Spinner label="準備中" />}
                       </HStack>
-                      <Text size="sm" color="secondary" hasTabularNumbers>{`${when(i.at)} ${verdict} ${Math.round(r.confidence * 100)}%`}</Text>
+                      </a>
+                      <Text size="sm" color="secondary" hasTabularNumbers>{`${when(i.at)} ${verdict}`}</Text>
                       <Text size="sm" data-testid="ori-chosen">{`適用: ${turnLabel(t)}`}</Text>
                       <HStack gap={1} wrap="wrap">
                         <Button label="左に回す" size="sm" variant="secondary" onClick={() => setTurn(i, turnLeft(t))} data-testid="ori-left" />
                         <Button label="回さない" size="sm" variant="secondary" onClick={() => setTurn(i, 0)} data-testid="ori-none" />
                         <Button label="右に回す" size="sm" variant="secondary" onClick={() => setTurn(i, turnRight(t))} data-testid="ori-right" />
+                        <Button label="180度" size="sm" variant="secondary" onClick={() => setTurn(i, 180)} data-testid="ori-180" />
                       </HStack>
                       <Button label={on ? '選択中' : '選ぶ'} size="sm" variant={on ? 'primary' : 'secondary'} aria-pressed={on} onClick={() => setSel((s) => ({ ...s, [i.id]: !on }))} data-testid="ori-check" />
                     </li>
@@ -257,6 +344,91 @@ export function OrientApp() {
           )}
         </>
       )}
+    </VStack>
+  );
+}
+
+interface DetailProps {
+  id: string;
+  items: Item[] | null;
+  record: ScanRecord | undefined;
+  ids: string[];
+  chosen: Turn;
+  selected: boolean;
+  onTurn: (t: Turn) => void;
+  onSelect: (v: boolean) => void;
+}
+
+/** Detail page (#/photo/<id>): the large photo, the large corrected preview (same step as apply), the verdict with both passes' reasons, manual turns. */
+function OrientDetail({ id, items, record, ids, chosen, selected, onTurn, onSelect }: DetailProps) {
+  const item = items?.find((x) => x.id === id);
+  const [big, setBig] = useState<Blob | null>(null);
+  const [nowUrl, setNowUrl] = useState<string | null>(null);
+  const [afterUrl, setAfterUrl] = useState<string | null>(null);
+  const rev = item?.rev;
+  useEffect(() => {
+    let live = true;
+    setBig(null);
+    if (rev === undefined) return;
+    void (async () => {
+      try { const e = await loadPhotoEntry(id); const b = await toJpeg(e!.photo!, 1200, 0.85); if (live) setBig(b); } catch { /* no picture */ }
+    })();
+    return () => { live = false; };
+  }, [id, rev]);
+  useEffect(() => {
+    if (!big) { setNowUrl(null); return; }
+    const u = URL.createObjectURL(big);
+    setNowUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [big]);
+  useEffect(() => {
+    if (!big || chosen === 0) { setAfterUrl(null); return; }
+    let live = true;
+    let u: string | null = null;
+    void (async () => {
+      try { const b = await rotateJpeg(big, previewStep(chosen), 0.85); if (!live) return; u = URL.createObjectURL(b); setAfterUrl(u); } catch { /* no preview */ }
+    })();
+    return () => { live = false; if (u) URL.revokeObjectURL(u); };
+  }, [big, chosen]);
+
+  const back = <a className="ori-link" href="#/" data-testid="ori-d-back">← 一覧にもどる</a>;
+  if (!items) return <VStack gap={2}>{back}<Spinner label="写真を読み込んでいます" /></VStack>;
+  if (!item) return <VStack gap={2}>{back}<Text data-testid="ori-d-missing">この写真は見つかりません</Text></VStack>;
+  const n = neighbors(ids, id);
+  return (
+    <VStack gap={3} data-testid="ori-detail" data-photo-id={id}>
+      <HStack gap={3} align="center" wrap="wrap">
+        {back}
+        {n.prev ? <a className="ori-link" href={photoHref(n.prev)} data-testid="ori-d-prev">← 前の写真</a> : <Text size="sm" color="secondary">← 前の写真</Text>}
+        {n.next ? <a className="ori-link" href={photoHref(n.next)} data-testid="ori-d-next">次の写真 →</a> : <Text size="sm" color="secondary">次の写真 →</Text>}
+        {n.index >= 0 && <Text size="sm" color="secondary" hasTabularNumbers>{`${n.index + 1}/${n.total}`}</Text>}
+      </HStack>
+      <Text data-testid="ori-d-date" hasTabularNumbers>{whenFull(item.at)}</Text>
+      <div className="ori-detail-grid">
+        <VStack gap={1}>
+          <Text size="sm" color="secondary">いま</Text>
+          {nowUrl ? <img className="ori-big" src={nowUrl} alt={`${whenFull(item.at)} の写真 (いま)`} draggable={false} data-testid="ori-d-now" /> : <Spinner label="読み込み中" />}
+        </VStack>
+        <VStack gap={1}>
+          <Text size="sm" color="secondary">直したあと</Text>
+          {chosen === 0 ? <Text data-testid="ori-d-same">そのまま</Text> : afterUrl ? <img className="ori-big" src={afterUrl} alt={`${whenFull(item.at)} の写真 (直したあと)`} draggable={false} data-testid="ori-d-after" /> : <Spinner label="準備中" />}
+        </VStack>
+      </div>
+      {record ? (
+        <VStack gap={1} data-testid="ori-d-verdict">
+          <Text>{verdictText(record)}</Text>
+          <Text size="sm" color="secondary">{`AI の判定: ${record.turn === null ? '決められず' : turnLabel(record.turn)}`}</Text>
+          {record.passes.map((_, p) => <Text key={p} size="sm" color="secondary" textWrap="pretty">{passLine(record, p)}</Text>)}
+        </VStack>
+      ) : <Text color="secondary" data-testid="ori-d-nojudge">まだ調べていません</Text>}
+      <Text data-testid="ori-d-chosen">{`適用: ${turnLabel(chosen)}`}</Text>
+      <HStack gap={1} wrap="wrap">
+        <Button label="左に回す" variant="secondary" onClick={() => onTurn(turnLeft(chosen))} data-testid="ori-d-left" />
+        <Button label="回さない" variant="secondary" onClick={() => onTurn(0)} data-testid="ori-d-none" />
+        <Button label="右に回す" variant="secondary" onClick={() => onTurn(turnRight(chosen))} data-testid="ori-d-right" />
+        <Button label="180度回す" variant="secondary" onClick={() => onTurn(180)} data-testid="ori-d-180" />
+      </HStack>
+      <Button label={selected ? '選択中' : '選ぶ'} variant={selected ? 'primary' : 'secondary'} aria-pressed={selected} onClick={() => onSelect(!selected)} data-testid="ori-d-check" />
     </VStack>
   );
 }
