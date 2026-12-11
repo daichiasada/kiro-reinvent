@@ -6,7 +6,15 @@ import { ddb, myIdentityId, s3 } from './aws';
 import { toJpeg } from './image';
 import { distanceM, placeById, placeOfEvent, venueAt } from './venues';
 
-export const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Team position/check-in retention. 30 days (owner-approved, Issue #37 follow-up) — a bounded
+ * privacy-preserving window, not unlimited.
+ *
+ * New rows write `expiresAt = ts + DAY_MS`. The DynamoDB TTL uses that same `expiresAt` attribute,
+ * so the table needs no schema change; existing items keep the expiry they were written with.
+ */
+export const TEAM_RETENTION_DAYS = 30;
+export const DAY_MS = TEAM_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const COLORS = ['#f472b6', '#38bdf8', '#facc15', '#4ade80', '#fb923c', '#a78bfa', '#f87171', '#2dd4bf'];
 
 export interface Profile {
@@ -60,7 +68,7 @@ export async function listProfiles(): Promise<Profile[]> {
   return items.map((i) => ({ id: i.pk as string, name: i.name as string, color: i.color as string, ts: i.ts as number }));
 }
 
-// ---------- Position events (24 h) ----------
+// ---------- Position events (30 days) ----------
 export async function postEvent(e: Omit<PosEvent, 'id' | 'ts'>): Promise<PosEvent> {
   const id = await myIdentityId();
   const ts = Date.now();
@@ -70,7 +78,7 @@ export async function postEvent(e: Omit<PosEvent, 'id' | 'ts'>): Promise<PosEven
   return { ...e, id, ts, venue };
 }
 
-/** Team events newer than `since`, never older than 24 h (TTL deletion is asynchronous). */
+/** Team events newer than `since`, never older than the 30-day retention window (TTL deletion is asynchronous). */
 export async function listEvents(since = 0): Promise<PosEvent[]> {
   const items = await queryAll({ g: 'pos', since: Math.max(since, Date.now() - DAY_MS) });
   return items.map(({ pk, sk: _sk, g: _g, expiresAt: _e, ...rest }) => ({ id: pk, ...rest }) as PosEvent);

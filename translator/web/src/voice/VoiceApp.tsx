@@ -56,7 +56,7 @@ const EXAMPLES: { icon: IconKey; phrase: string; what: string }[] = [
   { icon: 'map', phrase: 'ベネチアンの2階の地図', what: 'フロア図をこの画面に出します' },
   { icon: 'translate', phrase: '翻訳を始めて', what: '英語を日本語にしてイヤホンで読み上げます。返事はボタンを押して日本語で話すと、英文と読み方を画面に出します' },
   { icon: 'notebook', phrase: 'メモ、明日9時にウィンで集合', what: 'メモタブの現在のメモに保存します' },
-  { icon: 'users', phrase: '同僚はどこ?', what: '位置を共有している同僚の場所を読み上げます (24 時間以内)' },
+  { icon: 'users', phrase: '同僚はどこ?', what: '位置を共有している同僚の場所を読み上げます (30 日間以内)' },
   { icon: 'camera', phrase: 'これ何?カメラで見て', what: '背面カメラで撮って説明します。カメラの履歴にも残ります' },
   { icon: 'trash', phrase: 'さっきのメモ消して', what: '「はい」と答えたときだけ削除します' },
   { icon: 'signOut', phrase: 'サインアウトして', what: '「はい」と答えたときだけサインアウトします' },
