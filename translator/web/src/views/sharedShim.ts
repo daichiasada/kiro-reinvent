@@ -2,6 +2,7 @@ import type { ConvSession } from '../lib/history';
 import type { SharedTimeline } from '../lib/shareSync/readonlySource';
 import type { ProjConv } from '../lib/shareSync/schema';
 import type { TimelineData } from '../lib/timeline/load';
+import { isOpKind } from '../lib/timeline/types';
 
 /** 投影の会話を、会話の詳細 (ConvBody) が読む ConvSession にする。相手の名前は投影に無いので入れない。 */
 export function toConvSession(c: ProjConv): ConvSession {
@@ -18,7 +19,8 @@ export function makeShim(s: SharedTimeline): TimelineData {
   const convs = new Map<string, ConvSession>();
   for (const [itemId, c] of s.conversations) convs.set(itemId.startsWith('conv:') ? itemId.slice('conv:'.length) : c.id, toConvSession(c));
   return {
-    items: s.items, events: [], fixes: [], overrides: [], gaps: [],
+    // 会話と字幕の記録以外の操作の記録 (音声、推薦、レポート、アナウンス、翻訳) は、共有に詳細が無いので出さない。
+    items: s.items.filter((i) => !isOpKind(i.kind) || i.kind === 'captions'), events: [], fixes: [], overrides: [], gaps: [],
     entries: new Map(), blobs: new Map(), convs, summaries, excerpts,
   };
 }

@@ -224,6 +224,7 @@ function ItemDetail({ item, all, data, readOnly, photos, shared, jst, onClose, o
       {data && (item.kind === 'conv' || item.kind === 'translate') && (
         <ConvBody convIds={item.kind === 'conv' ? item.refs.filter((r) => r.type === 'conv').map((r) => r.id) : ((item.ops?.[0]?.data as { convIds?: string[] } | undefined)?.convIds ?? [])} convs={data.convs} />
       )}
+      {shared?.truncated && (item.kind === 'conv' || item.kind === 'captions') && <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-trunc-note">共有の大きさの上限のため、一部の本文を省略しています。この記録の本文も含まれていないことがあります。</Text>}
       {(item.ops || sharedCaption) && <OpDetail item={item} onOpen={onOpen} onChanged={onChanged} photoOf={photoSrc} atOf={(id) => (shared ? all.find((i) => i.id === id)?.start : data?.entries.get(id.replace(/^entry:/, ''))?.at)} sharedCaption={sharedCaption} />}
 
       {item.kind === 'session' && !readOnly && (

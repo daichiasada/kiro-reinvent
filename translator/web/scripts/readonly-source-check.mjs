@@ -90,6 +90,8 @@ ok(!!cs && cs.id === 'c1' && cs.title === '昼食の会話' && cs.startedAt === 
 ok(cs && cs.items.length === 2 && cs.items[0].lang === 'en-US' && cs.items[1].lang === 'ja-JP' && cs.items[1].original === 'はじめまして' && cs.items[1].translated === 'Nice to meet you', 'conversation lines keep language, original and translation');
 ok(cs && cs.langs.length === 2 && cs.partner === undefined, 'conversation langs are derived; the partner name is not in the share');
 ok(S.toConvSession({ ...projConv, items: [{ at: 1, lang: 'fr', original: 'a', translated: 'b' }] }).items[0].lang === 'en-US', 'an unknown language is shown as the partner (not as the owner)');
+const withOps = S.makeShim({ ...shared, items: [...shared.items, ...['voice', 'reco', 'report', 'announce', 'translate'].map((kind) => S.toTimelineItem({ ...pi, id: 'op:' + kind, kind }))] });
+ok(withOps.items.length === 2 && withOps.items.every((i) => i.kind === 'conv' || i.kind === 'captions'), 'op kinds without a shared detail are not listed (only captions stay)');
 ok(shim.summaries.get('op:r1') === '全体の要約' && shim.excerpts.get('op:r1') === 'one two', 'shim summaries and excerpts (list card text)');
 ok(shim.entries.size === 0 && shim.blobs.size === 0 && shim.overrides.length === 0 && shim.gaps.length === 0, 'shim carries no device-local records');
 

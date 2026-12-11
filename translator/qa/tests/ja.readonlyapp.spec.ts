@@ -16,18 +16,20 @@ const day = {
   items: [
     { id: 'm1', kind: 'memo', start: T0, end: T0, status: 'confirmed', title: 'qa-ro-memo', text: 'qa-ro-memo 閲覧用のメモ', attachments: [], evidence: ['memo'] },
     { id: 'conv:c1', kind: 'conv', start: T0 + 120_000, end: T0 + 300_000, status: 'confirmed', title: 'qa-ro-conv', attachments: [], evidence: ['conversation'] },
+    { id: 'op:r1', kind: 'captions', start: T0 + 400_000, end: T0 + 460_000, status: 'confirmed', title: 'qa-ro-captions', attachments: [], evidence: ['operation'], links: ['p1'] },
+    { id: 'op:v1', kind: 'voice', start: T0 + 500_000, end: T0 + 500_000, status: 'confirmed', title: 'qa-ro-voice', attachments: [], evidence: ['operation'] },
     { id: 'p1', kind: 'photo', start: T0 + 60_000, end: T0 + 60_000, status: 'confirmed', title: 'qa-ro-photo', attachments: [], evidence: ['photo'], photo: 'abc123' },
   ],
-  summaries: {},
+  summaries: { 'op:r1': { overview: 'qa-ro-overview', points: ['qa-ro-point'], notes: [] } },
   conversations: { 'conv:c1': { id: 'c1', startedAt: T0 + 120_000, endedAt: T0 + 300_000, title: 'qa-ro-conv', items: [
     { at: T0 + 120_000, lang: 'en-US', original: 'qa-ro-hello', translated: 'こんにちは' },
     { at: T0 + 180_000, lang: 'ja-JP', original: 'はじめまして', translated: 'qa-ro-nice-to-meet-you' },
   ] } },
-  captionText: {},
+  captionText: { 'op:r1': [{ at: T0 + 410_000, en: 'qa-ro-line-en', ja: 'qa-ro-line-ja' }] },
 };
 const manifest = {
   schema: 'retranslate-share-sync', v: 1, syncId: SYNC, syncedAt: new Date(T0).toISOString(), period: null,
-  counts: { days: 1, items: 3, photos: 1 }, days: [{ date: '2026-11-30', file: 'days/2026-11-30.json', items: 3, chars: 100 }], photos: ['abc123'],
+  counts: { days: 1, items: 5, photos: 1 }, days: [{ date: '2026-11-30', file: 'days/2026-11-30.json', items: 5, chars: 100 }], photos: ['abc123'],
   limits: { maxDayChars: 1, maxDays: 1, maxItems: 1 }, dropped: { days: 0, items: 0 },
 };
 // 1x1 の PNG
@@ -99,6 +101,20 @@ test('会話の詳細は所有者と同じ発言ごとのカードで出て、�
   // 別の表示 (details のかたまり) は出ない
   await expect(page.getByTestId('tl-shared-conv')).toHaveCount(0);
   for (const id of [...MUTATION, 'tl-mksum', 'tl-open-map', 'tl-open-own', 'tl-op-open-subs']) await expect(page.getByTestId(id)).toHaveCount(0);
+});
+
+test('字幕の詳細は所有者と同じ部品で、要約と本文が出る。操作の記録のうち詳細のないものは一覧に出ない', async ({ page }) => {
+  await mock(page, []);
+  await enter(page);
+  await expect(page.locator('[data-testid="tl-item"][data-kind="voice"]')).toHaveCount(0);
+  await page.locator('[data-testid="tl-item"][data-kind="captions"]').getByRole('button').first().click();
+  await expect(page.getByTestId('tl-op-captions')).toBeVisible();
+  await expect(page.getByTestId('tl-op-summary')).toContainText('qa-ro-overview');
+  await expect(page.getByTestId('tl-op-line')).toHaveCount(1);
+  await expect(page.getByTestId('tl-op-line')).toContainText('qa-ro-line-en');
+  await expect(page.getByTestId('tl-trunc-note')).toHaveCount(0);
+  for (const id of [...MUTATION, 'tl-mksum', 'tl-op-open-subs', 'tl-op-notext']) await expect(page.getByTestId(id)).toHaveCount(0);
+  expect(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).toEqual([]);
 });
 
 test('端末内のデータベースを作らない', async ({ page }) => {
