@@ -11,14 +11,14 @@ const SA = '11111111-1111-4111-8111-111111111111';
 const SA2 = '12121212-1111-4111-8111-111111111111';
 const SB = '22222222-2222-4222-8222-222222222222';
 const tok = (c) => 'rts_' + c.repeat(43);
-const T_A = tok('a'), T_A2 = tok('b'), T_B = tok('c'), T_EXP = tok('d'), T_REV = tok('e'), T_LEGACY = 'rtm_' + 'a'.repeat(43);
+const T_A = tok('a'), T_A2 = tok('b'), T_B = tok('c'), T_EXP = tok('d'), T_REV = tok('e'), T_A3 = tok('g'), T_LEGACY = 'rtm_' + 'a'.repeat(43);
 const T0 = Date.parse('2026-12-02T12:00:00Z');
 let now = T0;
 const share = (id, pk, extra = {}) => ({ pk, sk: `share:${id}`, byShareId: id, title: 'Trip', passHash: 'x', passSalt: 'y', ...extra });
 const shares = new Map([[SA, share(SA, A)], [SA2, share(SA2, A)], [SB, share(SB, B)]]);
 const row = (t, pk, shareId, extra = {}) => ({ pk, sk: `ai:${t.slice(4, 8)}`, shareId, hash: sha256Hex(t), byAiHash: sha256Hex(t), ...extra });
 const tokens = new Map([
-  [sha256Hex(T_A), row(T_A, A, SA)], [sha256Hex(T_A2), row(T_A2, A, SA2)], [sha256Hex(T_B), row(T_B, B, SB)],
+  [sha256Hex(T_A), row(T_A, A, SA)], [sha256Hex(T_A2), row(T_A2, A, SA2)], [sha256Hex(T_B), row(T_B, B, SB)], [sha256Hex(T_A3), row(T_A3, A, SA)],
   [sha256Hex(T_EXP), row(T_EXP, A, SA, { expiresAt: T0 - 1 })], [sha256Hex(T_REV), row(T_REV, A, SA, { revoked: true })],
 ]);
 const HA = 'a'.repeat(40), HB = 'b'.repeat(40), HC = 'c'.repeat(40), HD = 'd'.repeat(40), HE = 'e'.repeat(40);
@@ -254,6 +254,7 @@ await t('image rate limit: the 21st image in a minute is refused, other tools st
   for (let i = 0; i < 20; i++) assert.equal((await photo({ id: 'entry:p1' })).res.content[1].type, 'image');
   const x = await photo({ id: 'entry:p1' });
   noImage(x); assert.equal(x.text.error, 'image_rate_limited');
+  assert.equal((await photo({ id: 'entry:p1' }, T_A3)).res.content[1].type, 'image', 'a second token on the same share has its own budget');
   assert.equal((await call('list_days', {})).days.length, 2);
   now += 61_000;
   assert.equal((await photo({ id: 'entry:p1' })).res.content[1].type, 'image', 'window resets');

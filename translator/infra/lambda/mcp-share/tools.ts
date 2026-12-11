@@ -216,7 +216,7 @@ export const TOOLS: Tool[] = [
 ];
 
 /** Runs a tool and wraps the result for MCP; every result states the sync time and carries the notice. */
-export async function callTool(name: string, args: unknown, p: Projection, share: ShareRec, ctx: ToolCtx = { allowImage: () => true }) {
+export async function callTool(name: string, args: unknown, p: Projection, share: ShareRec, ctx: ToolCtx) {
   const t = TOOLS.find((x) => x.name === name);
   if (!t) return undefined;
   if (args !== undefined && (typeof args !== 'object' || args === null || Array.isArray(args))) throw new ArgError('arguments: object expected');
