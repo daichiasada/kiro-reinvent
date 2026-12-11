@@ -68,11 +68,12 @@ export function makeApi(shareId: string, fetchFn: FetchFn = (u, i) => fetch(u, i
   };
 }
 
-/** A projection item as a TimelineItem, so the timeline components can be reused. Nothing is editable. */
+/** A projection item as a TimelineItem, so the timeline components can be reused. Nothing is editable.
+ * A conversation keeps its `conv` ref (the id the owner's conversation detail looks up), so the same component finds it in the shim. */
 export function toTimelineItem(p: ProjItem): TimelineItem {
   return {
     id: p.id, kind: p.kind, start: p.start, end: p.end, placeName: p.placeName, status: p.status, title: p.title, text: p.text,
-    refs: [], attachments: p.attachments, sessionId: p.sessionId, session: p.session, evidence: p.evidence, edited: p.edited, cover: p.cover, linked: p.linked, links: p.links,
+    refs: p.kind === 'conv' && p.id.startsWith('conv:') ? [{ type: 'conv', id: p.id.slice('conv:'.length) }] : [], attachments: p.attachments, sessionId: p.sessionId, session: p.session, evidence: p.evidence, edited: p.edited, cover: p.cover, linked: p.linked, links: p.links,
   };
 }
 

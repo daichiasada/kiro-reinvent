@@ -10,7 +10,7 @@ import { minutesOf } from '../lib/oplog/group';
 import { readSummary } from '../lib/captionSummary';
 import { SummaryBody } from './CaptionSummary';
 import { getCaptionText } from '../lib/oplog/log';
-import type { AnnounceData, CaptionText, CaptionsData, RecoData, ReportData, TranslateData, VoiceData } from '../lib/oplog/types';
+import type { AnnounceData, CaptionLine, CaptionSummary, CaptionText, CaptionsData, RecoData, ReportData, TranslateData, VoiceData } from '../lib/oplog/types';
 import { fmtTime } from '../lib/timeline/time';
 import type { TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
@@ -31,11 +31,16 @@ const Facts = ({ rows }: { rows: [string, string | undefined][] }) => (
 /** `photoOf` and `atOf` give a linked photo item's thumbnail and shutter time (Issue #38: the captions detail shows them beside the lines). */
 export interface OpPhotos { photoOf?: (id: string) => PhotoSource | undefined; atOf?: (id: string) => number | undefined }
 
-export function OpDetail({ item, onOpen, onChanged, photoOf, atOf }: { item: TimelineItem; onOpen?: (id: string) => void; onChanged?: () => void | Promise<void> } & OpPhotos) {
+/** Read-only share: the caption text and summary come from the share, not from this device. The device-only parts (session link, 字幕を開く) are not drawn. */
+export interface SharedCaption { lines: CaptionLine[]; summary?: CaptionSummary }
+
+export function OpDetail({ item, onOpen, onChanged, photoOf, atOf, sharedCaption }: { item: TimelineItem; onOpen?: (id: string) => void; onChanged?: () => void | Promise<void>; sharedCaption?: SharedCaption } & OpPhotos) {
   const r = item.ops?.[0];
   const showToast = useToast();
-  if (!r) return null;
   const dur = `${minutesOf(item.end - item.start)} 分`;
+  // The share carries no operation record: a captions run is drawn from its shared text, and nothing else has a detail.
+  if (sharedCaption && item.kind === 'captions') return <CaptionsBody item={item} id={item.id} dur={dur} recovered={false} onOpen={onOpen} photoOf={photoOf} atOf={atOf} shared={sharedCaption} />;
+  if (!r) return null;
   if (item.kind === 'captions') return <CaptionsBody item={item} d={r.data as unknown as CaptionsData} id={r.id} dur={dur} recovered={!!r.recovered} onOpen={onOpen} onChanged={onChanged} photoOf={photoOf} atOf={atOf} />;
   if (item.kind === 'announce') return <AnnounceBody item={item} d={r.data as unknown as AnnounceData} id={r.id} recovered={!!r.recovered} />;
   if (item.kind === 'translate') {
@@ -114,13 +119,14 @@ export function OpDetail({ item, onOpen, onChanged, photoOf, atOf }: { item: Tim
   );
 }
 
-function CaptionsBody({ item, d, id, dur, recovered, onOpen, onChanged, photoOf, atOf }: { item: TimelineItem; d: CaptionsData; id: string; dur: string; recovered: boolean; onOpen?: (id: string) => void; onChanged?: () => void | Promise<void> } & OpPhotos) {
-  const [text, setText] = useState<CaptionText | null | undefined>(undefined);
+function CaptionsBody({ item, d, id, dur, recovered, onOpen, onChanged, photoOf, atOf, shared }: { item: TimelineItem; d?: CaptionsData; id: string; dur: string; recovered: boolean; onOpen?: (id: string) => void; onChanged?: () => void | Promise<void>; shared?: SharedCaption } & OpPhotos) {
+  const [text, setText] = useState<CaptionText | null | undefined>(shared ? { id, at: item.start, lines: shared.lines, bytes: 0, summary: shared.summary } : undefined);
   useEffect(() => {
+    if (shared) return;
     let alive = true;
     void getCaptionText(id).then((t) => alive && setText(t ?? null), () => alive && setText(null));
     return () => { alive = false; };
-  }, [id]);
+  }, [id, shared]);
   const runPhotos = (item.links ?? []).flatMap((lid) => {
     const src = photoOf?.(lid);
     const at = atOf?.(lid);
@@ -128,7 +134,8 @@ function CaptionsBody({ item, d, id, dur, recovered, onOpen, onChanged, photoOf,
   });
   return (
     <section className="tl-section" data-testid="tl-op-captions">
-      <Facts rows={[['時間', dur], ['字幕の行数', `${d.lines} 行`], ['AR カメラ', d.ar ? '使った' : '使わなかった'], ['撮影', item.links?.length ? `${item.links.length} 枚` : undefined], ['終わり方', recovered ? '途中で中断 (最後の保存時刻まで)' : undefined]]} />
+      {/* The share cannot say whether the AR camera was used or how the run ended, so those rows are left out there. */}
+      <Facts rows={[['時間', dur], ['字幕の行数', d ? `${d.lines} 行` : shared!.lines.length ? `${shared!.lines.length} 行` : undefined], ['AR カメラ', d ? (d.ar ? '使った' : '使わなかった') : undefined], ['撮影', item.links?.length ? `${item.links.length} 枚` : undefined], ['終わり方', recovered ? '途中で中断 (最後の保存時刻まで)' : undefined]]} />
       {readSummary(text?.summary) && (
         <div className="tl-optext" data-testid="tl-op-summary">
           <Heading level={4}>要約</Heading>
@@ -143,14 +150,14 @@ function CaptionsBody({ item, d, id, dur, recovered, onOpen, onChanged, photoOf,
               <CaptionsRunView lines={text?.lines ?? []} photos={runPhotos} ids={{ photos: 'tl-op-photos', lines: 'tl-op-text', line: 'tl-op-line' }} />
             </div>
           ) : null}
-          {!text?.lines.length && (
+          {!text?.lines.length && !shared && (
             <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-op-notext">字幕の本文は保存されていません (データ管理で本文の保存を切り替えられます)。</Text>
           )}
         </>
       )}
-      <RunSessionLink runId={id} start={item.start} end={item.end} onChanged={onChanged} />
+      {!shared && <RunSessionLink runId={id} start={item.start} end={item.end} onChanged={onChanged} />}
       {item.links?.map((lid) => <Button key={lid} label={`${fmtTime(atOf?.(lid) ?? item.start)} の写真の詳細`} icon={iconEl('camera')} onClick={() => onOpen?.(lid)} data-testid="tl-op-open-photo" />)}
-      <Button label="字幕を開く" icon={iconEl('captions')} onClick={() => openTab('subs')} data-testid="tl-op-open-subs" />
+      {!shared && <Button label="字幕を開く" icon={iconEl('captions')} onClick={() => openTab('subs')} data-testid="tl-op-open-subs" />}
       <Text size="sm" color="secondary" textWrap="pretty">{`${fmtTime(item.start)} 開始。音声は保存していません。`}</Text>
     </section>
   );

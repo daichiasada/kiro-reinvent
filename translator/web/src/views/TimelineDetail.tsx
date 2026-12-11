@@ -27,7 +27,6 @@ import { groupIndex, photoGroups } from '../lib/timeline/photoGroups';
 import { isOpKind, type TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
 import type { SharedTimeline } from '../lib/shareSync/readonlySource';
-import { SharedExtras } from './SharedExtras';
 import { OpDetail } from './TimelineOps';
 import { MakeSummary } from './TimelineSummary';
 import { ConvBody } from './TimelineConv';
@@ -149,6 +148,11 @@ function ItemDetail({ item, all, data, readOnly, photos, shared, jst, onClose, o
   const loose = !['session', 'stay', 'move'].includes(item.kind);
   const photoSrc = (id: string) => { const h = shared?.photoHashOf.get(id); return h && shared ? { resolve: () => shared.resolver.resolve(h) } : photoSrcLocal(id); };
   const photoSrcLocal = (id: string) => (photos?.[id] ? { url: photos[id] } : data?.blobs.get(id) ? { blob: data.blobs.get(id)!.thumb, small: data.blobs.get(id)!.thumb !== data.blobs.get(id)!.full, full: data.blobs.get(id)!.full } : undefined);
+  // 共有では字幕の本文と要約を共有の投影から渡す (端末内の保存先は読まない)。
+  const sharedSummary = shared?.summaries.get(item.id);
+  const sharedCaption = shared && item.kind === 'captions'
+    ? { lines: shared.captionText.get(item.id) ?? [], summary: sharedSummary ? { ...sharedSummary, createdAt: 0, model: '', sampled: false } : undefined }
+    : undefined;
   const s = item.session;
   const mapTarget = readOnly ? null : mapTargetOf(item, Date.now());
   const ownTarget = readOnly ? null : ownTargetOf(item, Date.now());
@@ -217,11 +221,11 @@ function ItemDetail({ item, all, data, readOnly, photos, shared, jst, onClose, o
       {item.kind !== 'session' && item.evidence.length > 0 && <Text size="sm" color="secondary" textWrap="pretty">{`根拠: ${item.evidence.map((e) => EVIDENCE[e] ?? e).join('、')}`}</Text>}
 
       {!readOnly && data && (item.kind === 'conv' || item.kind === 'captions') && <MakeSummary item={item} data={data} onChanged={onChanged} />}
-      {!readOnly && data && (item.kind === 'conv' || item.kind === 'translate') && (
+      {data && (item.kind === 'conv' || item.kind === 'translate') && (
         <ConvBody convIds={item.kind === 'conv' ? item.refs.filter((r) => r.type === 'conv').map((r) => r.id) : ((item.ops?.[0]?.data as { convIds?: string[] } | undefined)?.convIds ?? [])} convs={data.convs} />
       )}
-      {readOnly && shared && <SharedExtras item={item} shared={shared} />}
-      {item.ops && (!readOnly || !shared) && <OpDetail item={item} onOpen={onOpen} onChanged={onChanged} photoOf={photoSrc} atOf={(id) => data?.entries.get(id.replace(/^entry:/, ''))?.at} />}
+      {shared?.truncated && (item.kind === 'conv' || item.kind === 'captions') && <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-trunc-note">共有の大きさの上限のため、一部の本文を省略しています。この記録の本文も含まれていないことがあります。</Text>}
+      {(item.ops || sharedCaption) && <OpDetail item={item} onOpen={onOpen} onChanged={onChanged} photoOf={photoSrc} atOf={(id) => (shared ? all.find((i) => i.id === id)?.start : data?.entries.get(id.replace(/^entry:/, ''))?.at)} sharedCaption={sharedCaption} />}
 
       {item.kind === 'session' && !readOnly && (
         <section className="tl-section" aria-label="AI による要約" data-testid="tl-ai">

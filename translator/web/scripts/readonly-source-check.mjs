@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dir = mkdtempSync(join(process.env.RECO_TMP ?? tmpdir(), 'rosource-'));
 const entry = join(dir, 'entry.ts');
-writeFileSync(entry, `export * from '${join(root, 'src/lib/shareSync/readonlySource.ts')}';`);
+writeFileSync(entry, `export * from '${join(root, 'src/lib/shareSync/readonlySource.ts')}';\nexport * from '${join(root, 'src/views/sharedShim.ts')}';`);
 const b = await rolldown({ input: entry, platform: 'node', logLevel: 'silent' });
 await b.write({ file: join(dir, 's.mjs'), format: 'esm', codeSplitting: false });
 const S = await import(pathToFileURL(join(dir, 's.mjs')).href);
@@ -66,6 +66,34 @@ ok(S.legacyRefHash('/', `#${U}`) === null && S.legacyRefHash('/ref/x', `#${U}`) 
 const pi = { id: 'entry:m', kind: 'memo', start: 1, end: 2, status: 'confirmed', title: 't', attachments: [], evidence: [] };
 const ti = S.toTimelineItem(pi);
 ok(ti.refs.length === 0 && ti.id === 'entry:m' && ti.title === 't', 'toTimelineItem maps and carries no refs');
+
+// A conversation keeps the ref the owner's conversation detail reads; other kinds carry none.
+const convItem = S.toTimelineItem({ ...pi, id: 'conv:c1', kind: 'conv' });
+ok(convItem.refs.length === 1 && convItem.refs[0].type === 'conv' && convItem.refs[0].id === 'c1', 'a conv item carries its conv ref (conv: prefix removed)');
+ok(S.toTimelineItem({ ...pi, id: 'op:x', kind: 'captions' }).refs.length === 0, 'a captions item carries no refs');
+
+// ---- shim: the data the owner's components read (ConvBody reads convs by ref id; the cards read summaries and excerpts) ----
+const projConv = { id: 'c1', startedAt: 1000, endedAt: 9000, title: '昼食の会話', items: [
+  { at: 1000, lang: 'en-US', original: 'Hello', translated: 'こんにちは' },
+  { at: 2000, lang: 'ja-JP', original: 'はじめまして', translated: 'Nice to meet you' },
+] };
+const lines = [{ at: 5, en: 'one', ja: '一' }, { at: 6, en: 'two', ja: '二' }, { at: 7, en: 'three', ja: '三' }];
+const shared = {
+  items: [convItem, S.toTimelineItem({ ...pi, id: 'op:r1', kind: 'captions' })],
+  summaries: new Map([['op:r1', { overview: '全体の要約', points: ['a'], notes: [] }]]),
+  conversations: new Map([['conv:c1', projConv]]),
+  captionText: new Map([['op:r1', lines]]),
+};
+const shim = S.makeShim(shared);
+const cs = shim.convs.get(convItem.refs[0].id);
+ok(!!cs && cs.id === 'c1' && cs.title === '昼食の会話' && cs.startedAt === 1000 && cs.endedAt === 9000, 'shim.convs is found by the item conv ref id, with title and times');
+ok(cs && cs.items.length === 2 && cs.items[0].lang === 'en-US' && cs.items[1].lang === 'ja-JP' && cs.items[1].original === 'はじめまして' && cs.items[1].translated === 'Nice to meet you', 'conversation lines keep language, original and translation');
+ok(cs && cs.langs.length === 2 && cs.partner === undefined, 'conversation langs are derived; the partner name is not in the share');
+ok(S.toConvSession({ ...projConv, items: [{ at: 1, lang: 'fr', original: 'a', translated: 'b' }] }).items[0].lang === 'en-US', 'an unknown language is shown as the partner (not as the owner)');
+const withOps = S.makeShim({ ...shared, items: [...shared.items, ...['voice', 'reco', 'report', 'announce', 'translate'].map((kind) => S.toTimelineItem({ ...pi, id: 'op:' + kind, kind }))] });
+ok(withOps.items.length === 2 && withOps.items.every((i) => i.kind === 'conv' || i.kind === 'captions'), 'op kinds without a shared detail are not listed (only captions stay)');
+ok(shim.summaries.get('op:r1') === '全体の要約' && shim.excerpts.get('op:r1') === 'one two', 'shim summaries and excerpts (list card text)');
+ok(shim.entries.size === 0 && shim.blobs.size === 0 && shim.overrides.length === 0 && shim.gaps.length === 0, 'shim carries no device-local records');
 
 // ---- loadShared over a fake API ----
 const dayOf = (date, n, extra = {}) => ({ date, items: Array.from({ length: n }, (_, i) => ({ ...pi, id: `${date}:${i}`, photo: i === 0 ? 'h' + date.slice(-2) : undefined })), summaries: { [`${date}:0`]: { overview: 'ov', points: [], notes: [] } }, conversations: {}, captionText: {}, ...extra });
