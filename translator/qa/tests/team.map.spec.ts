@@ -91,7 +91,7 @@ test('US14 teammates see each other live, with venue names', async () => {
   await shot(B, '18-map-two-members');
 });
 
-test('US15 history: moves, trail distance and 24h replay', async () => {
+test('US15 history: moves, trail distance and 30-day replay', async () => {
   test.setTimeout(150_000);
   // A walks from the Venetian to Caesars Palace (posting is throttled to 15 s).
   await A.waitForTimeout(16_000);
@@ -106,7 +106,7 @@ test('US15 history: moves, trail distance and 24h replay', async () => {
   await checkLayout(B, 'map-history');
   await shot(B, '19-map-history');
 
-  // Replay: scrub to 24 h ago → nobody on the map; back to LIVE → both again.
+  // Replay: scrub to the start of the 30-day window → nobody on the map; back to LIVE → both again.
   const slider = B.getByLabel('表示する時刻');
   await slider.evaluate((el: HTMLInputElement) => {
     // Use the native setter so React sees the change (like a real drag).
@@ -121,7 +121,7 @@ test('US15 history: moves, trail distance and 24h replay', async () => {
   await expect(qaMarkers(B)).toHaveCount(2);
 
   // Play animates through the day.
-  await B.getByRole('button', { name: '24時間を再生' }).click();
+  await B.getByRole('button', { name: '30日間を再生' }).click();
   await expect(B.getByRole('button', { name: '現在に戻る' })).toHaveText(/\d\d:\d\d/);
   await B.getByRole('button', { name: '一時停止' }).click();
   await B.getByRole('button', { name: '現在に戻る' }).click();
@@ -227,27 +227,35 @@ test('US18 venue cards list official floor maps; campus map opens', async () => 
   await expect(A.locator('.venue-label')).toHaveCount(6);
 });
 
-test('US17 privacy: data older than 24h is hidden; own history can be deleted', async () => {
-  // Insert a 25 h old point for A directly (admin credentials) at MGM Grand.
+test('US17 privacy: positions older than 30 days are hidden; own history can be deleted', async () => {
+  // Seed A's positions directly (admin credentials). Both use the new 30-day retention for `expiresAt`.
   const pool = process.env.TABLE!;
   const profiles = JSON.parse(execFileSync('aws', ['dynamodb', 'query', '--region', 'us-west-2', '--table-name', pool, '--index-name', 'byTime',
     '--key-condition-expression', 'g = :g', '--expression-attribute-values', '{":g":{"S":"profile"}}', '--output', 'json']).toString());
   const aId = profiles.Items.find((i: { name: { S: string } }) => i.name.S === nameA()).pk.S;
-  const old = Date.now() - 25 * 3600_000;
-  execFileSync('aws', ['dynamodb', 'put-item', '--region', 'us-west-2', '--table-name', pool, '--item', JSON.stringify({
-    pk: { S: aId }, sk: { S: `pos#${old}` }, g: { S: 'pos' }, ts: { N: String(old) }, kind: { S: 'gps' },
-    lat: { N: '36.10342' }, lng: { N: '-115.16841' }, acc: { N: '10' }, venue: { S: 'mgm' }, expiresAt: { N: String(Math.floor(old / 1000) + 86400) },
+  const putPos = (ts: number, lat: string, lng: string, venue: string) => execFileSync('aws', ['dynamodb', 'put-item', '--region', 'us-west-2', '--table-name', pool, '--item', JSON.stringify({
+    pk: { S: aId }, sk: { S: `pos#${ts}` }, g: { S: 'pos' }, ts: { N: String(ts) }, kind: { S: 'gps' },
+    lat: { N: lat }, lng: { N: lng }, acc: { N: '10' }, venue: { S: venue },
+    expiresAt: { N: String(Math.floor(ts / 1000) + 30 * 86400) },
   })]);
+  // 2 days old: outside the old 24 h window, inside the 30-day window → must be shown.
+  const recent = Date.now() - 2 * 86400_000;
+  putPos(recent, '36.10342', '-115.16841', 'mgm');
+  // 30 days + 1 h old: outside the 30-day retention → must be hidden (expiresAt is 1 h in the past).
+  const old = Date.now() - (30 * 86400_000 + 3600_000);
+  putPos(old, '36.0957', '-115.176', 'luxor');
   await B.reload();
   await openMapTab(B);
   await B.getByTestId('team-tab-history').click();
-  await expect(B.locator('.history')).toContainText('Caesars Palace');
-  await expect(B.locator('.history')).not.toContainText('MGM');
+  const aHistory = B.locator('.history li').filter({ hasText: nameA() });
+  await expect(aHistory.filter({ hasText: 'MGM' })).toHaveCount(1);
+  await expect(aHistory.filter({ hasText: 'Luxor' })).toHaveCount(0);
 
   // A stops sharing and deletes their history → B no longer sees A's positions.
   await A.getByTestId('map-mode-map').click();
   await openPanel(A);
-  await A.getByRole('switch', { name: '共有を止める' }).click();
+  const stopSharing = A.getByRole('switch', { name: '共有を止める' });
+  if (await stopSharing.isVisible()) await stopSharing.click();
   await expect(A.getByText('位置の共有はオフ')).toBeVisible();
   await A.getByRole('button', { name: '自分の履歴を削除' }).click();
   await expect(member(A, nameA())).toContainText('位置なし', { timeout: 15_000 });

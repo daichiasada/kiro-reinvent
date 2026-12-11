@@ -14,7 +14,9 @@ const catalog = JSON.parse(readFileSync(path.join(import.meta.dirname, '../../we
 const eid = (code: string) => catalog.events.find((e) => e.code === code && e.id.includes('2026-11-30'))!.id;
 const KEY = eid('SNR302'); // 11/30 9:00-10:00 Venetian
 const WS = eid('DVT409-R'); // 11/30 15:00-17:00 Caesars Forum workshop
-const LATE = '2026-11-26';
+// A day older than the team map's 30-day retention, so the map can only show the place.
+const LATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now() - 40 * 86400_000);
+const LATE_LABEL = `${Number(LATE.slice(5, 7))}/${Number(LATE.slice(8, 10))}`;
 const VENETIAN = { lat: 36.12117, lng: -115.16965, id: 'venetian' };
 const FORUM = { lat: 36.11837, lng: -115.16628, id: 'caesars-forum' };
 const LUXOR = { lat: 36.0957, lng: -115.176, id: 'luxor' };
@@ -101,13 +103,13 @@ const openDetail = async (page: Page, text: string | RegExp) => {
 };
 const mapReady = (page: Page) => expect(page.getByTestId('map')).toBeVisible({ timeout: 30_000 });
 
-test('US146 タイムラインの項目から地図へ: 24時間以内は「その時刻」の位置、それより前は場所だけ', async ({ page }) => {
+test('US146 タイムラインの項目から地図へ: 30日以内は「その時刻」の位置、それより前は場所だけ', async ({ page }) => {
   await seed(page);
-  // An item older than 24 h: the map cannot replay it, so only the place is shown and the sheet says so.
-  await day(page, '11/30');
-  await openDetail(page, 'SNR302');
+  // An item older than the 30-day team window: the map cannot replay it, so only the place is shown and the sheet says so.
+  await day(page, LATE_LABEL);
+  await openDetail(page, 'qa-tl 予定のみのセッション');
   await expect(page.getByTestId('tl-open-map')).toHaveText(/^地図で見る$/);
-  await expect(page.getByTestId('tl-map-link')).toContainText('24時間分の位置しか残らない');
+  await expect(page.getByTestId('tl-map-link')).toContainText('30日間分の位置しか残らない');
   await page.getByTestId('tl-open-map').click();
   await mapReady(page);
   await expect(page.getByTestId('tl-detail')).toHaveCount(0);
@@ -117,8 +119,9 @@ test('US146 タイムラインの項目から地図へ: 24時間以内は「そ�
   await page.getByRole('button', { name: '閉じる' }).first().click();
   await expect(page.getByTestId('map-from-timeline')).toHaveCount(0);
 
-  // An item from the last hour: the map opens replaying that moment.
+  // An item inside the 30-day window: the map opens replaying that moment.
   await goTab(page, 'timeline');
+  await day(page, '11/30');
   await addHere(page, 'qa-tlmap 今ここ', 'The Venetian / Palazzo', laClock(30));
   await openDetail(page, 'qa-tlmap 今ここ');
   await expect(page.getByTestId('tl-open-map')).toHaveText(/地図で見る \(この時刻\)/);

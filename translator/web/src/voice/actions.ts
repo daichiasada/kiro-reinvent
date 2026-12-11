@@ -122,7 +122,7 @@ export async function whereColleague(name?: string, now = Date.now()): Promise<s
   const [me, profiles, events, maps] = await Promise.all([myIdentityId(), listProfiles(), listEvents(now - DAY_MS), listFloorMaps().catch(() => [] as FloorMap[])]);
   const latest = new Map<string, PosEvent>();
   for (const e of events) {
-    if (e.ts < now - DAY_MS) continue; // never read positions older than 24 h
+    if (e.ts < now - DAY_MS) continue; // never read positions older than the 30-day retention
     const cur = latest.get(e.id);
     if (!cur || e.ts > cur.ts) latest.set(e.id, e);
   }

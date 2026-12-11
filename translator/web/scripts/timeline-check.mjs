@@ -321,15 +321,15 @@ if (process.env.TIMELINE_SAMPLE) {
   const NOW = at('2026-12-01T12:00:00-08:00');
   const hotel = (T.HOTELS ?? [])[0];
   const tgt = (placeId, start) => T.mapTargetOf({ placeId, start }, NOW);
-  eq(tgt('venetian', NOW - 3 * 3600_000), { place: 'venetian', at: NOW - 3 * 3600_000 }, 'within 24h carries at');
-  eq(tgt('venetian', NOW - 24 * 3600_000), { place: 'venetian' }, '24h edge is place only (margin)');
-  eq(tgt('venetian', NOW - 24 * 3600_000 - 1), { place: 'venetian' }, 'older than 24h: place only');
-  eq(tgt('venetian', NOW - 24 * 3600_000 + 6 * 60_000), { place: 'venetian', at: NOW - 24 * 3600_000 + 6 * 60_000 }, 'just inside margin carries at');
+  eq(tgt('venetian', NOW - 3 * 3600_000), { place: 'venetian', at: NOW - 3 * 3600_000 }, 'within 30 days carries at');
+  eq(tgt('venetian', NOW - 30 * 86400_000), { place: 'venetian' }, '30-day edge is place only (margin)');
+  eq(tgt('venetian', NOW - 30 * 86400_000 - 1), { place: 'venetian' }, 'older than 30 days: place only');
+  eq(tgt('venetian', NOW - 30 * 86400_000 + 6 * 60_000), { place: 'venetian', at: NOW - 30 * 86400_000 + 6 * 60_000 }, 'just inside margin carries at');
   eq(tgt('venetian', NOW + 1), { place: 'venetian' }, 'future: place only');
   // own history link (Issue #37 phase D): only items older than the team window
   const own = (start) => T.ownTargetOf({ start }, NOW);
-  eq(own(NOW - 3 * 3600_000), null, 'recent item has no own-history target');
-  eq(own(NOW - 3 * 86400_000), { day: '2026-11-28', at: NOW - 3 * 86400_000 }, 'old item opens own history for that LA day');
+  eq(own(NOW - 3 * 86400_000), null, 'within the 30-day team window: no own-history target');
+  eq(own(NOW - 31 * 86400_000), { day: '2026-10-31', at: NOW - 31 * 86400_000 }, 'older than the 30-day team window opens own history for that LA day');
   eq(own(NOW + 1), null, 'future item has no own-history target');
   eq(T.parseOwnRequest({ day: '2026-11-28', at: 5 }), { day: '2026-11-28', at: 5 }, 'own request ok');
   eq(T.parseOwnRequest({ day: '11/28' }), null, 'own request needs a day key');
