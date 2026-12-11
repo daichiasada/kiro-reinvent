@@ -42,6 +42,7 @@ Android の Chrome で動く PWA です。ホーム画面に追加すると、�
 - 制限: 画面を点けたまま使ってください (画面消灯中やほかのアプリに切り替えた後の動作は保証しません)。イヤホンのボタンの動作、Bluetooth の音質の切り替え、騒がしい会場での聞き取りは実機で確かめていません ([VOICE_DESIGN.md](VOICE_DESIGN.md) の「実機での確認チェックリスト」)。長押しは OS の音声アシスタントが使うので使えません。
 - 費用の目安 (us-west-2、1 ドル 155 円の仮定): ふつうの命令 1 回約 $0.006 (約 1 円、大半は Haiku の入力)、翻訳モード 30 分で約 $0.60。命令 50 回と翻訳 30 分で 1 日約 $0.93 (約 140 円)。計算は [VOICE_DESIGN.md](VOICE_DESIGN.md) の「費用」。
 - 設計と調査: [VOICE_DESIGN.md](VOICE_DESIGN.md)。
+- 一時ツール: 写真の向きを AI で調べて直す `/orient/` (re:Orient、役目が済んだら撤去する別アプリ。メインのアプリの動作は変わりません) は [PHOTO_ORIENT_TOOL.md](PHOTO_ORIENT_TOOL.md)。
 
 ## AI に記録を読ませる (Markdown の共有リンク)
 
