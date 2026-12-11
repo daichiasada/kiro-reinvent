@@ -1952,3 +1952,37 @@ Ergo は `temperature` を拒否し、推論トークンが出力に加算され
 - コンソールの AI cost governance (ほぼリアルタイムの AI 支出、AI 予算、アカウント単位の Bedrock ブロック) は紹介とリンクの記載のみで、有効化していない。
 
 詳細は [COST_VISIBILITY.md](../COST_VISIBILITY.md)。
+
+## CloudWatch Omni による可観測性 (Issue #44、2026-12-11)
+
+### 対応内容
+
+- CloudWatch Omni の発表のうち、SLO だけを採用した。agent experiments と agent cost は OpenTelemetry のエージェントスパンが前提で、2 アプリはブラウザ / Lambda から Bedrock を直接呼ぶため不採用 (理由は [OBSERVABILITY.md](../OBSERVABILITY.md))。
+- 独立した CDK アプリ `infra/bin/observability.ts` とスタック `infra/lib/observability-stack.ts` を追加し、`ReInventObservability` だけをデプロイした。Lambda 関数名と SNS トピック ARN は `-c` コンテキストで渡し、ソースには書いていない。
+- period-based SLO を 2 件 (`ReInventPicker-api-availability`、`ReInventTranslator-ask-availability`。99%、ローリング 7 日、バーンレート 60 / 360 分)、Lambda `Errors` のアラームを 3 件 (Recommend、AskFn、ShareSyncFn)、ダッシュボード `ReInvent-Apps` を作成した。Playwright は使っていない。
+- 1 回目のデプロイは `SliMetric` に `PeriodSeconds` / `Statistic` を入れたため、リソースハンドラが「MetricDataQueries 以外のプロパティを入れてはいけない」と拒否してロールバックした。`MetricDataQueries` のみにする修正後に成功した。
+
+### 検証したこと (AWS CLI)
+
+| 項目 | 結果 |
+|---|---|
+| `cd infra && npx tsc --noEmit` | 終了コード 0 |
+| `cdk synth --app "npx tsx bin/observability.ts" ReInventObservability -c ...` | 成功。SLO 2、アラーム 3、ダッシュボード 1 のテンプレート |
+| `cdk diff ...` | 新規スタックに SLO 2、アラーム 3、ダッシュボード 1、出力 3 のみ。既存 3 スタックの差分なし |
+| `cdk deploy ...` (900 秒の timeout 付き) | 2 回目は成功。デプロイ 12.7 秒、`CREATE_COMPLETE` |
+| `aws lambda list-functions --region us-west-2` | デプロイ前に現在の 4 関数名 (Recommend、AskFn、ShareSyncFn、ShareFn) を取得し、コンテキストへ渡した |
+| `application-signals list-service-level-objectives` | 2 件 (`ReInventTranslator-ask-availability`、`ReInventPicker-api-availability`) が存在 |
+| `application-signals get-service-level-objective` | 目標 99、RollingInterval 7 DAY、バーンレート 60 / 360、比較 `GreaterThanOrEqualTo`、閾値 99、式 `IF(total > 0, 100*(total-errors)/total, 100)` を確認 |
+| `cloudwatch describe-alarms` | 3 件とも `Errors`、閾値 0、期間 300 秒、評価 1、`notBreaching`、SNS `AiCostAlerts` へのアクションを確認 |
+| `cloudwatch get-dashboard --dashboard-name ReInvent-Apps` | 本文 3273 バイト。テキスト、Bedrock トークン、Bedrock 呼び出し、Lambda p95、Lambda Errors の 5 ウィジェットを確認 |
+| `cloudformation describe-stacks` | `ReInventObservability` は `CREATE_COMPLETE`。既存の `ReInventTranslator` / `ReInventPicker` / `ReInventCostAlerts` は今回のデプロイで更新なし |
+| SLO ウィジェット | `aws cloudwatch list-metrics --namespace AWS/ApplicationSignals` で安定した SLO / エラーバジェットのメトリクスが無いことを確認し、省略した |
+
+### 確かめていないこと (正直に)
+
+- **アラームメールの実配信。** 意図的に Lambda を失敗させていないため、SNS 経由の通知は試していない。SNS 購読の確認状態も Issue #43 のオーナー操作に依存する。
+- **トラフィック後の SLO データ。** デプロイ直後でリクエストがほぼ無く、attainment やエラーバジェットの実データは未確認。5xx が出るまでの `Url5xxCount` 欠損はデプロイ前の `get-metric-data` で 100 になることだけ確認した。
+- **実ブラウザのダッシュボード表示。** AWS CLI とテンプレートの確認のみで、コンソールの表示崩れやグラフの見た目は未確認。
+- **料金の実測。** アラーム約 US$0.30/月、ダッシュボード無料枠内は概算。SLO のメトリクス利用による小さな CloudWatch 課金の可能性を含め、料金ページと請求データでは確認していない。
+
+詳細は [OBSERVABILITY.md](../OBSERVABILITY.md)。
