@@ -85,9 +85,8 @@ export interface Fix {
 export interface Override {
   id: string;
   hidden?: boolean;
-  /** Excluded from a 共有リンク snapshot (lib/share.ts), independent of `hidden`: the item can still show on this
-   * device while being left out of what a shared viewer sees. Has no effect once a snapshot is published; it only
-   * decides what the NEXT publish includes. */
+  /** @deprecated Ignored. It only applied to the retired snapshot share (stop serving only). Kept so stored overrides still type-check;
+   * the read-only app share excludes only `hidden` and trashed items. */
   shareHidden?: boolean;
   /** Photo/camera items only: this photo is the cover shown for its group (photos of one session, or a burst taken
    * at one place). Only one photo per group should carry it; setCover (actions.ts) clears the others. Absent = the

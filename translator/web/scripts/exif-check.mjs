@@ -183,7 +183,7 @@ res = L.locatePhotos(Array.from({ length: 600 }, (_, i) => photo('x' + i, { take
 ok(res.points.length === 500 && res.capped && res.points[0].id === 'x599', 'cap of 500 uses the effective time (newest first)');
 
 // ---- coordinates never reach share / AI Markdown / MCP code ----
-for (const f of ['src/lib/shareRef.ts', 'src/lib/share.ts', 'src/lib/shareMarkdown.ts', 'src/lib/timeline/types.ts', '../infra/lambda/mcp/tools.ts', '../infra/lambda/mcp/data.ts']) {
+for (const f of ['src/lib/shareSync/project.ts', 'src/lib/shareSync/schema.ts', 'src/lib/timeline/types.ts', '../infra/lambda/mcp/tools.ts', '../infra/lambda/mcp/data.ts']) {
   ok(!/takenPos/.test(readFileSync(join(root, f), 'utf8')), f + ' does not mention takenPos');
 }
 

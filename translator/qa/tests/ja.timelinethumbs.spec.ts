@@ -1,3 +1,4 @@
+// NOT RUN HERE (no Playwright). US218 (thumbnails on the /share/ page) was removed: that viewer is retired (READONLY_APP_SHARE.md).
 import { expect, type Page, test } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -263,29 +264,4 @@ test('US217 500 枚でも軽い: 画面の近くだけ読み込み、小さく�
   await page.getByTestId('tl-filter-photo').click();
   await expect(rows(page)).toHaveCount(60);
   expect(await page.locator('.tl-list img').count()).toBeLessThanOrEqual(60);
-});
-
-test('US218 共有ページでも写真はサムネイルのグリッド、あふれない', async ({ page, browser }) => {
-  await seed(page);
-  await day(page, '11/30');
-  await page.getByTestId('tl-share-open').click();
-  const sheet = page.getByTestId('tl-share-sheet');
-  await sheet.getByTestId('tl-share-publish').click();
-  await expect(page.getByTestId('tl-share-new-url')).toBeVisible({ timeout: 30_000 });
-  const url = (await page.getByTestId('tl-share-new-url').textContent())!.match(/https?:\/\/\S+/)![0];
-  const viewer = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'ja-JP' });
-  const vp = await viewer.newPage();
-  await vp.goto(url);
-  await expect(vp.getByText('共有されたタイムライン')).toBeVisible();
-  await vp.getByRole('tab', { name: /^11\/30/ }).click();
-  await expect(vp.locator('.tl-grid img').first()).toBeVisible({ timeout: 20_000 });
-  const first = await boxes(vp.locator('.tl-grid').filter({ has: vp.locator('.tl-kid-photo') }).first().locator('img'));
-  expect(first.length).toBeGreaterThanOrEqual(5);
-  expect(new Set(first.slice(0, 5).map((x) => x.y)).size).toBe(1);
-  expect(await vp.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await shot(vp, '218-share-grid');
-  // revoke
-  await sheet.getByTestId('tl-share-revoke').first().click();
-  await page.getByRole('alertdialog').getByRole('button', { name: '取り消す' }).click();
-  await viewer.close();
 });

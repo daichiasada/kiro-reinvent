@@ -1,3 +1,4 @@
+// NOT RUN HERE (no Playwright). US319 (snapshot share JSON / Markdown) was removed: the snapshot share is retired (READONLY_APP_SHARE.md). The projection never carries takenPos (scripts/exif-check.mjs checks the source).
 import { expect, type Page, test } from '@playwright/test';
 import { goTab, shot } from './helpers';
 
@@ -135,44 +136,4 @@ test('US318 壊れた EXIF の写真でも取り込みは失敗せず、写真�
   expect(e.takenAt).toBeUndefined();
   expect(Math.abs(e.at - Date.now())).toBeLessThan(5 * 60_000);
   await expect(page.locator('.entry-photo')).toBeVisible();
-});
-
-test('US319 EXIF の位置は、発行した共有 (JSON) と AI 用 Markdown に入らない', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByTestId('nav-conv')).toBeVisible();
-  const e = await importFile(page, await makeJpeg(page, { time: '2026:12:02 10:30:15', offset: '-08:00', ...VENETIAN }));
-  expect(e.takenPos).toBeTruthy(); // the position is stored on the device ...
-  await timelineItem(page, e.id);
-  await page.getByTestId('tl-share-open').click();
-  const sheet = page.getByTestId('tl-share-sheet');
-  await expect(sheet).toBeVisible();
-  await sheet.getByTestId('tl-share-md').click();
-  await sheet.getByTestId('tl-share-publish').click();
-  await expect(page.getByTestId('tl-share-new-url')).toBeVisible({ timeout: 30_000 });
-  const urlText = (await page.getByTestId('tl-share-new-url').textContent())!;
-  const id = urlText.match(/\/share\/#([\w-]+)/)![1];
-  const origin = new URL(page.url()).origin;
-  // ... and is absent from what was uploaded: the snapshot JSON and the Markdown object.
-  // /share-api answers with a short-lived signed S3 URL; the uploaded object is behind it.
-  const metaRes = await page.request.get(`${origin}/share-api/${id}`);
-  expect(metaRes.ok()).toBeTruthy();
-  const signed = await page.request.get((await metaRes.json()).url);
-  expect(signed.ok()).toBeTruthy();
-  const json = await signed.text();
-  const mdRes = await page.request.get(`${origin}/share-api/${id}/md`); // the Markdown is returned as text
-  expect(mdRes.ok()).toBeTruthy();
-  const md = await mdRes.text();
-  expect(md.length).toBeGreaterThan(50);
-  expect(json).toContain('data:image/'); // the photo is in the snapshot
-  expect(json).toContain(`"start":${+new Date(TAKEN_ISO)}`); // ... at its taken time, with no position
-  for (const body of [json, md]) {
-    expect(body).not.toContain('takenPos');
-    expect(body).not.toContain('takenAt');
-    expect(body).not.toMatch(/36\.12/);
-    expect(body).not.toMatch(/115\.16/);
-    expect(body).not.toMatch(/36\.1\d*,\s*-?115/);
-  }
-  // clean up the share
-  await sheet.getByTestId('tl-share-revoke').first().click();
-  await page.getByRole('alertdialog').getByRole('button', { name: '取り消す' }).click();
 });

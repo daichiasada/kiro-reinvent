@@ -1,4 +1,4 @@
-import { MAX_TITLE, hashPasscode, passcodeError } from '../shareRef';
+import { MAX_TITLE, hashPasscode, passcodeError } from './passcode';
 
 /** Pure part of lib/shareSync/shares.ts (no AWS), so scripts/sharesync-shares-check.mjs can run it. */
 export interface SyncShareInput { title: string; passcode: string; expiresAt?: number }

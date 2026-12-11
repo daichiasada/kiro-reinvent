@@ -1,6 +1,6 @@
 # アプリ内の閲覧専用共有の設計判断
 
-> **状態**: フェーズ 1-3 (データ源、変更ガード、パスコードだけの入口、閲覧専用のタイムライン画面) まで実装済み。`/ref/` の廃止 (FEAT-004) は次の作業。デプロイと実機の確認はまだ。
+> **状態**: フェーズ 1-3 (データ源、変更ガード、パスコードだけの入口、閲覧専用のタイムライン画面) 、旧 `/ref/` と旧スナップショット共有の廃止 (配信を止めるだけ) まで実装済み。デプロイと実機の確認はまだ。
 
 ## 目的
 
@@ -40,7 +40,7 @@
 | `web/src/lib/handson/db.ts` | 同上 (`'handson/db'`) |
 | `web/src/lib/aws.ts` | `credentials()` と `myIdentityId()` の先頭に `assertWritable` |
 | `web/src/lib/shareSync/readonlySource.ts` | 新規。データ源 |
-| `web/src/ref/data.ts` | API の部分を `readonlySource.ts` から再 export |
+| `web/src/ref/data.ts` | API の部分を `readonlySource.ts` から再 export (フェーズ 4 で `src/ref/` ごと削除) |
 | `web/scripts/readonly-source-check.mjs` | `ref-viewer-check.mjs` を置き換え |
 | `web/scripts/readonly-guard-check.mjs` | 新規。ガードの検査 |
 | `web/package.json` | `build` の検査列と `check:*` を更新 |
@@ -63,6 +63,31 @@
 import 時の副作用の確認: `SharedApp` から届く 98 ファイルの最上位に、IndexedDB を開く、localStorage に書く、ネットワークや Cognito を呼ぶ処理はない (関数の中にだけある)。
 
 通常のアプリでは旗が立たないので、ガードは何もしない。フェーズが進むたびにこの表を更新する。
+
+## 触れたファイル (フェーズ 4: `/ref/` と旧スナップショット共有の廃止。配信を止めるだけ)
+保存データ (`ShareTable` の行、`ShareBucket` のオブジェクト) と、データを持つ CDK リソース (`ShareTable`、`ShareBucket`、`BackupBucket`、`ShareSyncTable`、`ShareSyncBucket`) は消していない。`removalPolicy` は変えていない (`RETAIN`)。
+
+| ファイル | 変更 |
+|---|---|
+| `web/src/ref/`、`web/ref/index.html`、`web/src/share/`、`web/share/index.html` | 削除。`vite.config.ts` の `ref`、`share` の入口も削除 |
+| `web/src/views/shared.css` | `src/share/share.css` から、パスコード入力画面の 2 クラスだけを残して移した |
+| `web/src/lib/share.ts`、`shareMarkdown.ts`、`shareRef.ts` | 削除。パスコードの関数と上限だけを `lib/shareSync/passcode.ts` に移した |
+| `web/src/lib/timeline/load.ts`、`export.ts`、`types.ts` | `sharePhotos`、`toShareItems` を削除。`Override.shareHidden` は型だけ残し、`@deprecated` で無視と明記 (保存済みデータの型のため) |
+| `web/src/views/TimelineShare.tsx` | 同期共有の管理シートだけに書き直し (旧一覧、プレビュー、カテゴリは削除)。`TimelineView.tsx` の呼び出しを props 2 つに |
+| `web/src/views/TimelineSyncShare.tsx` | 旧共有の「発行し直し」(`prefillTitle`) と見出しの「(新)」を削除 |
+| `web/src/lib/shareSync/shares.ts` | 共有 URL を `${origin}/#/shared/<id>` に |
+| `web/src/views/timeline.css` | 旧プレビュー用のスタイルを削除 |
+| `web/scripts/share-check.mjs` | 削除 (`build` と `check:share` から外した)。パスコードと題名の長さの確認は `sharesync-shares-check.mjs` に移した |
+| `web/scripts/sharesync-shares-check.mjs` | `src/ref` の import 検査を削除 (閲覧側の規則は `readonly-guard-check.mjs`)。`--dist` は `dist/ref`、`dist/share` が無いことの確認に変更 |
+| `web/scripts/backup-check.mjs`、`exif-check.mjs` | 削除したファイルを見ていた箇所を `shareSync/project.ts` などに付け替え |
+| `infra/lambda/share/index.ts` | 全経路 (`/share-api/<id>`、`/md`、`/llms.txt`、`/index.md`) が HTTP 200 で「この共有は終了しました」だけを返す。DynamoDB、S3、環境変数に触れない。`ShareFn` の IAM 権限と環境変数はそのまま (保存データの削除手順で絞れる) |
+| `infra/lib/translator-stack.ts` | `RefRewrite`、`ShareRewrite` と `/ref`、`/ref/*` の振る舞いを削除。`/share/`、`/ref/` は既定の振る舞いに落ち、403/404 は `/index.html` になる。`/share-api/*`、`/share-sync-api/*` は残す |
+| `infra/test/ref-test.mjs` | 削除 (使い捨てスタック向けの旧確認)。`test/share-test-stack.ts` は残し、旧 Lambda を載せるだけ |
+| `infra/test/share-ended-local.mjs`、`package.json` (`test:share`) | 新規。旧 Lambda の全経路と、AWS SDK を import しないことの確認 |
+| `infra/scripts/orient-check.ts` | `/share`、`/ref` の書き換えが残っている確認を、消えている確認に変更 |
+| `qa/tests/` | `ja.share`、`ja.reference`、`ja.llmstxt40`、`ja.aimd` を削除。`ja.photometa39` の US319 と `ja.timelinethumbs` の US218 を削除。`ja.sharesync` を `/#/shared/<id>` に付け替え。すべて未実行 |
+
+`cdk synth` を `main` と比べた結果: 消えたのは `ShareRewrite`、`RefRewrite` (CloudFront Function) だけ。変わったのは `Distribution` (振る舞いと関数の関連付け) と `ShareFn` (コードの hash)。データを持つリソースの `DeletionPolicy` は変わらない。
 
 ## リスク
 

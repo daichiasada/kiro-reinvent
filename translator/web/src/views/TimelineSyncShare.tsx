@@ -8,7 +8,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../lib/aws';
-import { passcodeError } from '../lib/shareRef';
+import { passcodeError } from '../lib/shareSync/passcode';
 import { isShareSyncConfigured, publishShareSync, shareSyncStatus, type ShareSyncStatus } from '../lib/shareSync/publishAws';
 import { createSyncShare, isShareSyncTableConfigured, listSyncShares, revokeSyncShare, syncShareViewerUrl, type SyncShareRecord } from '../lib/shareSync/shares';
 import { SyncAiAccess } from './SyncAiAccess';
@@ -19,10 +19,10 @@ const when = (t?: number | null) => (t ? new Date(t).toLocaleString('ja-JP') : '
 const STATE_LABEL: Record<SyncShareRecord['state'], string> = { active: '有効', expired: '期限切れ', revoked: '取り消し済み' };
 
 /**
- * 同期するReadOnly共有(新): a share is the right to read the data of the last cloud sync, read-only. No category choice, no
+ * 同期するReadOnly共有: a share is the right to read the data of the last cloud sync, read-only. No category choice, no
  * snapshot: hidden items and the trash are left out of what a sync publishes (see SHARE_SYNC_DESIGN.md). The passcode is mandatory.
  */
-export function TimelineSyncShare({ isOpen, prefillTitle, onPrefillUsed }: { isOpen: boolean; prefillTitle?: string | null; onPrefillUsed?: () => void }) {
+export function TimelineSyncShare({ isOpen }: { isOpen: boolean }) {
   const [shares, setShares] = useState<SyncShareRecord[] | null>(null);
   const [status, setStatus] = useState<ShareSyncStatus | null>(shareSyncStatus);
   const [title, setTitle] = useState('');
@@ -35,13 +35,6 @@ export function TimelineSyncShare({ isOpen, prefillTitle, onPrefillUsed }: { isO
   const showToast = useToast();
   const configured = isShareSyncConfigured() && isShareSyncTableConfigured();
 
-  // 「新しい共有として発行し直す」 on a legacy share: only the title is carried over (no data copy, the passcode is chosen again).
-  useEffect(() => {
-    if (prefillTitle === null || prefillTitle === undefined) return;
-    setTitle(prefillTitle);
-    setPasscode('');
-    onPrefillUsed?.();
-  }, [prefillTitle, onPrefillUsed]);
   const refresh = useCallback(() => {
     if (!configured) return;
     listSyncShares().then(setShares, (e) => { setShares([]); setErr(errorMessage(e)); });
@@ -92,7 +85,7 @@ export function TimelineSyncShare({ isOpen, prefillTitle, onPrefillUsed }: { isO
 
   return (
     <section data-testid="tl-sync-share">
-      <Heading level={4}>同期するReadOnly共有(新)</Heading>
+      <Heading level={4}>同期するReadOnly共有</Heading>
       <Text size="sm" color="secondary" textWrap="pretty">
         最後のクラウド同期の内容を、パスコードを知っている人が ReadOnly で見られます。非表示にした項目とごみ箱の項目は含みません。同期するたびに更新されます (リアルタイムではありません)。
       </Text>

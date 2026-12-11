@@ -11,7 +11,6 @@
     "check:voice": "node scripts/voice-check.mjs",
     "check:next": "node scripts/next-check.mjs",
     "check:summary": "node scripts/summary-check.mjs",
-    "check:share": "node scripts/share-check.mjs",
     "check:sharesync": "node scripts/sharesync-check.mjs",
     "check:sharesync-shares": "node scripts/sharesync-shares-check.mjs",
     "check:sharesync-ai": "node scripts/sharesync-ai-check.mjs",
@@ -19,7 +18,7 @@
     "check:readonly-guard": "node scripts/readonly-guard-check.mjs",
     "check:sharesync-publish": "node scripts/sharesync-publish-check.mjs",
     "check:orient": "node scripts/orient-check.mjs",
-    "build": "tsc -p . && node scripts/reco-check.mjs && node scripts/rag-check.mjs && node scripts/voice-check.mjs && node scripts/hotels-check.mjs && node scripts/sim-check.mjs && node scripts/timeline-check.mjs && node scripts/photomap-check.mjs && node scripts/exif-check.mjs && node scripts/photohash-check.mjs && node scripts/trash-check.mjs && node scripts/backup-check.mjs && node scripts/oplog-check.mjs && node scripts/conv-check.mjs && node scripts/conv-always-check.mjs && node scripts/announce-check.mjs && node scripts/crop-check.mjs && node scripts/zoom-check.mjs && node scripts/handson-check.mjs && node scripts/convtitle-check.mjs && node scripts/next-check.mjs && node scripts/summary-check.mjs && node scripts/share-check.mjs && node scripts/sharesync-check.mjs && node scripts/sharesync-publish-check.mjs && node scripts/sharesync-shares-check.mjs && node scripts/readonly-source-check.mjs && node scripts/readonly-guard-check.mjs && node scripts/sharesync-ai-check.mjs && node scripts/memo-insert-check.mjs && node scripts/rotate-check.mjs && node scripts/orient-check.mjs && node scripts/capsync-check.mjs && node scripts/summarybatch-check.mjs && vite build && node scripts/sharesync-shares-check.mjs --dist",
+    "build": "tsc -p . && node scripts/reco-check.mjs && node scripts/rag-check.mjs && node scripts/voice-check.mjs && node scripts/hotels-check.mjs && node scripts/sim-check.mjs && node scripts/timeline-check.mjs && node scripts/photomap-check.mjs && node scripts/exif-check.mjs && node scripts/photohash-check.mjs && node scripts/trash-check.mjs && node scripts/backup-check.mjs && node scripts/oplog-check.mjs && node scripts/conv-check.mjs && node scripts/conv-always-check.mjs && node scripts/announce-check.mjs && node scripts/crop-check.mjs && node scripts/zoom-check.mjs && node scripts/handson-check.mjs && node scripts/convtitle-check.mjs && node scripts/next-check.mjs && node scripts/summary-check.mjs && node scripts/sharesync-check.mjs && node scripts/sharesync-publish-check.mjs && node scripts/sharesync-shares-check.mjs && node scripts/readonly-source-check.mjs && node scripts/readonly-guard-check.mjs && node scripts/sharesync-ai-check.mjs && node scripts/memo-insert-check.mjs && node scripts/rotate-check.mjs && node scripts/orient-check.mjs && node scripts/capsync-check.mjs && node scripts/summarybatch-check.mjs && vite build && node scripts/sharesync-shares-check.mjs --dist",
     "preview": "vite preview"
   },
   "type": "module",

@@ -376,7 +376,7 @@ export function TimelineView({ shared }: { shared?: SharedTimeline } = {}) {
       {!readOnly && (
         <TimelineReport isOpen={reportOpen} onOpenChange={setReportOpen} items={all} data={data} days={[...new Set(all.filter((i) => !i.hidden).map((i) => dayKey(i.start)))].sort()} />
       )}
-      {!readOnly && data && <TimelineShare isOpen={shareOpen} onOpenChange={setShareOpen} items={all} overrides={data.overrides} data={data} onChanged={reload} />}
+      {!readOnly && data && <TimelineShare isOpen={shareOpen} onOpenChange={setShareOpen} />}
       {!shared && <TimelineExport
         isOpen={exportOpen}
         onOpenChange={setExportOpen}

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, loadShared, makeApi, makePhotoResolver, parseSharedHash, type SharedApi, type SharedTimeline } from '../lib/shareSync/readonlySource';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { TimelineView } from './TimelineView';
-import '../share/share.css';
+import './shared.css';
 
 /** 共有リンク (#/shared/<id>) の入口。パスコードだけで入り、普段のタイムライン画面を閲覧専用で表示する。
  * Cognito、IndexedDB、タブ、サインアウトは持たない。main.tsx が setReadOnlyMode() を呼んでから、この画面を読み込む。 */
