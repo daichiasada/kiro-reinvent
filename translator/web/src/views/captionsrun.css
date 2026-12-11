@@ -15,3 +15,11 @@
 .cap-run .cap-hist-photo-box { display: flex; justify-content: center; width: 100%; }
 .cap-run .cap-hist-photo, .cap-run .cap-run-img { display: block; width: 100%; height: auto; max-height: 55vh; object-fit: contain; }
 .cap-run-img { min-width: 0; background: var(--color-background-subtle, rgba(127, 127, 127, 0.12)); border-radius: var(--radius-2); }
+
+/* Side by side when the container itself is wide enough: photo (sticky) on the left, the synced lines on the right. Stacked below that. */
+.cap-run-host { container: cap-run / inline-size; width: 100%; min-width: 0; }
+@container cap-run (min-width: 48rem) {
+  .cap-run:not(.no-photos) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; column-gap: var(--spacing-4); }
+  .cap-run:not(.no-photos) .cap-run-photos { position: sticky; inset-block-start: var(--spacing-2); }
+  .cap-run:not(.no-photos) .cap-run-subs { width: 100%; margin-inline: 0; max-height: 80dvh; }
+}
