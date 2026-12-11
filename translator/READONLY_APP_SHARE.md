@@ -1,0 +1,72 @@
+# アプリ内の閲覧専用共有の設計判断
+
+> **状態**: フェーズ 1-2 (データ源と変更ガード、チェック) まで実装済み。画面の組み込み (SharedApp、TimelineView の `shared` 対応) は次の作業。デプロイと実機の確認はまだ。
+
+## 目的
+
+共有の相手が見るのは、作成者が普段操作しているタイムライン画面そのままの参照専用版にする。専用の画面を別に作らず、スナップショットの機能も持たない。一部の情報 (非表示にした項目、ごみ箱) だけを例外として出さない。画面を二重に作ると、UI の確認も二重になるため。パスコードだけで入る経路にし、サインインは求めない。
+
+範囲は最小にする。足すのは「データ源の切り替え」と「変更を止めるガード」だけで、通常のサインイン済みアプリには何も変えない。
+
+## 判断一覧
+
+コードを読んで確かめた結果、D2、D3、D6、D7 は次の補正を入れた。ほかは元の決定のまま。
+
+| # | 論点 | 決定 | 補足 |
+|---|---|---|---|
+| D1 | 入口 | ハッシュ経路 `/#/shared/<共有ID>`。`main.tsx` が `App` をマウントする前にハッシュを見て、合えば `SharedApp` をマウントする。Authenticator と Shell の副作用 (`resumeSharing`、`maybeAutoBackup`、`purgeExpired`) は走らない。経路が変わったら `location.reload()` で 2 つの世界を混ぜない | 現状の `main.tsx` は `loadConfig` -> `Amplify.configure` -> `<App/>`。`Amplify.configure` はネットワークを使わないので、共有の経路でも呼んでよい |
+| D2 | 同じ部品 | 実物の `TimelineView` に `shared` を渡し、既存の `imported` (読み取り専用) モードを `readOnly = !!imported \|\| !!shared` に広げる。`!imported` の判定は `!readOnly` に置き換える | **補正**: `TimelineView` は `lib/aws` (`errorMessage`)、`lib/events`、`lib/timeline/actions` を静的に import している。そのため `SharedApp` 全体の import 先を禁止モジュールで縛ることはできない。縛るのは共有用に新しく書くファイル (`readonlySource.ts`、`SharedExtras.tsx`) だけにし、`TimelineView` 側は D7 の実行時ガードで守る |
+| D3 | データ源 | `lib/shareSync/readonlySource.ts` (純粋な TS)。旧 `src/ref/data.ts` の `makeApi`、`ApiError`、`toTimelineItem` を移し、共有 ID の解析、`loadShared`、`makePhotoResolver` を足した。`src/ref/data.ts` は FEAT-004 で消すまで再 export する | `loadShared` は日を同時 4 件まで読む。`stale` なら manifest から読み直す (最大 2 回)。1 件失敗したら、ほかの要求が止まるのを待ってから失敗を返す (やり直しと重ならないように)。`TimelineData` 互換の殻 (blobs、entries などを空にしたもの) は画面を組み込むときに作る |
+| D4 | 写真 | `PhotoSource` に `resolve?: () => Promise<string>` を足し、画面に近づいたときと開いたときだけ呼ぶ。内容ハッシュで重複を取り除く。署名付き URL -> fetch (`credentials: 'omit'`、`cache: 'no-store'`) -> blob -> object URL。`dispose()` で全部 revoke | `makePhotoResolver` は実装済み。`PhotoSource` の変更は次の作業 |
+| D5 | 詳細の追加情報 | 閲覧専用では、投影の要約、会話、字幕の全文を小さな部品 (`views/SharedExtras.tsx`) で出す。`ConvBody`、`OpDetail`、`MakeSummary` (IndexedDB を読む) はマウントしない | 次の作業 |
+| D6 | IndexedDB に触れない | 4 つの open 関数 (`lib/db.ts`、`lib/oplog/db.ts`、`lib/timeline/locLog.ts`、`lib/handson/db.ts`) の `indexedDB.open` の直前に `assertWritable()` を置いた | **補正**: 呼び出しは Promise の executor の中にあるので、投げると reject になり、その reject が `dbPromise` に残る。閲覧専用は 1 回きりのモードなので問題ない。同期の例外にはならず、呼び出し側の `await` が受ける |
+| D7 | 変更ガード | `lib/readonly.ts` (`setReadOnlyMode`、`isReadOnlyMode`、`assertWritable`)。前記の 4 か所と、`lib/aws.ts` の `credentials()` と `myIdentityId()` に 1 行ずつ | **補正**: `ddb()`、`s3()` などのクライアントは遅延生成で、認証情報は `credentials()` を通る。入口はここ 1 つなので、クライアントごとには置かない。`lib/dedupe.ts`、`lib/rag.ts`、`orient/main.tsx` は `fetchAuthSession` を直接呼ぶが、閲覧専用の経路からは到達しない (`TimelineView` は import しない)。守りを増やさず、記録だけする |
+| D8 | 除外 | 非表示とごみ箱だけ。`shareHidden` は無視する (保存データにある分は読み流す)。画面の「共有に出さない」とカテゴリ切り替えは後で消す | 投影は構築時に除外済み (`project.ts`) |
+| D9 | 所有者の管理画面 | 今の位置のまま。`TimelineShare` は同期共有の管理だけにし、旧スナップショットの UI を消す。リンクは `${origin}/#/shared/<共有ID>` | 次以降の作業 |
+| D10 | `/ref/` の廃止 | `src/ref`、`web/ref/index.html`、CloudFront の `/ref` の振る舞いを消す。送信済みの `/ref/#<uuid>` は `main.tsx` が `/#/shared/<uuid>` に付け替える (`legacyRefHash`) | 判断が要るのはここだけ。FEAT-004 |
+| D11 | 旧スナップショットの終了 | 旧共有の Lambda はどの経路にも「この共有は終了しました」を返し、DynamoDB と S3 を読み書きしない。`ShareTable`、`ShareBucket` は残す。保存データの削除は別の確認つき手順 | FEAT-004 以降 |
+| D12 | Service Worker | 存在しない (`serviceWorker` の登録はコードにない)。manifest だけ。`readonly-guard-check.mjs` が `serviceWorker.register` と `caches.open` が入らないことを見張る | 共有データは `/share-sync-api/*` (キャッシュなし) と署名付き URL だけから来る |
+| D13 | CSP と CORS | 本体の `index.html` に CSP はないので `connect-src` の変更は要らない。同期用バケットの CORS は `https://*.cloudfront.net` の GET を許可済み。CSP を本体に足すときは `connect-src` に S3 の署名付き URL の配信元を足す | |
+| D14 | AI と写真 | sharesync、mcp-share、`rts_` トークン、投影のスキーマ、公開の手順は変えない | `test:sharesync` 19、`test:mcpshare` 18 を保つ |
+
+## 触れたメインアプリのファイル (フェーズ 1-2)
+
+| ファイル | 変更 |
+|---|---|
+| `web/src/lib/readonly.ts` | 新規。旗とガード (import なし) |
+| `web/src/lib/db.ts` | `indexedDB.open` の前に `assertWritable('db')` |
+| `web/src/lib/oplog/db.ts` | 同上 (`'oplog/db'`) |
+| `web/src/lib/timeline/locLog.ts` | 同上 (`'timeline/locLog'`) |
+| `web/src/lib/handson/db.ts` | 同上 (`'handson/db'`) |
+| `web/src/lib/aws.ts` | `credentials()` と `myIdentityId()` の先頭に `assertWritable` |
+| `web/src/lib/shareSync/readonlySource.ts` | 新規。データ源 |
+| `web/src/ref/data.ts` | API の部分を `readonlySource.ts` から再 export |
+| `web/scripts/readonly-source-check.mjs` | `ref-viewer-check.mjs` を置き換え |
+| `web/scripts/readonly-guard-check.mjs` | 新規。ガードの検査 |
+| `web/package.json` | `build` の検査列と `check:*` を更新 |
+
+通常のアプリでは旗が立たないので、ガードは何もしない。フェーズが進むたびにこの表を更新する。
+
+## リスク
+
+- **(a) 所有者のデータに触れる**: 4 つの IndexedDB の入口と AWS の認証情報の入口にガードを置いた。共有用の新しいファイルは、禁止モジュールを import しないことを検査で見張る。
+- **(b) 通常アプリの退行**: ガードは旗が立つまで何もしない。`readonly-guard-check.mjs` が「旗の前は投げない」を検査する。
+- **(c) 画面の二重管理**: 専用 UI を作らず、実物の `TimelineView` を使う (D2)。
+- **(d) 写真の数**: 画面に近づいたときだけ要求する (D4)。
+- **(e) 古いリンク**: `/ref/#<uuid>` を付け替える (D10)。
+- **(f) 同期の途中で内容が変わる**: `stale` なら manifest から読み直す。2 回で止める。
+
+## デプロイしないと確かめられないこと
+
+- CloudFront の経路 (`/#/shared/<id>` が本体の `index.html` を返すこと、`/ref/` が本体に落ちること)。
+- 実ブラウザで、Cognito のサインイン画面が出ないこと。
+- 実ブラウザで、IndexedDB が開かれないこと (開発者ツールの Application で確認)。
+- 署名付き写真 URL の取得と CORS。
+- Service Worker は存在しないので、確かめる対象がない。
+
+## 検証 (ここで実施したこと)
+
+- `web` の `npm run build` (tsc、全 check、vite build、dist の検査)。
+- `readonly-source-check.mjs`: ヘッダー、パスコードが URL に入らないこと、ハッシュ解析、`loadShared` (順序、同時数、stale、truncated)、写真の取得の重複排除と revoke。
+- `readonly-guard-check.mjs`: 旗、import 先、各入口のガード、Service Worker と Cache API。`readonlySource.ts` に `../db` や `aws-amplify/auth` の import を足すと失敗することを確認し、元に戻した。
+- `infra`: `check`、`test:mcp` 16、`test:sharesync` 19、`test:mcpshare` 18。

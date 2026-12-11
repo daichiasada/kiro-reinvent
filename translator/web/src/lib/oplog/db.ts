@@ -1,6 +1,7 @@
 import { MAX_OPS, MAX_TEXT_BYTES, type CaptionSummary, type CaptionText, type OpRecord } from './types';
 import { putMissingIn } from '../idbUtil';
 import { dropTextMeta } from './textMeta';
+import { assertWritable } from '../readonly';
 
 /**
  * Own IndexedDB for the operation log. Not a store in the shared `retranslate` (v4): the main app and the /voice/
@@ -14,6 +15,7 @@ const DB_VERSION = 1;
 let dbPromise: Promise<IDBDatabase> | undefined;
 function db(): Promise<IDBDatabase> {
   return (dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
+    assertWritable('oplog/db');
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const d = req.result;

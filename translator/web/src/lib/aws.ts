@@ -9,12 +9,15 @@ import { RekognitionClient } from '@aws-sdk/client-rekognition';
 import { TranscribeStreamingClient } from '@aws-sdk/client-transcribe-streaming';
 import { TranslateClient } from '@aws-sdk/client-translate';
 import { getConfig } from '../config';
+import { assertWritable } from './readonly';
+
 
 /**
  * Temporary credentials from the Cognito identity pool. Amplify caches them
  * and refreshes them before they expire, so every SDK call stays signed.
  */
 async function credentials() {
+  assertWritable('aws/credentials');
   const { credentials } = await fetchAuthSession();
   if (!credentials) throw new Error('サインインが必要です');
   return credentials;
@@ -41,6 +44,7 @@ export const s3 = lazy(() => new S3Client({ ...opts(), responseChecksumValidatio
 
 /** Cognito identity ID of the signed-in user (owner key for shared location items). */
 export async function myIdentityId(): Promise<string> {
+  assertWritable('aws/identity');
   const { identityId } = await fetchAuthSession();
   if (!identityId) throw new Error('サインインが必要です');
   return identityId;
