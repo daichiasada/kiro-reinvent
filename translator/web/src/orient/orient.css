@@ -1,0 +1,7 @@
+/* TEMPORARY tool (re:Orient). Token-only styles for the thumbnail grid; the main app's CSS is not imported. */
+.ori-root { max-width: 64rem; margin-inline: auto; }
+.ori-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--spacing-3); }
+.ori-cell { display: flex; flex-direction: column; gap: var(--spacing-1); min-width: 0; }
+.ori-pair > * { flex: 1 1 0; min-width: 0; }
+.ori-img { width: 100%; aspect-ratio: 1 / 1; object-fit: contain; background: var(--color-background-subtle, rgba(127, 127, 127, 0.12)); border-radius: var(--radius-2); }
+.ori-root button { min-block-size: 40px; }

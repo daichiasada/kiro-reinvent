@@ -7,6 +7,7 @@ import { getText } from '../oplog/db';
 import { toJpeg } from '../image';
 import { EXPORT_PHOTO_SIDE } from '../timeline/export';
 import { loadTimeline } from '../timeline/load';
+import { keyItemId, photoHashKey } from './hashKey';
 import { buildProjection } from './project';
 import { isActiveShareRow } from './shareItem';
 import { publishProjection, uploadedPhotoHashes, type PublishIO, type SyncPointer } from './publish';
@@ -136,7 +137,7 @@ export async function publishShareSync(opts: { force?: boolean } = {}): Promise<
     const base = { syncId, syncedAt: new Date(now).toISOString(), items: t.items, summaries, convs, captionText };
     const first = buildProjection({ ...base, photos: new Map(t.items.filter((it) => t.blobs.has(it.id) && !it.hidden).map((it) => [it.id, it.id])) });
     const wanted = new Set(first.manifest.photos);
-    // Hash per source photo is cached (keyed by item id and byte size), so an unchanged photo is not re-encoded on every sync.
+    // Hash per source photo is cached (keyed by item id, entry rev and byte size), so an unchanged photo is not re-encoded on every sync.
     // Only photos the bucket does not have yet are encoded again later, one at a time, to be uploaded.
     const io = awsIO(identityId);
     const have = await uploadedPhotoHashes(io, identityId);
@@ -147,7 +148,8 @@ export async function publishShareSync(opts: { force?: boolean } = {}): Promise<
     for (const it of t.items) {
       const b = t.blobs.get(it.id);
       if (!b || it.hidden || !wanted.has(it.id)) continue;
-      const ck = `${it.id}:${b.full.size}`;
+      const rev = it.id.startsWith('entry:') ? t.entries.get(it.id.slice('entry:'.length))?.rev ?? 0 : 0;
+      const ck = photoHashKey(it.id, rev, b.full.size);
       let h = cache[ck];
       if (!h) {
         const jpg = await encode(b.full);
@@ -157,7 +159,7 @@ export async function publishShareSync(opts: { force?: boolean } = {}): Promise<
       photos.set(it.id, h);
       if (!have.has(h) && !bytes.has(h)) bytes.set(h, () => encode(b.full));
     }
-    writeHashCache(Object.fromEntries(Object.entries(cache).filter(([k]) => wanted.has(k.slice(0, k.lastIndexOf(':'))))));
+    writeHashCache(Object.fromEntries(Object.entries(cache).filter(([k]) => wanted.has(keyItemId(k)))));
     const projection = buildProjection({ ...base, photos });
     const used = new Map([...bytes].filter(([h]) => projection.manifest.photos.includes(h)));
     const r = await publishProjection(io, { identityId, projection, photos: used });
