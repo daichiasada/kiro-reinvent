@@ -45,7 +45,7 @@ PC のブラウザにはローカルデータが無い。メモ・会話・カ�
 `errorMessage()` (`lib/aws.ts`) が NotFoundError / NotReadableError を日本語にする。会話・字幕・メモ録音・カメラは既存のエラー表示にその文言が出る。
 
 ## プレゼン表示 (任意 C)
-今回は見送り。参照モード本体 (共有スナップショット) の側で閲覧専用を扱うため。
+今回は見送り。共有は通常のタイムライン画面を閲覧専用で開く方式 ([READONLY_APP_SHARE.md](READONLY_APP_SHARE.md)) で、専用の画面を持たないため。
 
 ## 試験と未確認 (Issue #35 PC 用シェル)
 自動試験は `qa/tests/ja.pcshell.spec.ts` (US256〜US262)。PC は Chromium の 1280x800 と 1920x1080 (isMobile false、hasTouch false)、

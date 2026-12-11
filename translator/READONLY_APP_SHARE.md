@@ -1,6 +1,6 @@
 # アプリ内の閲覧専用共有の設計判断
 
-> **状態**: フェーズ 1-3 (データ源、変更ガード、パスコードだけの入口、閲覧専用のタイムライン画面) 、旧 `/ref/` と旧スナップショット共有の廃止 (配信を止めるだけ) まで実装済み。デプロイと実機の確認はまだ。
+> **状態**: 実装は完了 (データ源、変更ガード、パスコードだけの入口、閲覧専用のタイムライン画面、旧 `/ref/` と旧スナップショット共有の廃止 (配信を止めるだけ)、文書)。デプロイと実機の確認はまだ。保存データの削除は未実行で、別の明示的な確認を待つ。
 
 ## 目的
 
@@ -89,6 +89,21 @@ import 時の副作用の確認: `SharedApp` から届く 98 ファイルの最�
 
 `cdk synth` を `main` と比べた結果: 消えたのは `ShareRewrite`、`RefRewrite` (CloudFront Function) だけ。変わったのは `Distribution` (振る舞いと関数の関連付け) と `ShareFn` (コードの hash)。データを持つリソースの `DeletionPolicy` は変わらない。
 
+## 触れたメインアプリのファイルの最終一覧
+
+通常のサインイン済みアプリで挙動が変わりうる (または変わらないことを確かめるべき) ファイルは次のとおり。`main.tsx` と `TimelineView` 系以外は、旗が立つまで何もしないガード 1 行か、型の整理だけ。
+
+| 区分 | ファイル |
+|---|---|
+| 入口 | `web/src/main.tsx` (共有ハッシュの分岐、`/ref/` の付け替え、`App` の動的 import) |
+| 共有専用 (新規) | `web/src/views/SharedApp.tsx`、`SharedExtras.tsx`、`sharedShim.ts`、`shared.css`、`web/src/lib/readonly.ts`、`lib/shareSync/readonlySource.ts`、`lib/shareSync/passcode.ts` |
+| 通常画面と共用 | `web/src/views/TimelineView.tsx`、`TimelineDetail.tsx`、`TimelineParts.tsx` (`shared` / `resolve` の追加、`!imported` を `!readOnly` に)、`TimelineShare.tsx` (同期共有の管理だけに)、`TimelineSyncShare.tsx`、`views/timeline.css` |
+| ガード 1 行 | `web/src/lib/db.ts`、`lib/oplog/db.ts`、`lib/timeline/locLog.ts`、`lib/handson/db.ts`、`lib/aws.ts` |
+| 整理 (型と関数) | `web/src/lib/timeline/load.ts`、`export.ts`、`types.ts` (`sharePhotos`、`toShareItems` を削除、`Override.shareHidden` は型だけ残す)、`lib/shareSync/shares.ts` (共有 URL) |
+| 削除 | `web/src/ref/`、`web/ref/`、`web/src/share/`、`web/share/`、`lib/share.ts`、`shareMarkdown.ts`、`shareRef.ts` |
+| インフラ | `infra/lambda/share/index.ts` (終了の応答だけ)、`infra/lib/translator-stack.ts` (`RefRewrite`、`ShareRewrite`、`/ref` の振る舞いを削除) |
+| 検査 | `web/scripts/readonly-source-check.mjs`、`readonly-guard-check.mjs`、`sharesync-shares-check.mjs`、`infra/test/share-ended-local.mjs` ほか (上の表) |
+
 ## リスク
 
 - **(a) 所有者のデータに触れる**: 4 つの IndexedDB の入口と AWS の認証情報の入口にガードを置いた。共有用の新しいファイルは、禁止モジュールを import しないことを検査で見張る。
@@ -105,6 +120,12 @@ import 時の副作用の確認: `SharedApp` から届く 98 ファイルの最�
 - 実ブラウザで、IndexedDB が開かれないこと (開発者ツールの Application で確認)。
 - 署名付き写真 URL の取得と CORS。
 - Service Worker は存在しないので、確かめる対象がない。
+- 実ブラウザでの Playwright の確認 (`qa/tests/ja.readonlyapp.spec.ts`、`ja.sharesync.spec.ts` は書いただけで未実行)。
+- デプロイ済みの `ShareFn` が全経路で「この共有は終了しました」を返すこと。
+- `/ref/#<uuid>` の付け替えが実ブラウザで働くこと (`/ref/` が本体の `index.html` に落ちる前提)。
+- 共有ページが PC 幅の `.app` / `.view` の中で崩れないこと、`hashchange` での再読み込み。
+- 取り消した共有で取り消しの文言が出ること。
+- AI 用 URL (`llms.txt`) と MCP の `get_photo` がデプロイ後も動くこと (コードは変えていないが、CloudFront 経由では未確認)。
 
 ## 検証 (ここで実施したこと)
 
@@ -112,3 +133,109 @@ import 時の副作用の確認: `SharedApp` から届く 98 ファイルの最�
 - `readonly-source-check.mjs`: ヘッダー、パスコードが URL に入らないこと、ハッシュ解析、`loadShared` (順序、同時数、stale、truncated)、写真の取得の重複排除と revoke。
 - `readonly-guard-check.mjs`: 旗、import 先、各入口のガード、Service Worker と Cache API。`readonlySource.ts` に `../db` や `aws-amplify/auth` の import を足すと失敗することを確認し、元に戻した。
 - `infra`: `check`、`test:mcp` 16、`test:sharesync` 19、`test:mcpshare` 18。
+
+## デプロイの手順
+
+`deploy.sh` は web をビルドしてから `cdk deploy` を 1 回実行する。web は `DeploySite` (`BucketDeployment`) がインフラと同じ `cdk deploy` で配るので、インフラと web を別の順で出すことはできない。この変更では `ShareFn` のコード、CloudFront の振る舞い (`/ref`、`/ref/*` の削除) と関数 (`RefRewrite`、`ShareRewrite` の削除)、web が変わる。データを持つリソースは変わらない。
+
+```bash
+cd translator
+./deploy.sh        # web の build -> cdk deploy (これまでと同じ)
+```
+
+デプロイ前に `cd infra && npx cdk diff -c region=us-west-2` を見て、`ShareTable`、`ShareBucket`、`BackupBucket`、`ShareSyncTable`、`ShareSyncBucket`、`McpTokenTable` に `[-]` や `[~]` (置き換え) が出ていないことを確かめる。出ていれば止める。
+
+### デプロイ後の手で行う確認
+
+1. 同期共有を 1 件作り (または既存のものを使い)、プライベートウィンドウで `https://<AppUrl>/#/shared/<共有ID>` を開く。パスコード入力が出て、サインイン画面は出ない。入力するとタイムラインが出る。
+2. 所有者がサインインしているブラウザで同じリンクを開く。パスコードの画面になり、サインイン後の端末内データ (メモ、写真、タイムライン) が変わっていない。普通の `/` に戻ると、いつもの画面で動く。
+3. 古い `https://<AppUrl>/ref/#<共有ID>` が `/#/shared/<共有ID>` に付け替わる。
+4. 古い `https://<AppUrl>/share/#<id>` は本体のサインイン画面に着く (付け替えはない)。`https://<AppUrl>/share-api/<id>` と `/share-api/<id>/md`、`/llms.txt`、`/index.md` は HTTP 200 で「この共有は終了しました」を返す。
+5. AI 用 URL (`/share-sync-api/ai/<token>/llms.txt`) と MCP の `get_photo` が動く。
+6. 取り消した共有を開くと、取り消しの文言が出る。
+7. 開発者ツールの Application で、共有ページを開いたシークレットウィンドウに IndexedDB の `retranslate` などが作られていない。
+
+### ロールバック
+
+web とインフラを前のコミットに戻して再デプロイする (`git revert` した上で `./deploy.sh`)。この変更ではデータを削除していないので、戻したあとは旧 `/ref/`、旧 `ShareFn` がそのまま使える。ただし、下の削除手順を実行したあとは旧共有のデータは戻らない (バックアップを取った場合を除く)。
+
+## 退役とデータ削除の手順 (別途、明示的な確認のあとで実行)
+
+> **ここに書いたコマンドは、どれも実行していない。** この変更の作業では、削除、`aws` の実行、デプロイ、push を行っていない。以下は、所有者が内容を確認し、実行してよいと明示的に伝えたあとにだけ実行する手順の記録である。取り消しはできない操作を含む。
+
+### 資源名の調べ方
+
+CDK は物理名を指定していないので、テーブルとバケットの実名は CloudFormation が生成する。`outputs.json` に載っているのは `UserPoolId`、`AppUrl`、各 Function URL、`Region` だけで、`ShareTable` と `ShareBucket` の名前はない。スタック名は `ReInventTranslator`、リージョンは `us-west-2`。論理 ID は `ShareTable` (合成後は `ShareTable67235220`)、`ShareBucket` (`ShareBucket665AA2C6`)。
+
+```bash
+export AWS_REGION=us-west-2
+aws cloudformation describe-stack-resources --stack-name ReInventTranslator \
+  --query "StackResources[?starts_with(LogicalResourceId,'ShareTable')||starts_with(LogicalResourceId,'ShareBucket')||starts_with(LogicalResourceId,'ShareFn')].[LogicalResourceId,ResourceType,PhysicalResourceId]" --output table
+SHARE_TABLE=<ShareTable の PhysicalResourceId>
+SHARE_BUCKET=<ShareBucket の PhysicalResourceId>
+```
+
+`ShareSyncTable`、`ShareSyncBucket`、`BackupBucket`、`McpTokenTable` は同期共有、バックアップ、旧 MCP が使っている。**ここでは一切触れない。** 名前を取り違えないよう、`SHARE_TABLE` と `SHARE_BUCKET` を設定する前に表の論理 ID をもう一度見る。
+
+### 1. 棚卸し (読むだけ)
+
+```bash
+aws dynamodb scan --table-name "$SHARE_TABLE" --select COUNT
+aws s3 ls "s3://$SHARE_BUCKET/share/" --recursive --summarize
+```
+
+`ShareTable` の主キーは `pk` (所有者の identityId) と `sk`、`byShareId` の GSI。
+
+### 2. 退避 (任意。削除の前に取る)
+
+```bash
+aws s3 sync "s3://$SHARE_BUCKET/" ./share-bucket-backup/
+aws dynamodb scan --table-name "$SHARE_TABLE" > share-table-backup.json
+```
+
+退避したファイルにはパスコードのハッシュとソルト、共有された記録の中身が入る。保管場所に注意し、不要になったら消す。
+
+### 3. 削除 (取り消しはできない)
+
+```bash
+# 旧共有のスナップショット (share/ の下だけ)
+aws s3 rm "s3://$SHARE_BUCKET/share/" --recursive
+
+# 旧共有の行。1 件ずつ (キーは棚卸しで確かめた値を使う)
+aws dynamodb delete-item --table-name "$SHARE_TABLE" \
+  --key '{"pk":{"S":"<pk>"},"sk":{"S":"<sk>"}}'
+
+# 全件を消すとき: 主キーだけを取り出し、25 件ずつ batch-write-item に渡す
+aws dynamodb scan --table-name "$SHARE_TABLE" --projection-expression "pk, sk" --output json \
+  | jq -c '.Items[] | {DeleteRequest:{Key:.}}' \
+  | split -l 25 - delete-batch-
+for f in delete-batch-*; do
+  jq -s --arg t "$SHARE_TABLE" '{($t): .}' "$f" > "$f.json"
+  aws dynamodb batch-write-item --request-items "file://$f.json"   # UnprocessedItems が返ったら同じファイルをやり直す
+done
+```
+
+`ShareBucket` はバージョニングを有効にしていない。`s3 rm` のあとは戻せない。
+
+### 4. 資源を CDK から外す (3 のあとで、外すと決めたときだけ)
+
+`translator-stack.ts` の現在の設定は、`ShareTable` が `removalPolicy: RemovalPolicy.RETAIN`、`ShareBucket` が `removalPolicy: RemovalPolicy.RETAIN` (合成後の `DeletionPolicy` も `Retain`)。つまり、`ShareTable`、`ShareBucket`、`ShareFn` をスタックのコードから消して `cdk deploy` しても、テーブルとバケットは AWS に残り、スタックの管理から外れるだけで、データは消えない (課金も続く)。消すのは、次のどちらか。
+
+- 3 でデータを空にしたあと、AWS コンソールか `aws dynamodb delete-table --table-name "$SHARE_TABLE"`、`aws s3 rb "s3://$SHARE_BUCKET"` で手で消す。
+- 先に `removalPolicy` を `DESTROY` (バケットは `autoDeleteObjects` も) に変えてデプロイし、そのあとコードから消す。2 段のデプロイが要る。
+
+`ShareFn` (Lambda、`ShareFnLogs`、Function URL) は `RETAIN` ではないので、コードから消せばスタックが削除する。CloudFront の `/share-api/*` の振る舞いと、その原点も同時に外す。外すと `/share-api/<id>` は本体の `index.html` に落ち、「この共有は終了しました」ではなくなる。
+
+外したあとに落とせる IAM の文 (`translator-stack.ts`):
+
+- ブラウザ用ロールの `ShareOwnRows` (`dynamodb:PutItem`、`UpdateItem`、`DeleteItem`、`Query` を `ShareTable` に) と `ShareOwnObjects` (`s3:PutObject`、`DeleteObject` を `share/*` に)。この変更のあと、web はこれらを使わない。
+- `ShareFn` の `ShareReadByShareId`、`ShareCountViews`、`ShareReadObjects`、および `SHARE_TABLE`、`SHARE_BUCKET` の環境変数。`ShareFn` は今は DynamoDB にも S3 にも触れないので、`ShareFn` を残す間も先にこの 3 文と環境変数だけ落とせる。
+
+どの手順も、実行する前にもう一度所有者の確認を取る。
+
+## 実機で確認できていないこと (一覧)
+
+- 「デプロイしないと確かめられないこと」の全項目 (CloudFront の経路、実ブラウザでのサインイン画面の不出現と IndexedDB の不使用、署名付き写真 URL と CORS、`/ref/` の付け替え、取り消しの文言、AI 用 URL と MCP)。
+- Playwright の仕様 (`ja.readonlyapp`、`ja.sharesync` ほか) は未実行。
+- `cdk deploy` と `cdk diff` は未実行。
+- 削除の手順の全コマンド。

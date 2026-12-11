@@ -42,6 +42,7 @@ AI 用 URL には、人間のパスコードではなく、推測不能な AI �
 
 ### 形式
 
+- (設計時の仮の形。実際は冒頭のとおり `/share-sync-api/ai/<AIトークン>/...`。`/share-api/` は旧共有で、今は終了の応答だけ)
 - AI 用インデックス: `https://<サイト>/share-api/<AI用ID>/llms.txt`
 - 同じ内容の Markdown: `https://<サイト>/share-api/<AI用ID>/index.md`
 - 個別の記録 Markdown: インデックス内のリンクから取得する
@@ -153,7 +154,8 @@ claude mcp add --transport http retranslate-share <ENDPOINT> --header "Authoriza
 
 刷新前の Markdown 共有、選択式 `llms.txt` インデックス、バックアップ全体を読む MCP は旧仕様である。
 
-- 旧共有のスナップショットと旧インデックスは自動変換しない。
+- 旧共有のスナップショットと旧インデックスは自動変換しない。旧 `/share-api/<id>/md`、`/llms.txt`、`/index.md` は終了し、「この共有は終了しました」を返す (HTTP 200)。新しい AI 用 URL は `/share-sync-api/ai/<AIトークン>/llms.txt` で、この変更の影響を受けない。
+- 人間の閲覧画面が閲覧専用のアプリ (`/#/shared/<共有ID>`) に変わっても、AI 用の URL、トークン、MCP は変わらない。
 - 旧 MCP は、刷新後の MCP と混同しない。旧 MCP は最後のクラウドバックアップを読み、非表示項目を含みうる。
 - 新しい AI 共有は、共有用データだけを参照する新しいトークンとして発行する。
 - 移行中は、AI ツールの設定から旧 MCP を削除し、新仕様のエンドポイントとトークンへ切り替える。
