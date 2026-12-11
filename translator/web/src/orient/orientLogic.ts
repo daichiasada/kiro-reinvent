@@ -103,3 +103,31 @@ export const isThrottle = (err: unknown) => {
   return n === 'ThrottlingException' || n === 'ServiceUnavailableException' || n === 'ServiceUnavailable';
 };
 export const backoffMs = (attempt: number) => 800 * 2 ** attempt;
+
+/** Apply loop. Rotates each item by its chosen turn, but only while the photo is still the picture that was judged and shown:
+ * when the current rev differs from the item's rev (or the photo is gone), it is skipped and counted as failed. Turn 0 is skipped silently.
+ * One failing photo never stops the others. */
+export async function applyRotations<U>(
+  items: { id: string; rev: number; turn: Turn }[],
+  deps: { currentRev: (id: string) => Promise<number | undefined>; rotate: (id: string, step: Step) => Promise<U> },
+): Promise<{ done: U[]; failed: string[] }> {
+  const done: U[] = [];
+  const failed: string[] = [];
+  for (const it of items) {
+    const step = stepFor(it.turn);
+    if (!step) continue;
+    try {
+      const rev = await deps.currentRev(it.id);
+      if (rev === undefined || rev !== it.rev) { failed.push(it.id); continue; }
+      done.push(await deps.rotate(it.id, step));
+    } catch { failed.push(it.id); }
+  }
+  return { done, failed };
+}
+
+/** Bulk undo in reverse order of the rotations. Returns how many were left as they are (undo refused or threw). */
+export async function undoBatch<U>(undos: U[], undo: (u: U) => Promise<boolean>): Promise<number> {
+  let kept = 0;
+  for (const u of [...undos].reverse()) { try { if (!(await undo(u))) kept++; } catch { kept++; } }
+  return kept;
+}

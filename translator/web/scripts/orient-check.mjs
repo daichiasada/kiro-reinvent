@@ -101,6 +101,26 @@ const mk = (n, rev = 1) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, r
   ok(st === O.MAX_PER_RUN && ran2.length === O.MAX_PER_RUN, 'MAX_PER_RUN respected');
 }
 
+// apply loop: rev pin, skip, failure isolation, undo order
+{
+  const calls = [];
+  const revs = { a: 1, b: 2, c: 0, d: 5 };
+  const deps = {
+    currentRev: async (id) => (id === 'gone' ? undefined : id === 'boom' ? Promise.reject(new Error('x')) : revs[id]),
+    rotate: async (id, step) => { calls.push([id, step]); if (id === 'c') throw new Error('rotate failed'); return { id, step }; },
+  };
+  const r = await O.applyRotations([
+    { id: 'a', rev: 1, turn: 90 }, { id: 'b', rev: 1, turn: 180 }, { id: 'c', rev: 0, turn: 270 }, { id: 'd', rev: 5, turn: 0 },
+    { id: 'gone', rev: 0, turn: 90 }, { id: 'boom', rev: 0, turn: 90 }, { id: 'a', rev: 1, turn: 270 },
+  ], deps);
+  ok(same(calls, [['a', 90], ['c', -90], ['a', -90]]), 'rotates only when rev matches the judged rev; turn 0 not rotated');
+  ok(same(r.failed, ['b', 'c', 'gone', 'boom']), 'rev mismatch, rotate error, missing and lookup error are failed and do not stop the rest');
+  ok(r.done.length === 2, 'done holds the undo of each rotated photo');
+  const order = [];
+  const kept = await O.undoBatch([1, 2, 3, 4], async (u) => { order.push(u); if (u === 3) return false; if (u === 2) throw new Error('x'); return true; });
+  ok(same(order, [4, 3, 2, 1]) && kept === 2, 'undo runs in reverse and counts refused or failed undos');
+}
+
 // prompt and retry rules
 ok(/JSON/.test(O.ORIENT_PROMPT) && /CLOCKWISE/i.test(O.ORIENT_PROMPT) && /null/.test(O.ORIENT_PROMPT) && /unsure/i.test(O.ORIENT_PROMPT), 'prompt: JSON only, clockwise, null/unsure');
 ok(O.isThrottle({ name: 'ThrottlingException' }) && !O.isThrottle({ name: 'ValidationException' }) && !O.isThrottle(null), 'only throttling is retried');
@@ -116,6 +136,7 @@ ok(H.keyItemId('entry:abc:3456') === 'entry:abc', 'old-format key maps to its id
 const app = readFileSync(join(root, 'src/orient/OrientApp.tsx'), 'utf8');
 const ai = readFileSync(join(root, 'src/orient/orientAi.ts'), 'utf8');
 const main = readFileSync(join(root, 'src/orient/main.tsx'), 'utf8');
+ok(/applyRotations/.test(app) && /undoBatch/.test(app), 'OrientApp applies and undoes through the tested helpers');
 ok(/rotateCaptionPhoto[^]*from '\.\.\/lib\/captionPhoto'/.test(app) && /undoRotation/.test(app), 'OrientApp uses rotateCaptionPhoto/undoRotation from lib/captionPhoto');
 ok(/toJpeg[^]*from '\.\.\/lib\/image'/.test(ai), 'orientAi uses toJpeg from lib/image');
 for (const [n, t] of [['OrientApp', app], ['orientAi', ai], ['main', main]]) ok(!/console\./.test(t), `${n} has no console output`);

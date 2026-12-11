@@ -14,7 +14,7 @@ import { listEntries, listReports } from '../lib/db';
 import { toJpeg } from '../lib/image';
 import { isPortrait, type Turn } from '../lib/rotateMath';
 import { askOrientation } from './orientAi';
-import { CACHE_KEY, defaultSelected, defaultTurn, isUnsure, MAX_PARALLEL, MAX_PER_RUN, pruneCache, readCache, runLimited, stepFor, turnLeft, turnRight, isFresh, type ScanCache } from './orientLogic';
+import { applyRotations, undoBatch, CACHE_KEY, defaultSelected, defaultTurn, isUnsure, MAX_PARALLEL, MAX_PER_RUN, pruneCache, readCache, runLimited, turnLeft, turnRight, isFresh, type ScanCache } from './orientLogic';
 import './orient.css';
 
 interface Item { id: string; rev: number; at: number; portrait: boolean }
@@ -147,13 +147,10 @@ export function OrientApp() {
 
   const apply = async () => {
     setPhase('running');
-    const done: RotationUndo[] = [];
-    const bad: string[] = [];
-    for (const i of chosen) {
-      const step = stepFor(chosenOf(i));
-      if (!step) continue;
-      try { done.push(await rotateCaptionPhoto(i.id, step)); } catch { bad.push(i.id); }
-    }
+    const { done, failed: bad } = await applyRotations<RotationUndo>(
+      chosen.map((i) => ({ id: i.id, rev: i.rev, turn: chosenOf(i) })),
+      { currentRev: async (id) => { const e = await loadPhotoEntry(id); return e ? (e.rev ?? 0) : undefined; }, rotate: rotateCaptionPhoto },
+    );
     // Rotated photos are judged again only when asked: their verdicts are dropped.
     const next = { ...cacheRef.current };
     for (const u of done) delete next[u.id];
@@ -167,8 +164,7 @@ export function OrientApp() {
   };
   const undoAll = async () => {
     setPhase('running');
-    let kept = 0;
-    for (const u of [...undo].reverse()) { try { if (!(await undoRotation(u))) kept++; } catch { kept++; } }
+    const kept = await undoBatch(undo, undoRotation);
     setUndo([]);
     setMsg(kept ? `${kept} 枚は、回転のあとに別の変更があったため、そのままにしました (メインのアプリの写真ごとの「元に戻す」で戻せます)` : 'まとめて元に戻しました');
     await load();
@@ -184,7 +180,7 @@ export function OrientApp() {
       </Text>
       {phase === 'done' ? (
         <VStack gap={3}>
-          <Banner status={failedIds.length ? 'warning' : 'success'} collapsible={false} title={`${undo.length} 枚を回転しました${failedIds.length ? ` (${failedIds.length} 枚は回転できませんでした)` : ''}`} data-testid="ori-done" />
+          <Banner status={failedIds.length ? 'warning' : 'success'} collapsible={false} title={`${undo.length} 枚を回転しました${failedIds.length ? ` (${failedIds.length} 枚は回転できませんでした。読み込み後に変わった写真は回していません)` : ''}`} data-testid="ori-done" />
           <Text size="sm" color="secondary" textWrap="pretty">「まとめて元に戻す」は、この画面を開いている間だけ使えます。閉じたあとは、メインのアプリの写真ごとの「元に戻す」で戻します。</Text>
           <HStack gap={2} wrap="wrap">
             {undo.length > 0 && <Button label="まとめて元に戻す" onClick={() => void undoAll()} data-testid="ori-undo-all" />}
