@@ -66,7 +66,7 @@ export function TimelineView({ shared }: { shared?: SharedTimeline } = {}) {
   const [focusId, setFocusId] = useState<string | null>(requested?.itemId ?? null);
   const [jst, setJst] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
-  const [showOps, setShowOps] = useState(!shared && showOpsPref);
+  const [showOps, setShowOps] = useState(!!shared || showOpsPref);
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -192,7 +192,7 @@ export function TimelineView({ shared }: { shared?: SharedTimeline } = {}) {
     <TimelineDetail
       item={open}
       all={all}
-      data={readOnly ? null : data}
+      data={imported ? null : data}
       readOnly={readOnly}
       shared={shared}
       photos={imported?.photos}
@@ -299,7 +299,7 @@ export function TimelineView({ shared }: { shared?: SharedTimeline } = {}) {
                         {item.hidden && <Text size="sm" color="secondary">非表示</Text>}
                       </span>
                       <Text weight="semibold" textWrap="pretty" className="tl-title" data-testid={item.kind === 'conv' && convTitled(item) ? 'tl-summary' : undefined}>{item.title}</Text>
-                      {item.kind === 'conv' && !readOnly && data && !convTitled(item) && <Text size="sm" color="secondary" className="tl-summary-none" data-testid="tl-summary-none">要約なし</Text>}
+                      {item.kind === 'conv' && data && !convTitled(item) && <Text size="sm" color="secondary" className="tl-summary-none" data-testid="tl-summary-none">要約なし</Text>}
                       {item.kind === 'captions' && data?.excerpts.get(item.id) && <Text size="sm" color="secondary" className="tl-summary-clamp" data-testid="tl-excerpt">{data.excerpts.get(item.id)}</Text>}
                       {item.kind === 'captions' && data?.summaries.get(item.id) && <Text size="sm" textWrap="pretty" className="tl-summary-clamp" data-testid="tl-summary">{data.summaries.get(item.id)}</Text>}
                       {item.linked && <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-linked">{`セッション: ${item.linked.session.titleJa ?? item.linked.session.title}${item.linked.guess ? ' (推定)' : ''}`}</Text>}
