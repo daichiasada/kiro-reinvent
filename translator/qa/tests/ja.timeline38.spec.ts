@@ -334,6 +334,7 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
     const photos = run.getByTestId('tl-op-photos');
     const subs = run.getByTestId('tl-op-text');
     await expect(run.getByTestId('cap-run-photo')).toHaveCount(1); // one large current photo, not a strip
+    await expect(run.locator('.cap-run-jump')).toHaveCount(0); // Issue #41: time is text, not a button
     await expect(run.getByTestId('tl-op-line')).toHaveCount(30);
     const [pb, sb] = await page.evaluate(([a, b]) => [a, b].map((id) => { const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }), ['tl-op-photos', 'tl-op-text']);
     expect(pb.y + pb.height).toBeLessThanOrEqual(sb.y + 1); // photo above the transcript

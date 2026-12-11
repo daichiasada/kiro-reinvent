@@ -87,13 +87,11 @@ export function CaptionsRunView({ lines, photos, ids }: Props) {
                       data-testid={active ? 'cap-run-photo' : undefined}
                       data-photo-index={i}
                       data-active={active ? 'true' : undefined}
+                      onClick={() => choose(i)}
                     >
                       {typeof p.node === 'function' ? p.node(active) : p.node}
-                      {active && lines.length > 0 && (
-                        <button type="button" className="cap-run-jump" onClick={() => choose(i)} data-testid="cap-run-photo-select" aria-pressed={picked === i}>
-                          <Text size="sm" hasTabularNumbers>{`${fmtTime(p.at)} の字幕へ`}</Text>
-                        </button>
-                      )}
+                      {/* Issue #41: the time is information, not a button. Tapping the photo (or its time) shows the lines for it. */}
+                      {active && lines.length > 0 && <Text size="sm" color="secondary" hasTabularNumbers>{fmtTime(p.at)}</Text>}
                     </span>
                   </div>
                 );
