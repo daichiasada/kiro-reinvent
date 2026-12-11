@@ -191,6 +191,18 @@ ok(/rotateCaptionPhoto[^]*from '\.\.\/lib\/captionPhoto'/.test(app) && /undoRota
 ok(/previewStep\(t\)/.test(app) && /rotateJpeg\([^\n]*previewStep/.test(app) && /applyRotations[<(]/.test(app) && /rotateCaptionPhoto/.test(app), 'OrientApp previews with previewStep and applies through applyRotations/rotateCaptionPhoto');
 ok(/PASSES/.test(ai) && /turnTransform/.test(ai) && /makeSheet/.test(ai), 'orientAi builds contact sheets with the rotateMath transform');
 ok(/toJpeg[^]*from '\.\.\/lib\/image'/.test(ai), 'orientAi uses toJpeg from lib/image');
+const css = readFileSync(join(root, 'src/orient/orient.css'), 'utf8');
+const docText = readFileSync(join(root, '../PHOTO_ORIENT_TOOL.md'), 'utf8');
+ok(/parseRoute\(window\.location\.hash\)/.test(app) && /photoHref\(/.test(app) && /neighbors\(/.test(app), 'OrientApp routes with parseRoute/photoHref/neighbors');
+ok(/addEventListener\('hashchange'/.test(app) && /removeEventListener\('hashchange'/.test(app), 'OrientApp listens to hashchange');
+ok(/<a [^>]*href=\{photoHref\(i\.id\)\}/.test(app) && /window\.scrollTo/.test(app) && /scrollY\.current = window\.scrollY/.test(app), 'list cards link to the detail page and keep the scroll position');
+ok(!/preventDefault/.test(app), 'links are not intercepted, so Back works');
+ok(/previewStep\(chosen\)/.test(app), 'detail preview uses previewStep');
+for (const id of ['ori-180', 'ori-d-180', 'ori-d-left', 'ori-d-none', 'ori-d-right', 'ori-d-check', 'ori-selfcheck', 'ori-open']) ok(app.includes(`data-testid="${id}"`), `OrientApp keeps ${id}`);
+ok(!/Math\.round\(r\.confidence/.test(app) && !/\d+%`/.test(app), 'cards show no percentage');
+ok(/askOrientation/.test(app) && /expectedFor/.test(app) && /summarizeSelfCheck/.test(app) && /SELF_CHECK_TURNS/.test(app), 'self-check uses the tested helpers');
+ok(/\.ori-detail-grid/.test(css) && /\.ori-big/.test(css) && /\.ori-table/.test(css), 'detail and self-check styles exist');
+ok(/orientScanV2/.test(docText) && /#\/photo\//.test(docText) && /精度を試す/.test(docText) && /180/.test(docText) && !/—/.test(docText), 'orient doc covers V2 cache, detail page, self-check, 180 and has no em dash');
 for (const [n, t] of [['OrientApp', app], ['orientAi', ai], ['main', main]]) ok(!/console\./.test(t), `${n} has no console output`);
 ok(!/<Authenticator/.test(main + app) && /fetchAuthSession/.test(main), 'no Authenticator, session checked first');
 
