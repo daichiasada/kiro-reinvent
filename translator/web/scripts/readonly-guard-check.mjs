@@ -2,6 +2,8 @@
 //  1. lib/readonly.ts: assertWritable throws only after setReadOnlyMode().
 //  2. The read-only data layer (readonlySource.ts, SharedExtras.tsx) never reach the on-device database, AWS, Amplify, or any mutating module through their imports.
 //  3. Every IndexedDB open helper and AWS credential getter calls the guard.
+//  5. The shared entry (main.tsx -> SharedApp) never reaches App.tsx, and main.tsx does not import it statically.
+//  6. Every mutation control (data-testid) in TimelineView / TimelineDetail sits under a read-only guard.
 //  4. No service worker registration and no Cache API writes anywhere under src.
 import { rolldown } from 'rolldown';
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
@@ -78,6 +80,49 @@ const all = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isD
 for (const f of all(src)) {
   const t = readFileSync(f, 'utf8');
   if (/serviceWorker\s*\.\s*register|caches\s*\.\s*open/.test(t)) fail(`${relative(root, f)} registers a service worker or opens the Cache API`);
+}
+
+// ---- 5. the shared path never reaches App.tsx ----
+const sharedApp = join(src, 'views/SharedApp.tsx');
+ok(existsSync(sharedApp), 'views/SharedApp.tsx must exist');
+const reach = new Set();
+const reachWalk = (file) => {
+  if (reach.has(file)) return;
+  reach.add(file);
+  for (const m of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+    const spec = m[1] ?? m[2] ?? m[3];
+    if (!spec?.startsWith('.')) continue;
+    const target = resolveRel(file, spec);
+    if (target) reachWalk(target);
+  }
+};
+if (existsSync(sharedApp)) reachWalk(sharedApp);
+ok(!reach.has(join(src, 'App.tsx')), 'the shared entry (SharedApp) must not reach App.tsx');
+const mainText = readFileSync(join(src, 'main.tsx'), 'utf8');
+ok(!/^\s*import\s[^;]*from\s*['"]\.\/App['"]/m.test(mainText), 'main.tsx must not import ./App statically');
+ok(/import\(\s*['"]\.\/views\/SharedApp['"]\s*\)/.test(mainText), 'main.tsx must load SharedApp with a dynamic import');
+ok(mainText.indexOf('setReadOnlyMode()') >= 0 && mainText.indexOf('setReadOnlyMode()') < mainText.indexOf("import('./views/SharedApp')"), 'main.tsx must call setReadOnlyMode() before loading SharedApp');
+
+// ---- 6. mutation controls are under a read-only guard ----
+// A control passes when its own line, or any enclosing line (walking up by indentation), holds a read-only condition.
+const MUTATION_IDS = ['tl-add', 'tl-report-open', 'tl-share-open', 'tl-hide', 'tl-unhide', 'tl-delete', 'tl-edit-save', 'tl-time-save', 'tl-attach', 'tl-cover-set', 'tl-detach', 'tl-ai-run', 'tl-attended', 'tl-skipped'];
+const GUARD = /!readOnly|!imported|\beditable\b/;
+for (const f of ['views/TimelineView.tsx', 'views/TimelineDetail.tsx']) {
+  const lines = readFileSync(join(src, f), 'utf8').split('\n');
+  lines.forEach((line, i) => {
+    for (const id of MUTATION_IDS) {
+      if (!line.includes(`data-testid="${id}"`)) continue;
+      const indent = (l) => l.match(/^\s*/)[0].length;
+      let guarded = GUARD.test(line);
+      let want = indent(line);
+      for (let j = i - 1; j >= 0 && !guarded && want > 0; j--) {
+        if (!lines[j].trim() || indent(lines[j]) >= want) continue;
+        want = indent(lines[j]);
+        if (GUARD.test(lines[j])) guarded = true;
+      }
+      ok(guarded, `${f}:${i + 1}: mutation control ${id} is not under a !readOnly / !imported / editable guard`);
+    }
+  });
 }
 
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }

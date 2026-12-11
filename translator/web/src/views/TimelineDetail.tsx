@@ -26,6 +26,8 @@ import { dayKey, fmtDay, fmtTime } from '../lib/timeline/time';
 import { groupIndex, photoGroups } from '../lib/timeline/photoGroups';
 import { isOpKind, type TimelineItem } from '../lib/timeline/types';
 import { iconEl } from '../ui/icons';
+import type { SharedTimeline } from '../lib/shareSync/readonlySource';
+import { SharedExtras } from './SharedExtras';
 import { OpDetail } from './TimelineOps';
 import { MakeSummary } from './TimelineSummary';
 import { ConvBody } from './TimelineConv';
@@ -37,6 +39,8 @@ interface Props {
   data: TimelineData | null;
   readOnly: boolean;
   photos?: Record<string, string>;
+  /** 閲覧専用の共有 (データは投影から。端末内の記録は使わない)。 */
+  shared?: SharedTimeline;
   day: string;
   adding: boolean;
   jst: boolean;
@@ -115,7 +119,7 @@ function AddHere({ day, onClose, onChanged }: Props) {
   );
 }
 
-function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged, onOpen }: Props & { item: TimelineItem }) {
+function ItemDetail({ item, all, data, readOnly, photos, shared, jst, onClose, onChanged, onOpen }: Props & { item: TimelineItem }) {
   const showToast = useToast();
   const entry = data?.entries.get(item.refs.find((r) => r.type === 'entry')?.id ?? '');
   const editable = !readOnly && !!entry && item.kind !== 'stay';
@@ -126,7 +130,15 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
   const [ai, setAi] = useState<{ busy: boolean; draft?: Draft; err?: string }>({ busy: false });
   const full = data?.blobs.get(item.id)?.full;
   const bigUrl = useObjectUrl(full);
-  const big = photos?.[item.id] ?? bigUrl;
+  const [sharedBig, setSharedBig] = useState<string>();
+  useEffect(() => {
+    const h = shared?.photoHashOf.get(item.id);
+    if (!shared || !h) return;
+    let dead = false;
+    shared.resolver.resolve(h).then((u) => { if (!dead) setSharedBig(u); }, () => undefined);
+    return () => { dead = true; };
+  }, [shared, item.id]);
+  const big = photos?.[item.id] ?? sharedBig ?? bigUrl;
   const sessions = all.filter((i) => i.kind === 'session' && !i.hidden && dayKey(i.start) === dayKey(item.start));
   const group = useMemo(() => {
     const gs = photoGroups(all);
@@ -135,7 +147,8 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
   const inGroup = new Set(group?.members.map((m) => m.id));
   const kids = item.attachments.map((a) => all.find((i) => i.id === a)).filter((x): x is TimelineItem => !!x && !inGroup.has(x.id));
   const loose = !['session', 'stay', 'move'].includes(item.kind);
-  const photoSrc = (id: string) => (photos?.[id] ? { url: photos[id] } : data?.blobs.get(id) ? { blob: data.blobs.get(id)!.thumb, small: data.blobs.get(id)!.thumb !== data.blobs.get(id)!.full, full: data.blobs.get(id)!.full } : undefined);
+  const photoSrc = (id: string) => { const h = shared?.photoHashOf.get(id); return h && shared ? { resolve: () => shared.resolver.resolve(h) } : photoSrcLocal(id); };
+  const photoSrcLocal = (id: string) => (photos?.[id] ? { url: photos[id] } : data?.blobs.get(id) ? { blob: data.blobs.get(id)!.thumb, small: data.blobs.get(id)!.thumb !== data.blobs.get(id)!.full, full: data.blobs.get(id)!.full } : undefined);
   const s = item.session;
   const mapTarget = readOnly ? null : mapTargetOf(item, Date.now());
   const ownTarget = readOnly ? null : ownTargetOf(item, Date.now());
@@ -184,7 +197,6 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
       {item.edited && <Text size="sm" color="secondary">時刻は手で直しています</Text>}
       {item.status === 'inferred' && <Text size="sm" color="secondary" textWrap="pretty">位置の記録がないため、写真などの撮影場所から推定した滞在です。</Text>}
       {item.hidden && <Text size="sm" color="secondary">この項目は非表示です。書き出しにも含まれません。</Text>}
-      {ov?.shareHidden && !item.hidden && <Text size="sm" color="secondary">次に発行する共有リンクには、この項目を入れません (このスマホの表示は変わりません)。</Text>}
 
       {big && <ZoomImage className="tl-big" src={big} alt={`${fmtTime(item.start)} の写真`} testId="tl-photo-big" />}
 
@@ -208,7 +220,8 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
       {!readOnly && data && (item.kind === 'conv' || item.kind === 'translate') && (
         <ConvBody convIds={item.kind === 'conv' ? item.refs.filter((r) => r.type === 'conv').map((r) => r.id) : ((item.ops?.[0]?.data as { convIds?: string[] } | undefined)?.convIds ?? [])} convs={data.convs} />
       )}
-      {item.ops && <OpDetail item={item} onOpen={onOpen} onChanged={onChanged} photoOf={photoSrc} atOf={(id) => data?.entries.get(id.replace(/^entry:/, ''))?.at} />}
+      {readOnly && shared && <SharedExtras item={item} shared={shared} />}
+      {item.ops && (!readOnly || !shared) && <OpDetail item={item} onOpen={onOpen} onChanged={onChanged} photoOf={photoSrc} atOf={(id) => data?.entries.get(id.replace(/^entry:/, ''))?.at} />}
 
       {item.kind === 'session' && !readOnly && (
         <section className="tl-section" aria-label="AI による要約" data-testid="tl-ai">
@@ -306,9 +319,6 @@ function ItemDetail({ item, all, data, readOnly, photos, jst, onClose, onChanged
           {item.hidden
             ? <Button label="表示に戻す" icon={iconEl('eye')} onClick={() => void run(() => patchOverride(item.id, { hidden: false }), '表示に戻しました')} data-testid="tl-unhide" />
             : <Button label="非表示" icon={iconEl('eyeOff')} onClick={() => void run(() => patchOverride(item.id, { hidden: true }), '非表示にしました', true)} data-testid="tl-hide" />}
-          {ov?.shareHidden
-            ? <Button label="共有に出す" icon={iconEl('link')} onClick={() => void run(() => patchOverride(item.id, { shareHidden: false }), '次の共有リンクから、この項目が出るようにしました')} data-testid="tl-share-unhide" />
-            : <Button label="共有に出さない" icon={iconEl('link')} onClick={() => void run(() => patchOverride(item.id, { shareHidden: true }), '次の共有リンクには、この項目を入れません')} data-testid="tl-share-hide" />}
           {(canDelete(item) || item.refs[0]?.type === 'manual') && <Button label="削除" icon={iconEl('trash')} variant="destructive" onClick={() => setConfirmDelete(true)} data-testid="tl-delete" />}
         </div>
       )}

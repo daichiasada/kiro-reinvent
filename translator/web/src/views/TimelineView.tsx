@@ -23,6 +23,8 @@ import { DayTabs } from '../ui/DayTabs';
 import { RecordSwitch } from '../ui/RecordSwitch';
 import { iconEl } from '../ui/icons';
 import { PhotoGalleryProvider } from '../ui/ZoomFrame';
+import { makeShim } from './sharedShim';
+import type { SharedTimeline } from '../lib/shareSync/readonlySource';
 import { TimelineDetail } from './TimelineDetail';
 import { TimelineExport } from './TimelineExport';
 import { TimelineReport } from './TimelineReport';
@@ -49,11 +51,12 @@ const FILTERS: { id: Filter; label: string; kinds: TimelineKind[] }[] = [
 ];
 
 /** タイムライン: when, where and what, per day, built from memos, photos, stamps and (optionally) the location log. */
-export function TimelineView() {
-  const [data, setData] = useState<TimelineData | null>(null);
+export function TimelineView({ shared }: { shared?: SharedTimeline } = {}) {
+  // 共有の閲覧専用表示: データは共有の投影から来る。端末内の保存先 (loadTimeline) は読まない。
+  const [data, setData] = useState<TimelineData | null>(() => (shared ? makeShim(shared) : null));
   const [error, setError] = useState<string | null>(null);
   const [imported, setImported] = useState<{ items: TimelineItem[]; photos: Record<string, string> } | null>(null);
-  const [requested] = useState(() => takeTimelineRequest());
+  const [requested] = useState(() => (shared ? null : takeTimelineRequest()));
   const [place, setPlace] = useState<string | null>(requested?.placeId ?? null);
   // With a place filter the list spans all days (grouped by day); the chip next to it can limit it to the selected day.
   const [allDays, setAllDays] = useState(true);
@@ -63,7 +66,7 @@ export function TimelineView() {
   const [focusId, setFocusId] = useState<string | null>(requested?.itemId ?? null);
   const [jst, setJst] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
-  const [showOps, setShowOps] = useState(showOpsPref);
+  const [showOps, setShowOps] = useState(!shared && showOpsPref);
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -73,14 +76,16 @@ export function TimelineView() {
   const showToast = useToast();
   const desktop = useDesktop();
 
+  const readOnly = !!imported || !!shared;
   const reload = useCallback(async () => {
+    if (shared) return;
     try {
       setData(await loadTimeline());
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
     }
-  }, []);
+  }, [shared]);
   useEffect(() => void reload(), [reload]);
 
   const all = imported ? imported.items : data?.items;
@@ -101,10 +106,11 @@ export function TimelineView() {
   }, [all, day, days, place]);
 
   const photoOf = useCallback((id: string): PhotoSource | undefined => {
+    if (shared) { const h = shared.photoHashOf.get(id); return h ? { resolve: () => shared.resolver.resolve(h) } : undefined; }
     if (imported) return imported.photos[id] ? { url: imported.photos[id] } : undefined;
     const b = data?.blobs.get(id);
     return b ? { blob: b.thumb, small: b.thumb !== b.full, full: b.full } : undefined;
-  }, [data, imported]);
+  }, [data, imported, shared]);
 
   const convTitled = (it: TimelineItem) => !!data?.convs.get(it.refs.find((r) => r.type === 'conv')?.id ?? '')?.title;
   const spanDays = !!place && allDays;
@@ -176,7 +182,7 @@ export function TimelineView() {
   // Row cover: a burst row shows its cover photo; every other row shows its own photo.
   const burstOf = (it: TimelineItem) => { const g = groups.get(it.id); return g && g.key.startsWith('burst:') && filter !== 'photo' ? g : undefined; };
   const open = all?.find((i) => i.id === openId) ?? null;
-  const gapsToday = imported || spanDays ? [] : (data?.gaps ?? []).filter((g) => dayKey(g.start) === day && g.end - g.start >= 30 * 60_000);
+  const gapsToday = readOnly || spanDays ? [] : (data?.gaps ?? []).filter((g) => dayKey(g.start) === day && g.end - g.start >= 30 * 60_000);
 
   if (error) return <div className="timeline"><Banner status="error" title="タイムラインを読み込めませんでした" description={error} collapsible={false} /><Button label="再読み込み" onClick={() => void reload()} /></div>;
   if (!all) return <p className="empty"><Spinner label="読み込み中" /></p>;
@@ -186,8 +192,9 @@ export function TimelineView() {
     <TimelineDetail
       item={open}
       all={all}
-      data={imported ? null : data}
-      readOnly={!!imported}
+      data={readOnly ? null : data}
+      readOnly={readOnly}
+      shared={shared}
       photos={imported?.photos}
       day={day}
       adding={adding}
@@ -232,16 +239,16 @@ export function TimelineView() {
           <ToggleButton label="ラスベガス時間" isPressed={!jst} onPressedChange={() => setJst(false)} data-testid="tl-tz-la" />
           <ToggleButton label="日本時間も表示" isPressed={jst} onPressedChange={() => setJst(true)} data-testid="tl-tz-both" />
         </div>
-        {!imported && <Button label="報告書を作る" icon={iconEl('sparkles')} variant="primary" onClick={() => setReportOpen(true)} data-testid="tl-report-open" />}
-        <Button label="書き出し・共有" icon={iconEl('share')} onClick={() => setExportOpen(true)} data-testid="tl-export-open" />
-        {!imported && <Button label="共有リンク" icon={iconEl('link')} onClick={() => setShareOpen(true)} data-testid="tl-share-open" />}
-        {!imported && <Button label="ここにいた" icon={iconEl('plus')} onClick={() => setAdding(true)} data-testid="tl-add" />}
+        {!readOnly && <Button label="報告書を作る" icon={iconEl('sparkles')} variant="primary" onClick={() => setReportOpen(true)} data-testid="tl-report-open" />}
+        {!shared && <Button label="書き出し・共有" icon={iconEl('share')} onClick={() => setExportOpen(true)} data-testid="tl-export-open" />}
+        {!readOnly && <Button label="共有リンク" icon={iconEl('link')} onClick={() => setShareOpen(true)} data-testid="tl-share-open" />}
+        {!readOnly && <Button label="ここにいた" icon={iconEl('plus')} onClick={() => setAdding(true)} data-testid="tl-add" />}
         {imported && <Button label="閉じる" icon={iconEl('close')} onClick={() => { setImported(null); setDay(''); }} data-testid="tl-imported-close" />}
-        {!imported && <ToggleButton label="操作の記録を表示" icon={iconEl('history')} isPressed={showOps} onPressedChange={(v) => { setShowOps(v); setShowOpsPref(v); if (!v && FILTERS.find((f) => f.id === filter)!.kinds.some(isOpKind)) setFilter('all'); }} data-testid="tl-show-ops" />}
-        {hiddenCount > 0 && <ToggleButton label={`非表示 ${hiddenCount} 件を表示`} isPressed={showHidden} onPressedChange={setShowHidden} data-testid="tl-show-hidden" />}
+        {!readOnly && <ToggleButton label="操作の記録を表示" icon={iconEl('history')} isPressed={showOps} onPressedChange={(v) => { setShowOps(v); setShowOpsPref(v); if (!v && FILTERS.find((f) => f.id === filter)!.kinds.some(isOpKind)) setFilter('all'); }} data-testid="tl-show-ops" />}
+        {!shared && hiddenCount > 0 && <ToggleButton label={`非表示 ${hiddenCount} 件を表示`} isPressed={showHidden} onPressedChange={setShowHidden} data-testid="tl-show-hidden" />}
       </div>
-      {!imported && data && <SummaryBatch items={batchItems} data={data} scope={spanDays ? `${placeById(place!)?.name ?? place} の全期間` : fmtDay(day)} onChanged={reload} />}
-      {!imported && <RecordSwitch />}
+      {!readOnly && data && <SummaryBatch items={batchItems} data={data} scope={spanDays ? `${placeById(place!)?.name ?? place} の全期間` : fmtDay(day)} onChanged={reload} />}
+      {!readOnly && <RecordSwitch />}
 
       {shown.length === 0 && (
         <div className="empty-note" data-testid="tl-empty">
@@ -292,7 +299,7 @@ export function TimelineView() {
                         {item.hidden && <Text size="sm" color="secondary">非表示</Text>}
                       </span>
                       <Text weight="semibold" textWrap="pretty" className="tl-title" data-testid={item.kind === 'conv' && convTitled(item) ? 'tl-summary' : undefined}>{item.title}</Text>
-                      {item.kind === 'conv' && !imported && data && !convTitled(item) && <Text size="sm" color="secondary" className="tl-summary-none" data-testid="tl-summary-none">要約なし</Text>}
+                      {item.kind === 'conv' && !readOnly && data && !convTitled(item) && <Text size="sm" color="secondary" className="tl-summary-none" data-testid="tl-summary-none">要約なし</Text>}
                       {item.kind === 'captions' && data?.excerpts.get(item.id) && <Text size="sm" color="secondary" className="tl-summary-clamp" data-testid="tl-excerpt">{data.excerpts.get(item.id)}</Text>}
                       {item.kind === 'captions' && data?.summaries.get(item.id) && <Text size="sm" textWrap="pretty" className="tl-summary-clamp" data-testid="tl-summary">{data.summaries.get(item.id)}</Text>}
                       {item.linked && <Text size="sm" color="secondary" textWrap="pretty" data-testid="tl-linked">{`セッション: ${item.linked.session.titleJa ?? item.linked.session.title}${item.linked.guess ? ' (推定)' : ''}`}</Text>}
@@ -343,7 +350,7 @@ export function TimelineView() {
                   </div>
                 )}
               </div>
-              {item.needsConfirm && !imported && (
+              {item.needsConfirm && !readOnly && (
                 <div className="tl-ask" data-testid="tl-confirm">
                   <Text size="sm" weight="semibold">参加しましたか?</Text>
                   <div className="chips">
@@ -366,18 +373,18 @@ export function TimelineView() {
       )}
 
       {!desktop && detail}
-      {!imported && (
+      {!readOnly && (
         <TimelineReport isOpen={reportOpen} onOpenChange={setReportOpen} items={all} data={data} days={[...new Set(all.filter((i) => !i.hidden).map((i) => dayKey(i.start)))].sort()} />
       )}
-      {!imported && data && <TimelineShare isOpen={shareOpen} onOpenChange={setShareOpen} items={all} overrides={data.overrides} data={data} onChanged={reload} />}
-      <TimelineExport
+      {!readOnly && data && <TimelineShare isOpen={shareOpen} onOpenChange={setShareOpen} items={all} overrides={data.overrides} data={data} onChanged={reload} />}
+      {!shared && <TimelineExport
         isOpen={exportOpen}
         onOpenChange={setExportOpen}
         items={all}
         data={imported ? null : data}
         importedPhotos={imported?.photos}
         onImport={(items: ExportItem[], photos: Record<string, string>) => { setImported({ items: importedToTimeline(items), photos }); setDay(''); setFilter('all'); }}
-      />
+      />}
     </div>
   );
   if (!desktop) return list;

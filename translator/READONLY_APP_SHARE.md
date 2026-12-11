@@ -1,6 +1,6 @@
 # アプリ内の閲覧専用共有の設計判断
 
-> **状態**: フェーズ 1-2 (データ源と変更ガード、チェック) まで実装済み。画面の組み込み (SharedApp、TimelineView の `shared` 対応) は次の作業。デプロイと実機の確認はまだ。
+> **状態**: フェーズ 1-3 (データ源、変更ガード、パスコードだけの入口、閲覧専用のタイムライン画面) まで実装済み。`/ref/` の廃止 (FEAT-004) は次の作業。デプロイと実機の確認はまだ。
 
 ## 目的
 
@@ -44,6 +44,23 @@
 | `web/scripts/readonly-source-check.mjs` | `ref-viewer-check.mjs` を置き換え |
 | `web/scripts/readonly-guard-check.mjs` | 新規。ガードの検査 |
 | `web/package.json` | `build` の検査列と `check:*` を更新 |
+
+## 触れたメインアプリのファイル (フェーズ 3)
+
+| ファイル | 変更 |
+|---|---|
+| `web/src/main.tsx` | `#/shared/<uuid>` なら `setReadOnlyMode()` の後に `SharedApp` だけを動的 import (Amplify、設定、`App.tsx` は経路に入れない)。`/ref/#<uuid>` は付け替え。共有に入る、出る、別の共有に移るときは `location.reload()`。通常の `App` も動的 import に変更 |
+| `web/src/views/SharedApp.tsx` | 新規。パスコード画面、`loadShared`、ReadOnly の帯、`<TimelineView shared>` |
+| `web/src/views/SharedExtras.tsx` | 新規。詳細に出す字幕の要約、会話の履歴、字幕の全文 (厳密な import 検査の対象) |
+| `web/src/views/sharedShim.ts` | 新規。共有の投影を `TimelineData` の形にする (記録は空) |
+| `web/src/views/TimelineView.tsx` | 任意の `shared` prop。`!imported` の判定を `readOnly` に置き換え。共有では `loadTimeline`、`takeTimelineRequest`、書き出し、非表示の表示切替を使わない |
+| `web/src/views/TimelineDetail.tsx` | `shared` prop。共有では `SharedExtras` を出し `OpDetail` を出さない。`shareHidden` の注記とボタン (共有に出す/出さない) を削除 (D8) |
+| `web/src/views/TimelineParts.tsx` | `PhotoSource.resolve`。`Photo` は近くに来たとき、`ZoomPhoto` は拡大するときに取得。Blob の経路は変えていない |
+| `web/src/lib/shareSync/readonlySource.ts` | `SharedTimeline` 型を追加 |
+| `web/scripts/readonly-guard-check.mjs` | 共有の入口が `App.tsx` に届かないこと、変更用の操作 (`data-testid`) が読み取り専用の条件の下にあることの検査を追加 |
+| `qa/tests/ja.readonlyapp.spec.ts` | 新規。未実行 (サンドボックスに Playwright がない) |
+
+import 時の副作用の確認: `SharedApp` から届く 98 ファイルの最上位に、IndexedDB を開く、localStorage に書く、ネットワークや Cognito を呼ぶ処理はない (関数の中にだけある)。
 
 通常のアプリでは旗が立たないので、ガードは何もしない。フェーズが進むたびにこの表を更新する。
 

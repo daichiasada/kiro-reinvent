@@ -139,6 +139,9 @@ async function readDays(api: SharedApi, loaded: Loaded): Promise<SharedData> {
   return out;
 }
 
+/** 閲覧専用のタイムライン画面に渡すもの: 読み込んだ共有と、写真の取得役。 */
+export type SharedTimeline = SharedData & { resolver: PhotoResolver };
+
 export interface PhotoResolver { resolve(hash: string): Promise<string>; dispose(): void }
 interface ResolverEnv { fetchFn?: FetchFn; createUrl?: (b: Blob) => string; revokeUrl?: (u: string) => void }
 
