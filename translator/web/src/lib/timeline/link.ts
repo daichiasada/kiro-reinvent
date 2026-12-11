@@ -8,8 +8,8 @@ import type { TimelineItem } from './types';
  * the other axis through sessionStorage and is read once on mount, like the floor request in lib/events.ts.
  */
 
-/** How far back the map can replay (same value as DAY_MS in lib/team.ts, which is not imported here so this file stays testable in node). */
-export const MAP_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** How far back the map can replay (same 30-day value as the team retention in lib/team.ts, which is not imported here so this file stays testable in node). */
+export const MAP_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 /** Margin so an item right at the edge is still inside the data the map loads a moment later. */
 export const MAP_WINDOW_MARGIN_MS = 5 * 60 * 1000;
 

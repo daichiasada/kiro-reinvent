@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { checkLayout, goTab, shot } from './helpers';
 
-// US289-US293: Issue #37 Phase D. 位置の記録を、24時間より前の日でも後から確認できる (自分の端末に保存した記録だけ。チームの共有は24時間のまま)。
+// US289-US293: Issue #37 Phase D. 位置の記録を、24時間より前の日でも後から確認できる (自分の端末に保存した記録だけ。チームの共有は30日間)。
 // Local fixes are written straight into IndexedDB like ja.photomap.spec.ts. The map needs WebGL (SwiftShader).
 test.use({ launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } });
 
@@ -23,8 +23,10 @@ const mdLabel = (key: string) => { const [, m, d] = key.split('-').map(Number); 
 
 const OLD = noon(4); // more than 3 days ago
 const OTHER = noon(9);
+const ANCIENT = noon(40); // older than the team map's 30-day window: the timeline links to 自分の記録
 const OLD_KEY = laKey(OLD);
 const OTHER_KEY = laKey(OTHER);
+const ANCIENT_KEY = laKey(ANCIENT);
 const EMPTY_KEY = laKey(noon(6));
 type Own = { ready: boolean; day: string; points: number; line: boolean; selectedTs: number | null; days: string[] };
 const own = (page: Page) => page.evaluate(() => (window as unknown as { __ownTrack?: Own }).__ownTrack ?? null);
@@ -38,7 +40,7 @@ async function seed(page: Page, pc: boolean) {
   await page.goto('/?qa=1');
   await openApp(page, pc, 'timeline');
   await expect(page.getByTestId('timeline')).toBeVisible();
-  await page.evaluate(async ({ old, other, v, f }) => {
+  await page.evaluate(async ({ old, other, ancient, v, f }) => {
     const open = (name: string) => new Promise<IDBDatabase>((res, rej) => { const q = indexedDB.open(name); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
     const put = (db: IDBDatabase, store: string, rows: unknown[]) => new Promise<void>((res, rej) => {
       const tx = db.transaction(store, 'readwrite');
@@ -50,15 +52,22 @@ async function seed(page: Page, pc: boolean) {
     const fixes: object[] = [];
     for (let i = 0; i < 12; i++) fixes.push({ ts: old + i * 5 * MIN, ...(i < 8 ? v : f) });
     for (let i = 0; i < 6; i++) fixes.push({ ts: other + i * 5 * MIN, ...v });
+    for (let i = 0; i < 6; i++) fixes.push({ ts: ancient + i * 5 * MIN, ...v });
     fixes.push({ ts: Math.floor(Date.now() / MIN) * MIN, ...v });
     const tl = await open('retranslate-timeline');
     await put(tl, 'fixes', fixes);
     tl.close();
     const main = await open('retranslate');
-    await put(main, 'reports', [{ id: 'qa-lh-r', title: 'qa-lh', createdAt: old, updatedAt: old }]);
-    await put(main, 'entries', [{ id: 'qa-lh-e', reportId: 'qa-lh-r', at: old + 10 * MIN, kind: 'text', text: 'QA-OLD-MEMO' }]);
+    await put(main, 'reports', [
+      { id: 'qa-lh-r', title: 'qa-lh', createdAt: old, updatedAt: old },
+      { id: 'qa-lh-ancient-r', title: 'qa-lh-ancient', createdAt: ancient, updatedAt: ancient },
+    ]);
+    await put(main, 'entries', [
+      { id: 'qa-lh-e', reportId: 'qa-lh-r', at: old + 10 * MIN, kind: 'text', text: 'QA-OLD-MEMO' },
+      { id: 'qa-lh-ancient-e', reportId: 'qa-lh-ancient-r', at: ancient + 10 * MIN, kind: 'text', text: 'QA-ANCIENT-MEMO' },
+    ]);
     main.close();
-  }, { old: OLD, other: OTHER, v: VENETIAN, f: FORUM });
+  }, { old: OLD, other: OTHER, ancient: ANCIENT, v: VENETIAN, f: FORUM });
   await page.reload();
 }
 
@@ -120,28 +129,29 @@ function suite(pc: boolean) {
     await expect.poll(() => own(page).then((o) => o?.points)).toBe(12);
   });
 
-  test('US292 24時間より前のタイムライン項目から「自分の記録」のその日その時刻が開く', async ({ page }) => {
+  test('US292 30日より前のタイムライン項目から「自分の記録」のその日その時刻が開く', async ({ page }) => {
     await seed(page, pc);
     await openApp(page, pc, 'timeline');
-    await page.getByRole('tab', { name: new RegExp(`^${mdLabel(OLD_KEY)}`) }).click();
-    await page.getByTestId('tl-item').filter({ hasText: 'QA-OLD-MEMO' }).first().getByRole('button').first().click();
+    await page.getByRole('tab', { name: new RegExp(`^${mdLabel(ANCIENT_KEY)}`) }).click();
+    await page.getByTestId('tl-item').filter({ hasText: 'QA-ANCIENT-MEMO' }).first().getByRole('button').first().click();
     await expect(page.getByTestId('tl-own-link')).toBeVisible();
     await page.getByTestId('tl-open-own').click();
     await expect(page.getByTestId('own-history')).toBeVisible();
     await page.waitForFunction(() => (window as unknown as { __ownTrack?: Own }).__ownTrack?.ready === true, undefined, { timeout: 30_000 });
-    await expect(page.getByTestId('own-date')).toHaveValue(OLD_KEY);
-    await expect.poll(() => own(page).then((o) => o?.points)).toBe(12);
-    expect((await own(page))!.selectedTs).toBe(OLD + 10 * 60_000); // the fix at the memo time
+    await expect(page.getByTestId('own-date')).toHaveValue(ANCIENT_KEY);
+    await expect.poll(() => own(page).then((o) => o?.points)).toBe(6);
+    expect((await own(page))!.selectedTs).toBe(ANCIENT + 10 * 60_000); // the fix at the memo time
     await expect(page.getByTestId('tl-detail')).toHaveCount(0);
   });
 
-  test('US293 チームの地図 (24時間の再生とチームパネル) は今までどおり', async ({ page }) => {
+  test('US293 チームの地図 (30日間の再生とチームパネル) は今までどおり', async ({ page }) => {
     await seed(page, pc);
     await openOwn(page, pc);
     await page.getByTestId('map-mode-map').click();
     await expect(page.getByTestId('map')).toBeVisible();
     await expect(page.getByTestId('team-handle')).toBeVisible();
     await expect(page.getByTestId('map-play')).toBeVisible();
+    await expect(page.getByRole('button', { name: '30日間を再生' })).toBeVisible();
     await expect(page.getByTestId('own-history')).toHaveCount(0);
     expect(await own(page)).toBeNull();
   });

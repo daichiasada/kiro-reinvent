@@ -186,7 +186,7 @@ function ItemDetail({ item, all, data, readOnly, photos, shared, jst, onClose, o
       {mapTarget && (
         <div className="tl-maplink" data-testid="tl-map-link">
           <Button label={mapTarget.at !== undefined ? '地図で見る (この時刻)' : '地図で見る'} icon={iconEl('map')} onClick={() => { openMapAt(mapTarget); onClose(); }} data-testid="tl-open-map" />
-          {mapTarget.at === undefined && <Text size="sm" color="secondary" textWrap="pretty">地図は24時間分の位置しか残らないため、場所だけを表示します。</Text>}
+          {mapTarget.at === undefined && <Text size="sm" color="secondary" textWrap="pretty">地図は30日間分の位置しか残らないため、場所だけを表示します。</Text>}
         </div>
       )}
       {ownTarget && (

@@ -170,7 +170,8 @@ export class TranslatorStack extends Stack {
     // ---------- Team location sharing ----------
     // pk = Cognito identity ID (owner), sk = "pos#<ts>" | "PROFILE".
     // GSI "byTime" (g, ts) lets every member read the whole team in one Query.
-    // Position items expire after 24 h via TTL (the client also hides anything older).
+    // Position items expire via TTL using the client-written `expiresAt` (the client also hides
+    // anything older than its 30-day retention window). The attribute itself is unchanged.
     const locationTable = new dynamodb.TableV2(this, 'LocationTable', {
       partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },

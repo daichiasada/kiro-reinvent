@@ -64,11 +64,11 @@ function Dot({ name, color, size = 'md', me = false }: { name: string; color: st
   return <span className={`dot ${size} ${me ? 'me' : ''}`} style={{ background: color }} aria-hidden="true">{initial(name)}</span>;
 }
 
-/** Team map: live positions, 24 h trails/replay, and floor-map check-ins. */
+/** Team map: live positions, 30-day trails/replay, and floor-map check-ins. */
 export function MapView() {
   // The イベント tab can open a venue's floor maps directly.
   const [requested] = useState(() => takeFloorRequest());
-  // The タイムライン tab can open the map at a place (and the time of an item, within the 24 h replay window).
+  // The タイムライン tab can open the map at a place (and the time of an item, within the 30-day replay window).
   const [fromTimeline, setFromTimeline] = useState(() => takeMapRequest());
   // Old timeline items open 自分の記録 (the owner's own local history) for that day.
   const [ownReq] = useState(() => takeOwnRequest());
@@ -138,7 +138,7 @@ export function MapView() {
   const start = now - DAY_MS;
   useEffect(() => {
     if (!playing) return;
-    const step = DAY_MS / 240; // 24 h in 24 s
+    const step = DAY_MS / 240; // 30 days in 24 s (240 ticks x 100 ms)
     const timer = setInterval(() => {
       setT((cur) => {
         const next = (cur ?? start) + step;
@@ -187,7 +187,7 @@ export function MapView() {
         <div className="map-note inline" data-testid="map-from-timeline">
           <Banner status="info" collapsible={false}
             title={`タイムラインから: ${placeById(fromTimeline.place)?.name ?? fromTimeline.place}`}
-            description={fromTimeline.at !== undefined ? `${new Date(fromTimeline.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })} の時点の位置を表示しています。` : '地図は24時間分の位置しか残らないため、場所だけを表示しています。'}
+            description={fromTimeline.at !== undefined ? `${new Date(fromTimeline.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })} の時点の位置を表示しています。` : '地図は30日間分の位置しか残らないため、場所だけを表示しています。'}
             isDismissable onDismiss={() => setFromTimeline(null)} dismissLabel="閉じる" />
         </div>
       )}
@@ -410,7 +410,7 @@ function TimeBar(props: { start: number; now: number; t: number | null; playing:
   const label = props.t === null ? 'LIVE' : new Date(v).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
   return (
     <div className="timebar">
-      <IconButton icon={iconEl(props.playing ? 'pause' : 'play')} label={props.playing ? '一時停止' : '24時間を再生'} onClick={props.onPlay} data-testid="map-play" />
+      <IconButton icon={iconEl(props.playing ? 'pause' : 'play')} label={props.playing ? '一時停止' : '30日間を再生'} onClick={props.onPlay} data-testid="map-play" />
       <input type="range" min={props.start} max={props.now} step={60_000} value={v} aria-label="表示する時刻"
         onChange={(e) => props.onChange(Number(e.target.value))} />
       <Button label={label} variant={props.t === null ? 'primary' : 'secondary'} onClick={() => props.onChange(props.now)} aria-label="現在に戻る" data-testid="map-live" />
@@ -444,7 +444,7 @@ function TeamPanel(props: {
     if (value.trim() && value.trim() !== myName) props.onRenamed(await saveProfile(value));
   };
   const wipe = async () => {
-    if (!confirm('自分の位置履歴 (24時間分) をすべて削除しますか?')) return;
+    if (!confirm('自分の位置履歴 (30日間分) をすべて削除しますか?')) return;
     await deleteMyHistory();
     props.onDeleted();
   };
@@ -472,7 +472,7 @@ function TeamPanel(props: {
             <IconButton icon={iconEl('trash')} label="自分の履歴を削除" variant="ghost" onClick={wipe} data-testid="map-wipe" />
           </div>
           {geo.error && <Banner status="error" title="位置を取得できません" description={geo.error} collapsible={false} />}
-          <Text as="p" size="xsm" color="secondary" textWrap="pretty">位置はこのアプリのメンバーだけに共有され、24時間で消えます。アプリを開いている間だけ更新されます。</Text>
+          <Text as="p" size="xsm" color="secondary" textWrap="pretty">位置はこのアプリのメンバーだけに共有され、30日間で消えます。アプリを開いている間だけ更新されます。</Text>
 
           <SegmentedControl label="パネルの表示" layout="fill" value={tab} onChange={(v) => setTab(v as 'members' | 'history')}>
             <SegmentedControlItem value="members" label="メンバー" icon={iconEl('users', 16)} data-testid="team-tab-members" />
@@ -505,7 +505,7 @@ function TeamPanel(props: {
               </List>
             )
           ) : hist.length === 0 ? (
-            <p className="empty-line">24時間以内の移動はまだありません</p>
+            <p className="empty-line">30日間以内の移動はまだありません</p>
           ) : (
             <ul className="history" aria-label="移動履歴">
               {hist.map((h, i) => (

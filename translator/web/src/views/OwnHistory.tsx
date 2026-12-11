@@ -17,7 +17,7 @@ type FC = Extract<Parameters<maplibregl.GeoJSONSource['setData']>[0], { type: 'F
 
 /**
  * 自分の記録: the owner's own location samples (lib/timeline/locLog.ts, IndexedDB on this device) for any past day.
- * Nothing is uploaded and nothing here touches the shared team table or its 24 h window.
+ * Nothing is uploaded and nothing here touches the shared team table or its 30-day window.
  */
 export function OwnHistory(props: { initial: { day: string; at?: number } | null; tokenColor: (name: string) => string }) {
   const [fixes, setFixes] = useState<Fix[] | null>(null);
@@ -116,7 +116,7 @@ export function OwnHistory(props: { initial: { day: string; at?: number } | null
           {f ? `${fmtTime(f.ts)}${place ? ` ${place}` : ''} (${cur + 1}/${dayFixes.length}点)` : '記録なし'}
         </Text>
       </div>
-      <Text size="xsm" color="secondary" textWrap="pretty" className="own-note">この画面の位置はこの端末だけに保存された自分の記録です。どこにも送られません。チームの位置共有は24時間で消えます。</Text>
+      <Text size="xsm" color="secondary" textWrap="pretty" className="own-note">この画面の位置はこの端末だけに保存された自分の記録です。どこにも送られません。チームの位置共有は30日間で消えます。</Text>
     </div>
   );
 }
