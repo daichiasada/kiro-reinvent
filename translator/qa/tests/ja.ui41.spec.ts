@@ -75,11 +75,20 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
       await expect(run.getByTestId('tl-op-line')).toHaveCount(30);
       await expect(run.locator('.zoom-hit .zoom-badge')).toHaveCount(0);
       const [pb, sb] = await page.evaluate(([a, b]) => [a, b].map((id) => { const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }), ['tl-op-photos', 'tl-op-text']);
-      expect(pb.y + pb.height).toBeLessThanOrEqual(sb.y + 1);
-      expect(Math.abs((pb.x + pb.width / 2) - (sb.x + sb.width / 2))).toBeLessThanOrEqual(2);
+      const runWidth = (await run.boundingBox())!.width;
+      if (runWidth >= 768) {
+        // Wide container (48rem): photo on the left, lines on the right, same top, no horizontal overflow.
+        expect(pb.x + pb.width).toBeLessThanOrEqual(sb.x + 1);
+        expect(Math.abs(pb.y - sb.y)).toBeLessThanOrEqual(2);
+        expect(sb.x + sb.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+      } else {
+        // Narrow container: stacked, photo above the lines, centered on each other.
+        expect(pb.y + pb.height).toBeLessThanOrEqual(sb.y + 1);
+        expect(Math.abs((pb.x + pb.width / 2) - (sb.x + sb.width / 2))).toBeLessThanOrEqual(2);
+      }
       const photoBox = (await run.getByTestId('cap-run-photo').boundingBox())!;
       const detailBox = (await page.getByTestId('tl-detail').boundingBox())!;
-      expect(photoBox.width).toBeGreaterThanOrEqual(detailBox.width * 0.5 - 1);
+      expect(photoBox.width).toBeGreaterThanOrEqual(detailBox.width * (runWidth >= 768 ? 0.3 : 0.5) - 1);
       await expect(run.locator('[data-testid="tl-op-line"][data-near="true"]').nth(2)).toContainText('qa41-ja3');
       // The photo itself opens Astryx gallery mode, starting at the current photo.
       await run.getByTestId('zoom-open').click();

@@ -74,6 +74,7 @@ export function CaptionsRunView({ lines, photos, ids }: Props) {
   const hasPhotos = sorted.length > 0;
   return (
     <PhotoGalleryProvider>
+      <div className="cap-run-host">
       <div className={`cap-run${hasPhotos ? '' : ' no-photos'}`} data-testid="cap-run" data-layout={hasPhotos ? 'stack' : 'single'}>
         {hasPhotos && activePhoto !== null && (
           <div className="cap-run-photos" data-testid={ids.photos}>
@@ -121,6 +122,7 @@ export function CaptionsRunView({ lines, photos, ids }: Props) {
             </div>
           ))}
         </div>
+      </div>
       </div>
     </PhotoGalleryProvider>
   );

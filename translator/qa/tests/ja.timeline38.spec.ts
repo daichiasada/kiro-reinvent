@@ -337,12 +337,17 @@ for (const vp of [{ w: 412, h: 915 }, { w: 1280, h: 800 }]) {
     await expect(run.locator('.cap-run-jump')).toHaveCount(0); // Issue #41: time is text, not a button
     await expect(run.getByTestId('tl-op-line')).toHaveCount(30);
     const [pb, sb] = await page.evaluate(([a, b]) => [a, b].map((id) => { const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }), ['tl-op-photos', 'tl-op-text']);
-    expect(pb.y + pb.height).toBeLessThanOrEqual(sb.y + 1); // photo above the transcript
-    expect(Math.abs((pb.x + pb.width / 2) - (sb.x + sb.width / 2))).toBeLessThanOrEqual(2); // both centered
+    if ((await run.boundingBox())!.width >= 768) {
+      expect(pb.x + pb.width).toBeLessThanOrEqual(sb.x + 1); // wide: photo left of the transcript
+      expect(Math.abs(pb.y - sb.y)).toBeLessThanOrEqual(2);
+    } else {
+      expect(pb.y + pb.height).toBeLessThanOrEqual(sb.y + 1); // narrow: photo above the transcript
+      expect(Math.abs((pb.x + pb.width / 2) - (sb.x + sb.width / 2))).toBeLessThanOrEqual(2); // both centered
+    }
     expect(sb.x + sb.width).toBeLessThanOrEqual(vp.w);
     const photoBox = (await run.getByTestId('cap-run-photo').boundingBox())!;
     const detailBox = (await page.getByTestId('tl-detail').boundingBox())!;
-    expect(photoBox.width).toBeGreaterThanOrEqual(detailBox.width * 0.49);
+    expect(photoBox.width).toBeGreaterThanOrEqual(detailBox.width * ((await run.boundingBox())!.width >= 768 ? 0.3 : 0.49));
     // ja is larger than en by 1.3
     const sizes = await run.getByTestId('tl-op-line').first().evaluate((el) => [parseFloat(getComputedStyle(el.querySelector('.ja')!).fontSize), parseFloat(getComputedStyle(el.querySelector('.en')!).fontSize)]);
     expect(sizes[0] / sizes[1]).toBeCloseTo(1.3, 1);
