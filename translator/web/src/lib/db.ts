@@ -1,3 +1,4 @@
+import { assertWritable } from './readonly';
 /**
  * On-device storage for memos and photos (IndexedDB). Nothing here leaves the
  * phone unless the user shares or exports a report.
@@ -45,6 +46,7 @@ function announceReload() {
 function db(): Promise<IDBDatabase> {
   if (staleApp) return Promise.reject(new Error(RELOAD_MESSAGE)); // an upgraded tab took over the DB: nothing here may touch it
   return (dbPromise ??= new Promise((resolve, reject) => {
+    assertWritable('db');
     const req = indexedDB.open(DB_NAME, 5);
     // Handles a fresh DB (oldVersion 0) and every older version; each branch only adds stores.
     req.onupgradeneeded = (ev) => {

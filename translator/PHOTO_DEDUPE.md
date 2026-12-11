@@ -30,3 +30,6 @@ Function URL では Cognito の identity id が `requestContext` に入らない
 
 ## 確認
 US320〜US326 ([qa/USER_STORIES.md](qa/USER_STORIES.md))。US326 はモックなしで本物の Lambda と S3 を通す。未確認は [qa/QA_REPORT.md](qa/QA_REPORT.md) の Issue #39 第 3 部。
+
+## 共有との関係
+閲覧専用の共有 (`/#/shared/<id>`) からは、重複整理 (`lib/dedupe.ts`、`DedupePanel`) に届かない。閲覧専用の旗が立つと、IndexedDB と Cognito の認証情報の入口がガードで止まるので、共有の閲覧者が Lambda を呼ぶことも写真をごみ箱へ移すこともない ([READONLY_APP_SHARE.md](READONLY_APP_SHARE.md) D6、D7)。

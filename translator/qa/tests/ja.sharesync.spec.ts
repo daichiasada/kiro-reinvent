@@ -1,3 +1,4 @@
+// NOT RUN HERE (no Playwright, no AWS). The viewer is now the in-app read-only route /#/shared/<id> (READONLY_APP_SHARE.md); the sheet is the management-only 共有リンク sheet.
 import { execFileSync } from 'node:child_process';
 import { expect, type Page, test } from '@playwright/test';
 import { goTab, shot } from './helpers';
@@ -96,14 +97,14 @@ async function createShare(page: Page, title: string) {
   const q = JSON.parse(aws('dynamodb', 'scan', '--table-name', c.shareSyncTable, '--filter-expression', '#t = :t', '--expression-attribute-names', '{"#t":"title"}', '--expression-attribute-values', JSON.stringify({ ':t': { S: title } }), '--output', 'json'));
   const id = q.Items[0].byShareId.S as string;
   created.push(id);
-  return { id, url: `${BASE}/ref/#${id}`, sync, row };
+  return { id, url: `${BASE}/#/shared/${id}`, sync, row };
 }
 
 async function viewer(page: Page, url: string) {
   await page.goto(url);
-  await page.getByTestId('ref-pass-input').getByRole('textbox').fill(PASS);
-  await page.getByTestId('ref-pass-submit').click();
-  await expect(page.getByTestId('ref-app')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('shared-pass-input').getByRole('textbox').fill(PASS);
+  await page.getByTestId('shared-pass-submit').click();
+  await expect(page.getByTestId('shared-app')).toBeVisible({ timeout: 30_000 });
 }
 
 test('US334 同期するReadOnly共有: パスコードは必須で、閲覧画面はReadOnlyと最終同期日時を出し、操作の入口が無い', async ({ page, browser }) => {
@@ -116,14 +117,14 @@ test('US334 同期するReadOnly共有: パスコードは必須で、閲覧画�
   const ctx = await browser.newContext(); // 認証なしの別の閲覧者
   const v = await ctx.newPage();
   await v.goto(url);
-  await expect(v.getByTestId('ref-gate')).toBeVisible();
-  await v.getByTestId('ref-pass-input').getByRole('textbox').fill('wrong-pass');
-  await v.getByTestId('ref-pass-submit').click();
-  await expect(v.getByTestId('ref-pass-error')).toBeVisible();
-  await v.getByTestId('ref-pass-input').getByRole('textbox').fill(PASS);
-  await v.getByTestId('ref-pass-submit').click();
-  await expect(v.getByTestId('ref-banner')).toContainText('ReadOnlyの共有です');
-  await expect(v.getByTestId('ref-banner')).toContainText('最終同期');
+  await expect(v.getByTestId('shared-gate')).toBeVisible();
+  await v.getByTestId('shared-pass-input').getByRole('textbox').fill('wrong-pass');
+  await v.getByTestId('shared-pass-submit').click();
+  await expect(v.getByTestId('shared-pass-error')).toBeVisible();
+  await v.getByTestId('shared-pass-input').getByRole('textbox').fill(PASS);
+  await v.getByTestId('shared-pass-submit').click();
+  await expect(v.getByTestId('shared-banner')).toContainText('ReadOnlyの共有です');
+  await expect(v.getByTestId('shared-banner')).toContainText('最終同期');
   await expect(v.getByText('qa-ss-keep')).toBeVisible();
   await expect(v.getByRole('button', { name: /非表示|削除|ごみ箱|編集|同期|共有を/ })).toHaveCount(0);
   await shot(v, 'sharesync-viewer');
@@ -139,14 +140,14 @@ test('US335 非表示にした項目は、同期のあとで閲覧画面から�
   await expect(v.getByText('qa-ss-hide')).toBeVisible();
   await hideItem(page, 'entry:qa-ss-hide');
   await v.reload();
-  await v.getByTestId('ref-pass-input').getByRole('textbox').fill(PASS);
-  await v.getByTestId('ref-pass-submit').click();
+  await v.getByTestId('shared-pass-input').getByRole('textbox').fill(PASS);
+  await v.getByTestId('shared-pass-submit').click();
   await expect(v.getByText('qa-ss-hide')).toBeVisible(); // 未同期の変更は反映されない
   await sync.getByTestId('tl-sync-share-sync').click();
   await expect(sync.getByTestId('tl-sync-share-status')).not.toContainText('更新されていません', { timeout: 60_000 });
   await v.reload();
-  await v.getByTestId('ref-pass-input').getByRole('textbox').fill(PASS);
-  await v.getByTestId('ref-pass-submit').click();
+  await v.getByTestId('shared-pass-input').getByRole('textbox').fill(PASS);
+  await v.getByTestId('shared-pass-submit').click();
   await expect(v.getByText('qa-ss-keep')).toBeVisible();
   await expect(v.getByText('qa-ss-hide')).toHaveCount(0);
   await ctx.close();
@@ -163,8 +164,8 @@ test('US336 ごみ箱に入れた写真は、同期のあとで閲覧画面か�
   await sync.getByTestId('tl-sync-share-sync').click();
   await expect(sync.getByTestId('tl-sync-share-status')).not.toContainText('更新されていません', { timeout: 60_000 });
   await v.reload();
-  await v.getByTestId('ref-pass-input').getByRole('textbox').fill(PASS);
-  await v.getByTestId('ref-pass-submit').click();
+  await v.getByTestId('shared-pass-input').getByRole('textbox').fill(PASS);
+  await v.getByTestId('shared-pass-submit').click();
   await expect(v.getByText('qa-ss-keep')).toBeVisible();
   await expect(v.getByText('qa-ss-photo')).toHaveCount(0);
   await ctx.close();
@@ -178,8 +179,8 @@ test('US337 共有を取り消すと閲覧画面は読めなくなる', async ({
   const ctx = await browser.newContext();
   const v = await ctx.newPage();
   await v.goto(url);
-  await v.getByTestId('ref-pass-input').getByRole('textbox').fill(PASS);
-  await v.getByTestId('ref-pass-submit').click();
+  await v.getByTestId('shared-pass-input').getByRole('textbox').fill(PASS);
+  await v.getByTestId('shared-pass-submit').click();
   await expect(v.getByText('取り消されています')).toBeVisible({ timeout: 30_000 });
   await ctx.close();
 });

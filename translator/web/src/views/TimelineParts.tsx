@@ -21,6 +21,8 @@ export interface PhotoSource {
   /** The full-size Blob. Only turned into an object URL while the viewer is open. */
   full?: Blob;
   url?: string;
+  /** 閲覧専用の共有: 必要になったときに署名付き URL から取り、object URL を返す。 */
+  resolve?: () => Promise<string>;
 }
 
 /** Object URL for a Blob, revoked when the thumbnail unmounts so hundreds of rows do not leak memory. */
@@ -48,6 +50,21 @@ function whenNear(el: Element, cb: () => void): () => void {
   return () => { waiting.delete(el); observer?.unobserve(el); };
 }
 
+/** 共有の写真: 近くに来たとき (active) に resolve() を呼び、URL を返す。失敗したら何も出さない。 */
+function useResolvedUrl(resolve: (() => Promise<string>) | undefined, active: boolean): string | undefined {
+  const [url, setUrl] = useState<string>();
+  const ref = useRef(resolve); // resolve is a new closure on every render; only whether it exists matters
+  ref.current = resolve;
+  const has = !!resolve;
+  useEffect(() => {
+    if (!has || !active) return;
+    let dead = false;
+    ref.current?.().then((u) => { if (!dead) setUrl(u); }, () => undefined);
+    return () => { dead = true; };
+  }, [has, active]);
+  return url;
+}
+
 /** Object URL of a small version of `blob`, made only once `active` is true. Revoked on unmount. */
 function useThumbUrl(blob: Blob | undefined, small: boolean, active: boolean): string | undefined {
   const [url, setUrl] = useState<string>();
@@ -71,13 +88,16 @@ export function Photo({ src, alt, className }: { src?: PhotoSource; alt: string;
   const holder = useRef<HTMLSpanElement>(null);
   const [near, setNear] = useState(false);
   const blob = src?.blob;
+  const resolve = src?.resolve;
+  const hasResolve = !!resolve;
   useEffect(() => {
     const el = holder.current;
-    if (!blob || !el) return;
+    if (!(blob || hasResolve) || !el) return;
     return whenNear(el, () => setNear(true));
-  }, [blob]);
+  }, [blob, hasResolve]);
   const thumb = useThumbUrl(blob, !!src?.small, near);
-  const url = src?.url ?? thumb;
+  const shared = useResolvedUrl(resolve, near);
+  const url = src?.url ?? shared ?? thumb;
   if (!src) return null;
   return url ? <img className={className} src={url} alt={alt} loading="lazy" decoding="async" /> : <span ref={holder} className={`${className} tl-ph`} aria-hidden="true" />;
 }
@@ -90,8 +110,9 @@ export function ZoomPhoto({ src, alt, className, frameClass, fullOnMount = false
   const [open, setOpen] = useState(false);
   const gallery = usePhotoGallery();
   const fullUrl = useObjectUrl(fullOnMount || open || gallery?.isOpen ? (src?.full ?? (src?.small ? undefined : src?.blob)) : undefined);
+  const sharedFull = useResolvedUrl(src?.resolve, fullOnMount || open || !!gallery?.isOpen);
   if (!src) return null;
-  const full = src.url ?? fullUrl;
+  const full = src.url ?? sharedFull ?? fullUrl;
   return (
     <ZoomFrame src={full ?? ''} alt={alt} className={frameClass} onOpenChange={setOpen} hitTestId={hitTestId}>
       {fullOnMount && full

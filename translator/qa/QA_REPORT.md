@@ -1,5 +1,7 @@
 # QA レポート (2026-11-22、最終更新 2026-11-23)
 
+> **注意 (閲覧専用の共有への変更、履歴の扱い)**: このレポートの `ja.share`、`ja.reference`、`ja.aimd`、`ja.llmstxt40`、旧ビューア (`/share/`、`/ref/`) に関する記述は、当時の結果の記録で、その機能と試験は削除した。`ja.photometa39` の US319 と `ja.timelinethumbs` の US218 も同様。現在の共有は [READONLY_APP_SHARE.md](../READONLY_APP_SHARE.md) を参照。閲覧専用の共有の試験 (`ja.readonlyapp.spec.ts`、`ja.sharesync.spec.ts`) は書いただけで、このサンドボックスでは未実行 (Playwright と AWS がない)。
+
 最新の結果は末尾の「re:Voice のレビュー v1 の修正と再確認 (2026-11-23)」を参照。
 
 対象: https://d2bf5zclm989ck.cloudfront.net

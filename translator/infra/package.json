@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "typecheck": "tsc -p .",
+    "test:share": "tsx test/share-ended-local.mjs",
     "test:mcp": "tsx test/mcp-local.mjs",
     "test:sharesync": "tsx test/sharesync-local.mjs",
     "test:mcpshare": "tsx test/mcpshare-local.mjs",

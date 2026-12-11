@@ -562,38 +562,10 @@ export class TranslatorStack extends Stack {
   return request;
 }`),
     });
-    // 共有リンク viewer at /share/ (dist/share/index.html, no Cognito; the shareId lives in the URL hash so it
-    // never reaches this function or any server log). Same rewrite shape as /voice/.
-    const shareRewrite = new cloudfront.Function(this, 'ShareRewrite', {
-      runtime: cloudfront.FunctionRuntime.JS_2_0,
-      comment: '共有リンク: /share -> /share/, /share/<page> -> /share/index.html',
-      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
-  var request = event.request;
-  var uri = request.uri;
-  if (uri === '/share') return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: '/share/' } } };
-  if (uri.indexOf('/share/') === 0) {
-    var last = uri.substring(uri.lastIndexOf('/') + 1);
-    if (last.indexOf('.') === -1) request.uri = '/share/index.html';
-  }
-  return request;
-}`),
-    });
-
-    // 同期するReadOnly共有 viewer at /ref/ (dist/ref/index.html, no Cognito; the shareId lives in the URL hash). It has its own
-    // behavior so the legacy VoiceRewrite / ShareRewrite functions stay exactly as they are.
-    const refRewrite = new cloudfront.Function(this, 'RefRewrite', {
-      runtime: cloudfront.FunctionRuntime.JS_2_0,
-      comment: '同期するReadOnly共有: /ref -> /ref/, /ref/<page> -> /ref/index.html',
-      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
-  var request = event.request;
-  var uri = request.uri;
-  if (uri === '/ref') return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: '/ref/' } } };
-  var last = uri.substring(uri.lastIndexOf('/') + 1);
-  if (last.indexOf('.') === -1) request.uri = '/ref/index.html';
-  return request;
-}`),
-    });
-    // TEMPORARY re:Orient tool at /orient/ (see PHOTO_ORIENT_TOOL.md). Own function so the legacy rewrites stay untouched.
+    // The /share/ and /ref/ viewers are retired (stop serving only): both paths now fall to the default behavior, where a missing
+    // object (403/404 from the private bucket) becomes /index.html (errorResponses below). main.tsx redirects an old `/ref/#<uuid>` link
+    // to the in-app read-only share at `/#/shared/<uuid>` (see READONLY_APP_SHARE.md). ShareRewrite and RefRewrite are removed.
+    // TEMPORARY re:Orient tool at /orient/ (see PHOTO_ORIENT_TOOL.md). Own function so the voice rewrite stays untouched.
     const orientRewrite = new cloudfront.Function(this, 'OrientRewrite', {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       comment: '一時ツール re:Orient: /orient -> /orient/, /orient/<page> -> /orient/index.html',
@@ -609,7 +581,6 @@ export class TranslatorStack extends Stack {
         responseHeadersPolicy: headers,
         functionAssociations: [
           { function: voiceRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
-          { function: shareRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
         ],
       },
       defaultRootObject: 'index.html',
@@ -632,20 +603,6 @@ export class TranslatorStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
           responseHeadersPolicy: shareApiHeaders,
-        },
-        '/ref': {
-          origin: siteOrigin,
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-          responseHeadersPolicy: shareApiHeaders,
-          functionAssociations: [{ function: refRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
-        },
-        '/ref/*': {
-          origin: siteOrigin,
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-          responseHeadersPolicy: shareApiHeaders,
-          functionAssociations: [{ function: refRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
         },
         '/orient': {
           origin: siteOrigin,

@@ -1,6 +1,7 @@
 import { distanceM, placeAt } from '../venues';
 import { putMissingIn } from '../idbUtil';
 import type { Fix, Override } from './types';
+import { assertWritable } from '../readonly';
 
 /**
  * Opt-in location log for the timeline. Lives in its own IndexedDB
@@ -30,6 +31,7 @@ export const setRecordingPref = (on: boolean) => localStorage.setItem(PREF, on ?
 let dbPromise: Promise<IDBDatabase> | undefined;
 function db(): Promise<IDBDatabase> {
   return (dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
+    assertWritable('timeline/locLog');
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       // Create only what is missing, so a later version bump can never hit ConstraintError.

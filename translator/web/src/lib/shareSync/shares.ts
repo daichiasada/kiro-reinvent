@@ -19,7 +19,7 @@ const table = () => getConfig().shareSyncTable!;
 const SK = 'share:';
 export { buildShareItem, validateShareInput };
 
-export const syncShareViewerUrl = (shareId: string) => `${location.origin}/ref/#${shareId}`;
+export const syncShareViewerUrl = (shareId: string) => `${location.origin}/#/shared/${shareId}`;
 
 export async function createSyncShare(i: SyncShareInput): Promise<SyncShareRecord> {
   if (!isShareSyncTableConfigured()) throw new Error('共有の機能がまだ用意されていません');

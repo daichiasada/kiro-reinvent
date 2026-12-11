@@ -1,3 +1,4 @@
+import { assertWritable } from '../readonly';
 /**
  * On-device storage for the ハンズオン tab. Lives in its own IndexedDB (`retranslate-handson`) so the
  * shared `retranslate` database (also opened by the /voice/ bundle) never needs a version bump.
@@ -41,6 +42,7 @@ const DB_VERSION = 1;
 let dbPromise: Promise<IDBDatabase> | undefined;
 function db(): Promise<IDBDatabase> {
   return (dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
+    assertWritable('handson/db');
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       // Create only what is missing, so a later version bump can never hit ConstraintError.

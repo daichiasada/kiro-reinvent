@@ -15,6 +15,7 @@
 | 7 | サイズ | 日別 JSON + manifest に分け、1 日 `MAX_DAY_CHARS` (1.5M 文字)、`MAX_SYNC_DAYS` 日、`MAX_SYNC_ITEMS` 項目を上限にする。日が上限を超えたら字幕の全文、会話の本文の順に落とし、日と manifest に `truncated` を立てる。日数・項目数の超過は `dropped` に数える。画面は truncated / dropped があれば明示する | 全部を 1 ファイルにする案 (Lambda の 6MB、MCP の 200KB 上限に収まらない) |
 | 8 | 共有の単位 | 所有者ごとに有効な投影は 1 つ。共有 (share) は投影へのアクセス権で、投影を複製しない。古い syncId の削除は猶予期間の後、現在のポインタが参照していないものだけ | 共有ごとに投影を持つ案 (容量と同期時間が共有数に比例する) |
 | 9 | AI の URL | 推測不能な AI トークンをパスに入れ、サーバーはハッシュで検索する | 人間のパスコードを URL に入れる案 (パスコードは別経路で渡す規則に反する) |
+| 10 | 閲覧画面 (後の変更) | 専用のビューア (`/ref/`) をやめ、通常のアプリを閲覧専用で開く (`/#/shared/<id>`、パスコードだけ)。除外は非表示とごみ箱だけ。旧スナップショット共有は終了 (配信だけ止め、保存データは残す)。AI 用の経路、投影、`/share-sync-api/*` は変えない。詳細は [READONLY_APP_SHARE.md](READONLY_APP_SHARE.md) | ビューアを残して部品を共有する案 (UI の確認が二重になる)。旧ビューアの「AWS SDK や `lib/db` を import しない」規則は、単一の UI にするため捨てた (全体のバンドルを使う)。代わりに、閲覧専用の旗と実行時のガードで IndexedDB と認証情報を守る |
 
 ## 共有用データ
 
@@ -47,7 +48,7 @@
 - 日別・写真の要求ごとに PBKDF2 と失敗回数の予約を繰り返さないよう、manifest の応答に 10 分有効のセッショントークン (共有 ID と期限の HMAC。鍵は保存済みのハッシュとソルト) を付ける。取り消し・期限・ポインタは要求ごとに確認する。
 - 同期の切り替え: 日別・写真の要求にはその manifest の syncId をパスに含める。サーバーは現在と 1 つ前の syncId だけを受け付け、それ以外は `stale` を返す。manifest と日別が別の同期結果になることはない。写真の署名付き URL (300 秒) は、その syncId の manifest に載っているハッシュだけに出す。
 - 全応答に `syncedAt` を含める。応答はつねに HTTP 200 で `ok:false` を返す (CloudFront の 403/404 書き換えのため)。
-- ビューア: `/ref/#<shareId>` (`web/ref/index.html`, `web/src/ref/`)。AWS SDK、Amplify、`lib/db`、変更操作を一切 import しない。`scripts/sharesync-shares-check.mjs` が import グラフとビルド出力を検査する。外部リソースは読まない (CSP は `connect-src 'self'` と署名付き S3 URL のみ)。旧ビューアの部品を取り込むと `lib/events` 経由で `lib/db` が入るため、時刻・種別表示の小さな部品は `src/ref/parts.tsx` に複製した。
+- ビューア: 通常のアプリを閲覧専用で開く。`/#/shared/<shareId>` (`main.tsx` が `setReadOnlyMode()` のあとで `views/SharedApp.tsx` だけを動的 import する)。データ源は `lib/shareSync/readonlySource.ts` (純粋な TS) で、`lib/db` や `aws-amplify/auth` を import しないことを `scripts/readonly-guard-check.mjs` が見張る。実物の `TimelineView` は `lib/aws` などを import するので、IndexedDB と Cognito の認証情報は `lib/readonly.ts` の実行時ガードで止める。旧 `/ref/` のビューア (`web/ref/`、`src/ref/`) は削除した。旧リンク `/ref/#<uuid>` は `/#/shared/<uuid>` に付け替える。`scripts/sharesync-shares-check.mjs --dist` は `dist/ref`、`dist/share` が無いことを確かめる。
 - 作成者の画面: `views/TimelineSyncShare.tsx` (題名、パスコード必須、期限、一覧、取り消し)。作成直後に最初の投影を公開する。取り消すと、その共有の AI トークン (`ai:` 行の `shareId`) も取り消す。
 
 
@@ -61,16 +62,23 @@
 - IAM: 新 Lambda はバックアップ用バケットの権限を持たない。DynamoDB は byAiHash / byShareId の Query、GetItem、`lastUsedAt` などのカウンタ属性だけの UpdateItem。S3 は `sync/*` の GetObject だけ。MCP の Function URL は AuthType NONE (OAC は Authorization ヘッダーを置き換えるため。旧 MCP と同じ理由)。
 - 要求の頻度制限: MCP はコンテナ内の固定窓 (旧 MCP と同じ)。AI 用 URL は 256 ビットのトークンの推測が現実的でないことに頼り、IP 単位の制限は入れていない。
 
-## 旧共有との共存
+## 旧共有の終了 (旧「旧共有との共存」)
+
+> 以下の「共存」は初版の方針で、この変更で終わった。現在の状態を最初に書く。
+
+- 現在: 旧 v1 / v2 のスナップショット共有は終了した。`ShareFn` は全経路で「この共有は終了しました」を返し、`ShareTable`、`ShareBucket` を読み書きしない (どちらも `RETAIN` で残し、IAM と環境変数も触っていない)。共有画面は同期するReadOnly共有だけを扱い、「スナップショット共有(旧)」の一覧と「新しい共有として発行し直す」は消えた。旧 MCP (`rtm_`) は変更していない。保存データの削除は [READONLY_APP_SHARE.md](READONLY_APP_SHARE.md) の手順 (未実行、明示的な確認のあと)。
+
+### 初版の方針 (履歴)
 
 - 旧 v1 / v2 のスナップショット共有、旧 `llms.txt` インデックス、旧 MCP とその IAM は変更しない。自動変換もしない。`cdk synth` を刷新前のコミットと比べ、既存リソース (ShareFn、McpFn、ShareTable、ShareBucket、BackupBucket、各バケットの CORS) が同一で、変わったのは (1) ブラウザ用ロールの IAM に新しい Sid の文を足した、(2) CloudFront に `/share-sync-api/*`、`/ref`、`/ref/*` を足した (既存の振る舞いと原点は同じ)、(3) `config.json` の内容、だけであることを確認した。
 - 共有画面は「同期するReadOnly共有(新)」と「スナップショット共有(旧)」を分けて表示する。旧共有の行に「新しい共有として発行し直す」を置き、題名だけを引き継いで新規の共有フォームを開く (データは複製しない)。データ管理の旧 MCP のパネルには、バックアップ全体を読み、非表示とごみ箱を含みうるという警告と、新しい AI 共有への案内を出す。
-- 旧方式の新規発行は、利用者が止めてよいと合意するまで残す (既定: 撤去を決めるまで発行できる)。
+- 旧方式の新規発行は、利用者が止めてよいと合意するまで残す (既定: 撤去を決めるまで発行できる)。→ 合意を得て止めた (新規発行の UI と旧ビューアを撤去)。
 
 ## 運用手順 (デプロイとロールバック)
 
 - デプロイ順: (1) `translator/infra` を先にデプロイ (新リソースは追加のみ。新しいバケット、テーブル、Lambda、CloudFront の動作)。(2) `translator/web` をビルドしてデプロイ (`deploy.sh`)。web だけが先に出ても、`config.json` に `shareSyncBucket` / `shareSyncTable` が無ければ、新しい機能は `isShareSyncConfigured()` が偽で、画面にも出ず、同期にも組み込まれない。
 - 有効化の確認: `config.json` に `shareSyncBucket`、`shareSyncTable`、`mcpShareUrl` があること。共有を 1 件作り、「いま同期する」で最終同期が出ること、閲覧画面でパスコードが要ること、AI 用 URL と MCP のトークンが動くこと、旧共有が開けることを順に見る。
-- ロールバック: 新リソースはすべて追加なので、新しい CloudFront の動作 (`/share-sync-api/*`、`/ref`、`/ref/*`) と web を戻せば、旧共有に影響しない。新しいバケットとテーブルは RETAIN のため残り、データ削除は別途手で行う。
+- (初版) ロールバック: 新リソースはすべて追加なので、新しい CloudFront の動作 (`/share-sync-api/*`、`/ref`、`/ref/*`) と web を戻せば、旧共有に影響しない。
+- 閲覧専用化の変更のデプロイ手順、確認、ロールバックは [READONLY_APP_SHARE.md](READONLY_APP_SHARE.md)。新しいバケットとテーブルは RETAIN のため残り、データ削除は別途手で行う。
 - 旧方式を止める基準 (案): 新しい共有への移行が済み、旧共有の閲覧と旧 MCP の利用が一定期間なくなったとき。その時点で、旧 MCP の IAM とバックアップ読み取り権限、旧共有の発行を順に外す。
 - 実機で確認できていないこと: デプロイ、CloudFront を通した実際の応答、Playwright (`qa/tests/ja.sharesync.spec.ts` は書いただけで未実行)、AI クライアントからの MCP 接続、大きな共有での同期時間。

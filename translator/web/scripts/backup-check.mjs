@@ -81,8 +81,8 @@ ok(!D.needsUpload(ko, D.blobStamp(5000, 1), { blobs: { [ko]: 5000 }, blobStamps:
   ok(!/inbox/.test(bk.replace(/\/\*[\s\S]*?\*\//g, '')), 'backup.ts code never touches the hand-off inbox prefix');
   ok(/if \(!h \|\| !Array\.isArray\(h\.labs\)/.test(bk), 'restore ignores a data.json without handson');
   ok(/handson\?: \{/.test(bk), 'handson is an optional key of the backup file');
-  const share = readFileSync(join(root, 'src/lib/share.ts'), 'utf8');
-  ok(!/handson/i.test(share), 'share.ts does not read hands-on data');
+  const share = readFileSync(join(root, 'src/lib/shareSync/project.ts'), 'utf8');
+  ok(!/handson/i.test(share), 'the share projection does not read hands-on data');
   const mcp = readFileSync(join(root, '../infra/lambda/mcp/data.ts'), 'utf8');
   ok(!/handson\.(labs|shots)/i.test(mcp), 'the MCP reader exposes no hands-on rows (only the hasHandson flag)');
 }
