@@ -21,21 +21,27 @@ let failures = 0;
 const ok = (c, m) => { if (!c) { failures++; console.error('FAIL', m); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// parseVerdict
-ok(same(O.parseVerdict('{"rotate_cw":90,"confidence":0.9}'), { turn: 90, confidence: 0.9 }), 'plain JSON');
-ok(same(O.parseVerdict('```json\n{"rotate_cw":270,"confidence":0.8}\n```'), { turn: 270, confidence: 0.8 }), 'fenced JSON');
-ok(same(O.parseVerdict('Sure! {"rotate_cw":180,"confidence":0.7} hope that helps'), { turn: 180, confidence: 0.7 }), 'prose around JSON');
-ok(same(O.parseVerdict('{"rotate_cw":null,"confidence":0.3}'), { turn: null, confidence: 0.3 }), 'null is unsure, confidence kept');
-ok(O.parseVerdict('{"rotate_cw":45,"confidence":0.9}').turn === null, '45 rejected');
-ok(O.parseVerdict('{"rotate_cw":"90","confidence":0.9}').turn === null, 'string 90 rejected');
-ok(O.parseVerdict('{"rotate_cw":-90,"confidence":0.9}').turn === null, 'negative rejected');
-ok(O.parseVerdict('{"rotate_cw":360,"confidence":0.9}').turn === null, '360 rejected');
-ok(same(O.parseVerdict('{"rotate_cw":90}'), { turn: 90, confidence: 0 }), 'missing confidence is 0');
-ok(O.parseVerdict('no idea').turn === null && O.parseVerdict('').turn === null && O.parseVerdict('{bad json}').turn === null, 'garbage is unsure');
-ok(O.parseVerdict('{"rotate_cw":90,"confidence":7}').confidence === 1 && O.parseVerdict('{"rotate_cw":90,"confidence":-2}').confidence === 0, 'confidence clamped 0..1');
+// contact sheet: tiles, parse, combine
+const perm = (a) => same([...a].sort((x, y) => x - y), [0, 90, 180, 270]);
+ok(O.PASS_ORDERS.length === 2 && perm(O.tilesFor(0).map((t) => t.turn)) && perm(O.tilesFor(1).map((t) => t.turn)), 'each pass shows all four turns once');
+ok(same(O.tilesFor(0).map((t) => t.label), ['A', 'B', 'C', 'D']), 'labels A-D');
+for (const t of [0, 90, 180, 270]) ok(O.tilesFor(0).findIndex((x) => x.turn === t) !== O.tilesFor(1).findIndex((x) => x.turn === t), `turn ${t} sits at a different position in the two passes`);
+ok(O.parseSheetAnswer('{"upright":"B","reason":"x"}', 0).turn === 90 && O.parseSheetAnswer('{"upright":"b"}', 1).turn === 180, 'label maps to the tile turn per pass, lower case accepted');
+ok(O.parseSheetAnswer('```json\n{"upright":"D","reason":" sky on top "}\n```', 0).turn === 270 && O.parseSheetAnswer('```json\n{"upright":"D","reason":" sky on top "}\n```', 0).reason === 'sky on top', 'fenced JSON, reason trimmed');
+ok(O.parseSheetAnswer('Sure {"upright":"C"} ok', 0).turn === 180, 'prose around JSON');
+ok(O.parseSheetAnswer('{"upright":"A","reason":"' + 'x'.repeat(300) + '"}', 0).reason.length === 120, 'reason cut to 120');
+for (const bad of ['{"upright":null}', '{"upright":"E"}', '{"upright":"AB"}', '{"upright":1}', '{"upright":90}', 'no idea', '', '{bad json}', '{"upright":""}']) ok(O.parseSheetAnswer(bad, 0).turn === null, `garbage is null: ${bad}`);
+ok(same(O.parseSheetAnswer('{"upright":"B","confidence":0.99}', 0), O.parseSheetAnswer('{"upright":"B"}', 0)), 'self-reported confidence field is ignored');
+ok(same(O.combinePasses([90, 90]), { turn: 90, confidence: 0.9 }) && same(O.combinePasses([180, 180]), { turn: 180, confidence: 0.9 }) && same(O.combinePasses([0, 0]), { turn: 0, confidence: 0.9 }), 'agreement => turn with AGREE_CONFIDENCE');
+for (const d of [[90, 180], [180, 90], [90, null], [null, 90], [null, null], [0, 270]]) ok(same(O.combinePasses(d), { turn: null, confidence: 0.3 }), `disagreement or null => unsure ${JSON.stringify(d)}`);
+ok(O.AGREE_CONFIDENCE === 0.9 && O.DISAGREE_CONFIDENCE === 0.3 && O.MIN_CONFIDENCE === 0.6, 'confidence constants');
 ok(O.defaultTurn({ turn: 90, confidence: 0.59 }) === 0 && O.defaultTurn({ turn: 90, confidence: 0.6 }) === 90, 'low confidence is not applied by default');
 ok(O.isUnsure({ turn: 90, confidence: 0.5 }) && O.isUnsure({ turn: null, confidence: 1 }) && !O.isUnsure({ turn: 0, confidence: 0.9 }), 'isUnsure');
-ok(O.defaultSelected({ turn: 90, confidence: 0.9 }) && !O.defaultSelected({ turn: 0, confidence: 0.99 }) && !O.defaultSelected({ turn: 90, confidence: 0.5 }) && !O.defaultSelected({ turn: null, confidence: 0.9 }), 'default selection: AI turn != 0 and confidence >= 0.6');
+ok(O.defaultSelected({ turn: 90, confidence: 0.9 }) && O.defaultSelected({ turn: 180, confidence: 0.9 }) && !O.defaultSelected({ turn: 0, confidence: 0.99 }) && !O.defaultSelected({ turn: 90, confidence: 0.5 }) && !O.defaultSelected({ turn: null, confidence: 0.9 }), 'default selection');
+{
+  const dis = O.combinePasses([90, 180]);
+  ok(!O.defaultSelected(dis) && O.isUnsure(dis), 'disagreement is not pre-selected and is unsure');
+}
 
 // stepFor and manual cycling
 ok(O.stepFor(90) === 90 && O.stepFor(270) === -90 && O.stepFor(180) === 180 && O.stepFor(0) === null, 'stepFor mapping');
@@ -69,11 +75,55 @@ for (const k of [0, 90, 180, 270]) {
   ok(via === verdict, `stepFor(${verdict}) through addTurn gives ${verdict}`);
 }
 
+// Fake model over the contact sheet: for every true turn k and both passes the upright tile is found, agreed, and applying it restores the grid.
+const G2 = [[1, 1, 0], [0, 1, 0], [0, 1, 1], [1, 0, 0]];
+for (const grid of [F, G2]) {
+  for (const k of [0, 90, 180, 270]) {
+    const shownGrid = rotBy(grid, k);
+    const answers = [0, 1].map((p) => {
+      const tiles = O.tilesFor(p);
+      const up = tiles.find((t) => same(viaMatrix(shownGrid, t.turn), grid));
+      return O.parseSheetAnswer(JSON.stringify({ upright: up.label }), p).turn;
+    });
+    const v = O.combinePasses(answers);
+    ok(v.turn === (360 - k) % 360 && v.confidence === 0.9, `fake model: true turn ${k} gives ${(360 - k) % 360} at 0.9`);
+    ok(same(viaMatrix(shownGrid, v.turn), grid), `applying the verdict restores the grid (true turn ${k})`);
+    const step = O.stepFor(v.turn);
+    ok(M.addTurn(0, step ?? 0) === v.turn, 'step through addTurn');
+  }
+}
+// A model that always answers "A" (position bias) is never trusted.
+for (const k of [0, 90, 180, 270]) {
+  const v = O.combinePasses([0, 1].map((p) => O.parseSheetAnswer('{"upright":"A"}', p).turn));
+  ok(v.turn === null && v.confidence === 0.3 && O.isUnsure(v) && !O.defaultSelected(v), `always-A model is unsure (true turn ${k})`);
+}
+
+// preview == apply
+for (const t of [0, 90, 180, 270]) {
+  ok(O.previewStep(t) === (O.stepFor(t) ?? 0), `previewStep(${t}) equals stepFor`);
+  ok(same(M.turnTransform(200, 100, O.previewStep(t)), M.turnTransform(200, 100, t)), `preview transform equals apply transform (${t})`);
+  ok(O.previewStep(t) === 0 ? t === 0 : M.addTurn(0, O.previewStep(t)) === t, `addTurn(0, previewStep(${t})) is ${t}`);
+}
+
+// routes, neighbours, self-check
+for (const id of ['entry:abc-123', 'cam:x1/y', 'a b#c?d%']) {
+  ok(same(O.parseRoute(O.photoHref(id)), { name: 'photo', id }), `route round-trips ${id}`);
+}
+ok(O.parseRoute('').name === 'list' && O.parseRoute('#/').name === 'list' && O.parseRoute('#/photo/').name === 'list' && O.parseRoute('#/photo/%E0%A4%A').name === 'list', 'other hashes are the list');
+ok(same(O.neighbors(['a', 'b', 'c'], 'a'), { prev: undefined, next: 'b', index: 0, total: 3 }) && same(O.neighbors(['a', 'b', 'c'], 'c'), { prev: 'b', next: undefined, index: 2, total: 3 }) && same(O.neighbors(['a', 'b', 'c'], 'b'), { prev: 'a', next: 'c', index: 1, total: 3 }), 'neighbors first/middle/last without wrap');
+ok(O.neighbors(['a'], 'zz').index === -1 && O.neighbors(['a'], 'zz').prev === undefined && O.neighbors(['a'], 'zz').next === undefined, 'neighbors of a missing id');
+ok(O.expectedFor(180) === 180 && O.expectedFor(90) === 270 && O.expectedFor(270) === 90 && O.expectedFor(0) === 0, 'expectedFor');
+ok(same(O.summarizeSelfCheck([{ applied: 180, got: 180 }, { applied: 90, got: 270 }, { applied: 90, got: 90 }, { applied: 270, got: null }]), { total: 4, right: 2, wrong: 1, unsure: 1 }), 'summarizeSelfCheck');
+ok(O.SELF_CHECK_MAX === 6 && O.SELF_CHECK_TURNS.length === 6 && O.SELF_CHECK_TURNS.filter((t) => t === 180).length >= 2, 'self-check includes upside-down cases');
+
 // cache
-const rec = { rev: 2, turn: 90, confidence: 0.9 };
+const rec = { rev: 2, turn: 90, confidence: 0.9, passes: [90, 90], reasons: ['a', 'b'] };
 ok(O.isFresh(rec, 2) && !O.isFresh(rec, 3) && !O.isFresh(undefined, 0), 'isFresh: same rev reuses, rev change invalidates');
 ok(same(Object.keys(O.pruneCache({ a: rec, b: rec }, ['b', 'c'])), ['b']), 'pruneCache drops missing ids');
-ok(same(O.readCache('{"a":{"rev":1,"turn":90,"confidence":0.5},"b":{"rev":"x"}}'), { a: { rev: 1, turn: 90, confidence: 0.5 } }) && same(O.readCache('oops'), {}), 'readCache is defensive');
+ok(O.CACHE_KEY === 'orientScanV2', 'cache key is V2');
+ok(same(O.readCache('{"a":{"rev":1,"turn":90,"confidence":0.9,"passes":[90,null],"reasons":["x",""]},"b":{"rev":"x"}}'), { a: { rev: 1, turn: 90, confidence: 0.9, passes: [90, null], reasons: ['x', ''] } }) && same(O.readCache('oops'), {}), 'readCache accepts V2 and is defensive');
+ok(same(O.readCache('{"a":{"rev":1,"turn":90,"confidence":0.9}}'), {}), 'old V1 shaped record rejected');
+ok(same(O.readCache('{"a":{"rev":1,"turn":90,"confidence":0.9,"passes":[45],"reasons":[]},"b":{"rev":1,"turn":90,"confidence":0.9,"passes":[],"reasons":[3]}}'), {}), 'bad passes or reasons rejected');
 
 // runLimited
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -92,7 +142,7 @@ const mk = (n, rev = 1) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, r
   ok(n >= 4 && n <= 4 + O.MAX_PARALLEL, `shouldStop stops starting (ran ${n})`);
 }
 {
-  const cache = { p0: { rev: 1, turn: 0, confidence: 1 }, p1: { rev: 0, turn: 0, confidence: 1 } };
+  const cache = { p0: { rev: 1, turn: 0, confidence: 1, passes: [], reasons: [] }, p1: { rev: 0, turn: 0, confidence: 1, passes: [], reasons: [] } };
   const ran = [];
   await O.runLimited(mk(3), cache, async (it) => { ran.push(it.id); });
   ok(same(ran.sort(), ['p1', 'p2']), 'fresh items skipped, stale rev rerun');
@@ -122,7 +172,7 @@ const mk = (n, rev = 1) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, r
 }
 
 // prompt and retry rules
-ok(/JSON/.test(O.ORIENT_PROMPT) && /CLOCKWISE/i.test(O.ORIENT_PROMPT) && /null/.test(O.ORIENT_PROMPT) && /unsure/i.test(O.ORIENT_PROMPT), 'prompt: JSON only, clockwise, null/unsure');
+ok(/JSON/.test(O.SHEET_PROMPT) && /A, B, C, D/.test(O.SHEET_PROMPT) && /null/.test(O.SHEET_PROMPT) && /unsure/i.test(O.SHEET_PROMPT) && /upright/.test(O.SHEET_PROMPT), 'sheet prompt: JSON only, labels, null/unsure');
 ok(O.isThrottle({ name: 'ThrottlingException' }) && !O.isThrottle({ name: 'ValidationException' }) && !O.isThrottle(null), 'only throttling is retried');
 ok(O.MAX_RETRIES === 2 && O.backoffMs(1) > O.backoffMs(0), 'retry limit and growing backoff');
 
@@ -138,6 +188,8 @@ const ai = readFileSync(join(root, 'src/orient/orientAi.ts'), 'utf8');
 const main = readFileSync(join(root, 'src/orient/main.tsx'), 'utf8');
 ok(/applyRotations/.test(app) && /undoBatch/.test(app), 'OrientApp applies and undoes through the tested helpers');
 ok(/rotateCaptionPhoto[^]*from '\.\.\/lib\/captionPhoto'/.test(app) && /undoRotation/.test(app), 'OrientApp uses rotateCaptionPhoto/undoRotation from lib/captionPhoto');
+ok(/previewStep\(t\)/.test(app) && /rotateJpeg\([^\n]*previewStep/.test(app) && /applyRotations[<(]/.test(app) && /rotateCaptionPhoto/.test(app), 'OrientApp previews with previewStep and applies through applyRotations/rotateCaptionPhoto');
+ok(/PASSES/.test(ai) && /turnTransform/.test(ai) && /makeSheet/.test(ai), 'orientAi builds contact sheets with the rotateMath transform');
 ok(/toJpeg[^]*from '\.\.\/lib\/image'/.test(ai), 'orientAi uses toJpeg from lib/image');
 for (const [n, t] of [['OrientApp', app], ['orientAi', ai], ['main', main]]) ok(!/console\./.test(t), `${n} has no console output`);
 ok(!/<Authenticator/.test(main + app) && /fetchAuthSession/.test(main), 'no Authenticator, session checked first');

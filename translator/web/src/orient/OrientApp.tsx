@@ -14,7 +14,7 @@ import { listEntries, listReports } from '../lib/db';
 import { toJpeg } from '../lib/image';
 import { isPortrait, type Turn } from '../lib/rotateMath';
 import { askOrientation } from './orientAi';
-import { applyRotations, undoBatch, CACHE_KEY, defaultSelected, defaultTurn, isUnsure, MAX_PARALLEL, MAX_PER_RUN, pruneCache, readCache, runLimited, turnLeft, turnRight, isFresh, type ScanCache } from './orientLogic';
+import { applyRotations, undoBatch, previewStep, CACHE_KEY, defaultSelected, defaultTurn, isUnsure, MAX_PARALLEL, MAX_PER_RUN, pruneCache, readCache, runLimited, turnLeft, turnRight, isFresh, type ScanCache } from './orientLogic';
 import './orient.css';
 
 interface Item { id: string; rev: number; at: number; portrait: boolean }
@@ -91,7 +91,7 @@ export function OrientApp() {
         const e = await loadPhotoEntry(it.id);
         if (!e?.photo) throw new Error('no photo');
         const v = await askOrientation(e.photo);
-        cacheRef.current = { ...cacheRef.current, [it.id]: { rev: it.rev, turn: v.turn, confidence: v.confidence } };
+        cacheRef.current = { ...cacheRef.current, [it.id]: { rev: it.rev, turn: v.turn, confidence: v.confidence, passes: v.passes, reasons: v.reasons } };
         saveCache(cacheRef.current);
         setCache(cacheRef.current);
       } catch { bad++; setFailures(bad); }
@@ -131,7 +131,7 @@ export function OrientApp() {
         if (!live || t === 0 || !src || previews[k] || blobsMade.current.has(k)) continue;
         blobsMade.current.add(k);
         try {
-          const u = URL.createObjectURL(await rotateJpeg(await (await fetch(src)).blob(), t, 0.7));
+          const u = URL.createObjectURL(await rotateJpeg(await (await fetch(src)).blob(), previewStep(t), 0.7));
           urls.current.push(u);
           setPreviews((p) => ({ ...p, [k]: u }));
         } catch { /* no preview */ }
