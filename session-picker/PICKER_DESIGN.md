@@ -130,7 +130,7 @@
 | 失敗時 | 埋め込み・モデル・検証のどれが失敗しても、rules のみの結果を `mode: "fallback"` と理由つきで返す |
 | ログ | ハッシュ (IP の先頭 8 文字, 入力の先頭 12 文字)、モード、トークン数、時間のみ。自由文・本文・IP は出さない。エラーはクラス名だけ。保持 1 か月。検証で `Reveal` を含む入力を送り、ログに出ないことを確認 |
 | ブラウザ | HSTS, CSP (`default-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`), nosniff, 非 frame, referrer なし, `X-Robots-Tag: noindex, nofollow`, `robots.txt` Disallow, `<meta robots noindex>`。CORS ヘッダは出さない (同一オリジンのみ。オリジンを Lambda 環境変数に入れると CloudFront との循環依存になるため、代わりに `Sec-Fetch-Site: cross-site` を拒否) |
-| 予算 | AWS Budgets の月次予算 (既定 US$100, `-c budgetUsd=...`) を 80% と 100% (実績) で通知。通知先は SNS トピック (`BudgetTopicArn`) とメール (`-c budgetEmail=...`、未設定。README 参照)。サービス絞り込みは Bedrock, DynamoDB, Lambda, CloudFront, S3 で、アカウント共有の場合は他アプリの費用も含む |
+| 予算 | AWS Budgets の月次予算 (既定 US$100, `-c budgetUsd=...`) を 80% と 100% (実績) で通知。通知は SNS トピック (`BudgetTopicArn`) のメール購読 (2026-12-11 に CLI で追加、確認待ち) へ配信する。あわせて 80% / 100% の直接メール購読も CLI で追加済み (SNS 確認後に残すと二重配信。Issue #43)。サービス絞り込みは Bedrock, DynamoDB, Lambda, CloudFront, S3 で、アカウント共有の場合は他アプリの費用も含む |
 
 ### WAF とカウンタの比較
 
@@ -257,7 +257,7 @@ Chalk Talk は「チョークトーク」。本番でモデルが「チャルト
 
 | 項目 | 現状 | 選択肢 |
 |---|---|---|
-| Budgets の通知先メール | 未設定。SNS トピックに購読者ゼロ (通知は誰にも届かない) | `npx cdk deploy -c budgetEmail=<address>` で追加し、確認メールを承認 |
+| Budgets の通知先メール | SNS トピックのメール購読は 2026-12-11 に CLI で追加 (確認待ち)。80% / 100% には直接メール購読も CLI で追加済み | 確認メールのリンクを開く。SNS 配信に一本化する場合は、確認後に `aws budgets delete-subscriber` で直接メール購読を削除 (COST_VISIBILITY.md 参照) |
 | 公開範囲 | 認証なしで誰でも使える。`noindex` と `robots.txt` Disallow、リンクを知っている人向け | 社内限定にするなら CloudFront に認証 (Cognito や署名付き URL) か WAF の IP 制限を追加 |
 | 日次上限と予算額 | `dailyCap` 1,500、`budgetUsd` 100 | 天井額と想定セッション数に合わせて変更 |
 | AI の使い方 | 推薦とチャットは Nova 2 Lite | 品質を上げるなら Haiku 4.5 (約 4 倍の費用)、チャットだけ別モデルは `-c chatModelId` |

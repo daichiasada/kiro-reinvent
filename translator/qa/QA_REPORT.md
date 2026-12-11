@@ -1922,3 +1922,33 @@ Ergo は `temperature` を拒否し、推論トークンが出力に加算され
 - タイムアウト・中断した呼び出しの課金は未確認。AWS の請求データは照合していない。
 - 引用の妥当性は、引用番号の存在、URL の許可リストと HTTP 状態、既存チェックの正規表現まで。文と出典の意味的な含意 (entailment) は検査していない。定性的比較もモデル判定で、人間レビューではない。
 - 各質問 1 回ずつの保存実行で、モデル出力は非決定。Ergo の会場合格数が探索実行と保存実行で違った。
+## AI コストの見える化と通知 (Issue #43、2026-12-11)
+
+### 対応内容
+
+- 中断していた `infra/lib/translator-stack.ts` / `infra/bin/app.ts` の未コミット追加 (日次予算、SNS、異常購読、`budgetEmail`) をリポジトリ版へ戻した。既存の `ReInventTranslator` / `ReInventPicker` スタックはデプロイしていない。
+- 独立した CDK アプリ `infra/bin/cost-alerts.ts` とスタック `infra/lib/cost-alerts-stack.ts` を追加し、`ReInventCostAlerts` だけをデプロイした。Web 資産、バケット、アプリのリソースは含めない。
+- ピッカーの `ReInventPicker-monthly` は CDK をデプロイせず、SNS トピックへオーナーのメール購読を CLI で追加した。80% / 100% の直接 EMAIL 購読は前段の CLI 作業ですでにあり、SNS 確認前の配信断を避けるため残した。
+
+### 検証したこと
+
+| 項目 | 結果 |
+|---|---|
+| `cd infra && npx tsc --noEmit` | 終了コード 0 |
+| `cdk diff --app "npx tsx bin/cost-alerts.ts" ReInventCostAlerts -c budgetEmail=...` | 新規スタックの SNS トピック、トピックポリシー、SNS メール購読、Budgets、異常購読、出力だけ。既存 2 スタックの差分なし |
+| `cdk deploy ... ReInventCostAlerts` (600 秒の timeout 付き) | `CREATE_COMPLETE`、デプロイ 12.55 秒。SNS トピック `AiCostAlerts`、予算 `ReInventApps-daily-ai`、異常購読 `ReInventApps-daily-ai-anomaly` (ARN 末尾 `11d8818f-ab87-4773-8f7a-8b2657421d3f`) を作成 |
+| 日次予算 | DAILY / COST / US$10。Service は Bedrock, Transcribe, Translate, Polly, Rekognition。80% / 100% とも購読者は SNS トピックのみで、直接の EMAIL なし |
+| SNS メール購読 | `AiCostAlerts` は `PendingConfirmation`。確認メールの承認はオーナー操作 |
+| 異常購読 | `CONFIRMED`。条件は影響額の絶対値 1.0 以上 AND 割合 30.0 以上、DAILY。既存のモニター (`LastUpdatedDate` は 2026-12-10 のまま) と既存の US$100 / 40% 購読は変更なし |
+| ピッカーの SNS | メール購読を追加し、`list-subscriptions-by-topic` で `PendingConfirmation` を確認。80% / 100% には SNS と直接 EMAIL が併存 |
+| コミット対象 | 新規 2 ファイルとドキュメントだけ。`translator-stack.ts` / `app.ts` はリポジトリ版と一致。
+
+### 確かめていないこと (正直に)
+
+- **メール配信そのもの。** SNS の確認が未完了なので、予算・異常の通知メールが実際に届くことは試していない。確認リンクのクリックはオーナー操作。異常購読は `CONFIRMED` だが、通知本文の受信確認ではない。
+- **請求データとの一致。** Budgets / Cost Explorer / 異常検知の元データは最大 24 時間遅れる。日次予算の実績値、異常検知の発火、閾値超過時の通知は未検証。意図的に US$10 を使う検証はしていない。
+- **按分。** 予算と異常モニターはアカウント単位で、re:Translate とピッカーの利用を分けられない。アカウント内の他の AI 利用も含む。
+- **監視費用の実測。** 約 US$0.30〜1.00/月は概算で、請求データでは確認していない。
+- コンソールの AI cost governance (ほぼリアルタイムの AI 支出、AI 予算、アカウント単位の Bedrock ブロック) は紹介とリンクの記載のみで、有効化していない。
+
+詳細は [COST_VISIBILITY.md](../COST_VISIBILITY.md)。
