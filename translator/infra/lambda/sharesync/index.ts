@@ -26,6 +26,8 @@ export interface Store {
   refundAttempt(rec: ShareRec, since: number): Promise<void>;
   countView(rec: ShareRec, now: number): Promise<void>;
   getJson(key: string): Promise<unknown | undefined>;
+  /** Raw bytes of one object; 'too_large' (body not read) when ContentLength exceeds maxBytes, undefined when missing. */
+  getBytes(key: string, maxBytes: number): Promise<Uint8Array | 'too_large' | undefined>;
   presign(key: string, seconds: number): Promise<string>;
 }
 
@@ -40,7 +42,7 @@ export const PRESIGN_SECONDS = 300;
 const SHARE_ID_RE = /^[0-9a-f-]{36}$/i;
 const SYNC_ID_RE = /^[0-9a-z-]{1,48}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const HASH_RE = /^[0-9a-f]{40}$/;
+export const HASH_RE = /^[0-9a-f]{40}$/;
 
 type Body = { ok: true; [k: string]: unknown } | { ok: false; error: string; message: string; wrong?: boolean; retryAfterSec?: number };
 const json = (body: Body): FnUrlResult => ({
