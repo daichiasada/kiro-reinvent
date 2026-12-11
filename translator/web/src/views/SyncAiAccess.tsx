@@ -47,7 +47,7 @@ export function SyncAiAccess({ shareId }: { shareId: string }) {
   return (
     <section data-testid="tl-sync-ai">
       <Heading level={5}>AI用アクセス</Heading>
-      <Text size="sm" color="secondary" textWrap="pretty">人間の共有のパスコードとは別の、AI 専用のトークンです。AI は共有と同じ内容 (最後の同期時点、非表示とごみ箱を除く) を読み取り専用で読めます。画像は含まれません。</Text>
+      <Text size="sm" color="secondary" textWrap="pretty">人間の共有のパスコードとは別の、AI 専用のトークンです。AI は共有と同じ内容 (最後の同期時点、非表示とごみ箱を除く) を読み取り専用で読めます。Markdown に画像は含まれません。MCP では get_photo で、縮小した写真を1枚ずつ取得できます。</Text>
       {err && <Banner status="error" title={err} collapsible={false} />}
       <TextInput label={`名前 (例: Kiro。${AI_LABEL_MAX} 文字まで)`} value={label} onChange={setLabel} width="100%" data-testid="tl-sync-ai-label" />
       <SegmentedControl label="有効期限" value={expiry} onChange={(v) => setExpiry(v as typeof expiry)}>

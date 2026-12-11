@@ -2,7 +2,7 @@
 // Lambda Function URL, AuthType NONE: the AI token (`rts_...`, minted per share in the app) is the only credential. It reads only
 // the projection of the last cloud sync (hidden items, the trash and unsynced data are not in it) and never the backup bucket.
 // POST = JSON-RPC, GET = 405. Nothing is written except lastUsedAt on the token row. Logs never contain tokens, arguments or content.
-import { authenticate, type Deps } from './auth';
+import { allowImage, authenticate, type Deps } from './auth';
 import { loadProjection } from './data';
 import { getPrompt, PROMPTS } from './prompts';
 import { ArgError, callTool, toolList } from './tools';
@@ -81,7 +81,7 @@ export function makeHandler(deps: Deps) {
             out = ok({ content: [{ type: 'text', text: JSON.stringify({ error: 'not_synced', message: 'まだ同期されていません。作成者がクラウド同期をすると読めるようになります。' }) }] });
             break;
           }
-          out = ok(await callTool(params.name, params.arguments, proj, a.share));
+          out = ok(await callTool(params.name, params.arguments, proj, a.share, { allowImage: () => allowImage(a.row.sk, deps.now()) }));
           break;
         }
         default: out = rpcError(id, -32601, 'Method not found');

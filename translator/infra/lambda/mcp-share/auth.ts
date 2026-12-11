@@ -3,7 +3,7 @@
 import { AI_TOKEN_RE, sha256Hex, type AiTokenRow, type Store } from '../sharesync/index';
 import type { ShareRec } from '../sharesync/passcode';
 
-export type Deps = Pick<Store, 'findAiToken' | 'touchAi' | 'findShare' | 'getPointer' | 'getJson'> & { now(): number };
+export type Deps = Pick<Store, 'findAiToken' | 'touchAi' | 'findShare' | 'getPointer' | 'getJson' | 'getBytes'> & { now(): number };
 export const IDENTITY_RE = /^us-west-2:[0-9a-f-]{36}$/;
 
 // Fixed-window counters kept in the container (same coarse brake as lambda/mcp/auth.ts).
@@ -22,6 +22,9 @@ function hit(key: string, limit: number, now: number, count = true): boolean {
   if (count) b.n++;
   return true;
 }
+// Images cost more bandwidth than text, so each token also has its own smaller budget.
+const IMAGE_LIMIT = 20;
+export const allowImage = (rowSk: string, now: number): boolean => hit(`i:${rowSk}`, IMAGE_LIMIT, now);
 export const resetLimits = () => buckets.clear();
 
 export type AuthResult =

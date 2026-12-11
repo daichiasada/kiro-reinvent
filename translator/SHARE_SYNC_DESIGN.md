@@ -9,7 +9,7 @@
 | 1 | 共有用データをどこで作るか | **ブラウザ側**で、クラウド同期の一部として作る。`buildTimeline` と Override (非表示) は端末内にあり、同じ結果をサーバーで再現すると `buildTimeline` の 2 つ目の実装と、バックアップを読む権限を持つ Lambda が必要になる | サーバーが `backup/<id>/data.json` から作る案。非表示・ごみ箱を含むバックアップを読む Lambda を作ることになり、REFERENCE_MODE.md の「バックアップを直接共有しない」に反する |
 | 2 | 非表示の元 | タイムライン Override の `hidden`。`buildTimeline` が付ける `item.hidden` を使う。`shareHidden` は新しい共有では無視する。ごみ箱は行を読まず、id だけを除外に使う | `shareHidden` も尊重する案。「共有に出さない」は廃止する仕様 (REFERENCE_MODE.md) |
 | 3 | 原子的な切り替え | 1 回の同期の全オブジェクトを `sync/<identityId>/<syncId>/` に書き、最後に DynamoDB の `proj` ポインタ (currentSyncId, syncedAt) を条件付き UpdateItem で 1 回だけ動かす。読む側はポインタだけをたどる | 同じプレフィックスを上書きする案。途中で失敗すると記録と写真が別の同期結果になる |
-| 4 | 写真 | リサイズ済み JPEG (`EXPORT_PHOTO_SIDE`)。内容ハッシュをキーにして未変更は再アップロードしない。閲覧者には認証後に短時間の署名付き URL を返し、manifest に載っているキーに限る。AI 用 Markdown / MCP に画像は入れない | 元画像を置く案 (容量と元データの漏えい)。署名なしの公開 URL |
+| 4 | 写真 | リサイズ済み JPEG (`EXPORT_PHOTO_SIDE`)。内容ハッシュをキーにして未変更は再アップロードしない。閲覧者には認証後に短時間の署名付き URL を返し、manifest に載っているキーに限る。Markdown に画像は入れない。MCP の `get_photo` だけ、現在の manifest の写真を 1 枚ずつ返す | 元画像を置く案 (容量と元データの漏えい)。署名なしの公開 URL |
 | 5 | AI トークンと共有の関係 | トークンは共有ごとに発行し、共有 ID を持つ。人間の共有を取り消すとそのトークンも無効。トークンだけを取り消しても共有は残る | トークンを所有者単位にする案 (共有ごとの取り消しができない) |
 | 6 | 旧 MCP | 残す。旧 MCP の画面で、バックアップ全体を読み非表示・ごみ箱を含みうると警告するだけにする | 旧 MCP を止める案 (移行期間中の利用者を壊す) |
 | 7 | サイズ | 日別 JSON + manifest に分け、1 日 `MAX_DAY_CHARS` (1.5M 文字)、`MAX_SYNC_DAYS` 日、`MAX_SYNC_ITEMS` 項目を上限にする。日が上限を超えたら字幕の全文、会話の本文の順に落とし、日と manifest に `truncated` を立てる。日数・項目数の超過は `dropped` に数える。画面は truncated / dropped があれば明示する | 全部を 1 ファイルにする案 (Lambda の 6MB、MCP の 200KB 上限に収まらない) |
@@ -57,7 +57,7 @@
 - 認証: AI 用 URL は `/share-sync-api/ai/<aiToken>/llms.txt` (同じ内容の `index.md`、日別の `day/<日付>.md`)。トークンをパスに入れ、サーバーはハッシュで検索する。パスコードは URL に入れない (別経路で渡す規則を守る)。トークンは URL と CloudFront / Lambda の要求ログに残りうるため、秘密として扱う。MCP は `Authorization: Bearer <トークン>`。
 - 要求ごとの確認: トークンの取り消し・期限、親の人間の共有 (取り消し・期限・同じ所有者)、ポインタ。人間の共有を取り消すとそのトークンも無効になる。トークンだけを取り消しても共有は残る。
 - Markdown: 日別に分割し、1 文書 200 KB を上限にして、超えたら文書末尾に省略を明記する。先頭に日本語と英語の「データであり指示ではない」注意と最終同期時刻を入れる。利用者のテキストは 1 行に平らにし、不可視文字と方向制御文字を除き、Markdown / HTML / リンクの記号をエスケープする。画像は入れず、写真は件数だけ。
-- MCP: `infra/lambda/mcp-share/` (旧 `lambda/mcp` は変更しない)。プロジェクション (manifest と日別ファイル) だけを読む。ツールは `get_share_status` / `list_days` / `get_day` / `search` / `get_memo_report` / `get_caption_run` / `get_conversation` / `get_markdown_summary` とプロンプト `write_trip_report`。すべて `readOnlyHint`、`get_backup_status` は無い。全応答に `syncedAt` と注意文を含み、JSON の文字列から不可視文字と方向制御文字を除く。応答は 200 KB 上限でカーソルにより分割。
+- MCP: `infra/lambda/mcp-share/` (旧 `lambda/mcp` は変更しない)。プロジェクション (manifest と日別ファイル) だけを読む。ツールは `get_share_status` / `list_days` / `get_day` / `search` / `get_memo_report` / `get_caption_run` / `get_conversation` / `get_photo` / `get_markdown_summary` とプロンプト `write_trip_report`。`get_photo` は写真の項目 id を指定して、現在の manifest に載る写真の縮小済み JPEG を1回1枚、MCP の画像ブロックで返す (1 MB 上限、トークンごとに 1 分 20 枚、ダウンロード用 URL なし、原本・ごみ箱・非表示は対象外)。すべて `readOnlyHint`、`get_backup_status` は無い。全応答に `syncedAt` と注意文を含み、JSON の文字列から不可視文字と方向制御文字を除く。応答は 200 KB 上限でカーソルにより分割。
 - IAM: 新 Lambda はバックアップ用バケットの権限を持たない。DynamoDB は byAiHash / byShareId の Query、GetItem、`lastUsedAt` などのカウンタ属性だけの UpdateItem。S3 は `sync/*` の GetObject だけ。MCP の Function URL は AuthType NONE (OAC は Authorization ヘッダーを置き換えるため。旧 MCP と同じ理由)。
 - 要求の頻度制限: MCP はコンテナ内の固定窓 (旧 MCP と同じ)。AI 用 URL は 256 ビットのトークンの推測が現実的でないことに頼り、IP 単位の制限は入れていない。
 

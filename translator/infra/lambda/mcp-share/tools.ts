@@ -3,7 +3,7 @@
 import { clean, dayMarkdown, laStamp, NOTICE } from '../sharesync/markdown';
 import type { DayDoc } from '../sharesync/markdown';
 import type { ShareRec } from '../sharesync/passcode';
-import { DAY_RE, type Projection } from './data';
+import { DAY_RE, MAX_IMAGE_BYTES, type Projection } from './data';
 
 export const MAX_RESPONSE_BYTES = 200_000;
 const PAGE_BUDGET = 150_000;
@@ -11,7 +11,11 @@ const MAX_FIELD = 20_000;
 export class ArgError extends Error {}
 
 type Schema = { type: 'object'; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
-export interface Tool { name: string; description: string; inputSchema: Schema; run(args: Record<string, unknown>, p: Projection, share: ShareRec): Promise<Record<string, unknown>> }
+export interface Tool { name: string; description: string; inputSchema: Schema; run(args: Record<string, unknown>, p: Projection, share: ShareRec, ctx: ToolCtx): Promise<Record<string, unknown>> }
+/** Per-call context. allowImage is the per-token image budget. */
+export interface ToolCtx { allowImage(): boolean }
+/** A tool returns its image under this key; callTool turns it into an MCP image block and keeps it out of the JSON text. */
+const IMAGE = '__image';
 
 const ID_RE = /^[\w:.@-]{1,200}$/;
 function optStr(a: Record<string, unknown>, k: string, max: number): string | undefined {
@@ -98,7 +102,7 @@ export const TOOLS: Tool[] = [
     title: clip(share.title, 100), shareExpiresAt: typeof share.expiresAt === 'number' ? iso(share.expiresAt) : null,
     period: p.manifest.period ?? null, counts: p.manifest.counts ?? null, dropped: p.manifest.dropped ?? null,
     truncatedDays: p.manifest.days.filter((d) => d.truncated).map((d) => d.date),
-    notIncluded: ['非表示にした項目', 'ごみ箱の項目', '最後のクラウド同期以降の記録', '写真の画像データ (件数と説明文のみ)'],
+    notIncluded: ['非表示にした項目', 'ごみ箱の項目', '最後のクラウド同期以降の記録', '写真の原本 (画像は get_photo で縮小済み JPEG を1枚ずつ取得できる)'],
   })),
 
   tool('list_days', '記録がある日 (ラスベガス時間) と、日ごとの件数。', {}, async (_a, p) => ({
@@ -185,6 +189,24 @@ export const TOOLS: Tool[] = [
     return { id: f.k, day: f.date, title: clip(f.c.title, 200), lines: pg.rows, totalLines: lines.length, nextCursor: pg.nextCursor };
   }),
 
+  tool('get_photo', '写真の項目 id (get_day や search の id) を指定して、縮小済み (長辺 1280px) の JPEG を1枚返す。原本は含まれない。', {
+    id: { type: 'string', description: '写真項目の id (kind が photo のもの)' }, day: DAYP,
+  }, async (a, p, _share, ctx) => {
+    const id = optId(a, 'id');
+    if (!id) throw new ArgError('id: required');
+    const day = optDay(a, 'day');
+    const found = (await eachDay(p, day ? [day] : dates(p), (doc, date) => doc.items.filter((i) => i.id === id && i.kind === 'photo' && i.photo).map((i) => ({ i, date })))).at(0);
+    if (!found) throw new ArgError('photo not found');
+    if (!ctx.allowImage()) return { error: 'image_rate_limited', message: '画像の取得回数が多すぎます。1分ほど待ってから再度試してください。' };
+    const bytes = await p.photo(found.i.photo!);
+    if (bytes === 'too_large') return { error: 'image_too_large', message: `画像が大きすぎるため返せません (上限 ${MAX_IMAGE_BYTES} バイト)。` };
+    if (!bytes) return { error: 'image_unavailable', message: 'この写真の画像は共有に含まれていません。' };
+    return {
+      id, day: found.date, atLV: `${found.date} ${laStamp(found.i.start).time}`, caption: clip(found.i.title, 200), bytes: bytes.length,
+      [IMAGE]: { data: Buffer.from(bytes).toString('base64'), mimeType: 'image/jpeg' },
+    };
+  }),
+
   tool('get_markdown_summary', 'ある日の記録を Markdown にまとめて返す (セッション、メモ、写真の説明文、会話と字幕)。', { day: DAYP }, async (a, p, share) => {
     const day = optDay(a, 'day');
     if (!day) throw new ArgError('day: required');
@@ -194,21 +216,24 @@ export const TOOLS: Tool[] = [
 ];
 
 /** Runs a tool and wraps the result for MCP; every result states the sync time and carries the notice. */
-export async function callTool(name: string, args: unknown, p: Projection, share: ShareRec) {
+export async function callTool(name: string, args: unknown, p: Projection, share: ShareRec, ctx: ToolCtx) {
   const t = TOOLS.find((x) => x.name === name);
   if (!t) return undefined;
   if (args !== undefined && (typeof args !== 'object' || args === null || Array.isArray(args))) throw new ArgError('arguments: object expected');
   const a = (args ?? {}) as Record<string, unknown>;
   for (const k of Object.keys(a)) if (!(k in t.inputSchema.properties)) throw new ArgError(`unknown argument: ${k}`);
+  const { [IMAGE]: image, ...rest } = await t.run(a, p, share, ctx) as Record<string, unknown> & { [IMAGE]?: { data: string; mimeType: string } };
   const result = {
     syncedAt: iso(p.syncedAt),
     syncNote: 'これは最後のクラウド同期時点の共有内容です。非表示・ごみ箱・それ以降の記録は含まれません。',
     notice: NOTICE.replace(/> \*\*[^*]+\*\* /g, '').replace(/\n/g, ' '),
-    ...(await t.run(a, p, share)),
+    ...rest,
   };
   let text = JSON.stringify(result);
-  if (Buffer.byteLength(text) > MAX_RESPONSE_BYTES) text = JSON.stringify({ syncedAt: result.syncedAt, error: 'result too large; narrow the request' });
-  return { content: [{ type: 'text', text }] };
+  let tooBig = false;
+  if (Buffer.byteLength(text) > MAX_RESPONSE_BYTES) { tooBig = true; text = JSON.stringify({ syncedAt: result.syncedAt, error: 'result too large; narrow the request' }); }
+  // The 200 KB cap above covers the text block only; the image is bounded by MAX_IMAGE_BYTES.
+  return { content: [{ type: 'text', text }, ...(image && !tooBig ? [{ type: 'image', data: image.data, mimeType: image.mimeType }] : [])] };
 }
 
 export const toolList = () => TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } }));

@@ -95,5 +95,16 @@ export const awsStore: Store = {
       throw e;
     }
   },
+  async getBytes(key, maxBytes) {
+    try {
+      const r = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+      if (typeof r.ContentLength !== 'number' || r.ContentLength > maxBytes) { (r.Body as { destroy?: () => void } | undefined)?.destroy?.(); return 'too_large'; }
+      return await r.Body!.transformToByteArray();
+    } catch (e) {
+      const n = (e as { name?: string }).name;
+      if (n === 'NoSuchKey' || n === 'NotFound') return undefined;
+      throw e;
+    }
+  },
   presign: (key, seconds) => getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: seconds }),
 };
