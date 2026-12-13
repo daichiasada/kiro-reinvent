@@ -1,6 +1,6 @@
 # 同期するReadOnly共有の設計判断
 
-> **状態**: コードは実装済み。デプロイと実機の確認はまだ。仕様は [REFERENCE_MODE.md](REFERENCE_MODE.md) と [AI_ACCESS.md](AI_ACCESS.md)。ここでは、その仕様を実装するときに決めた判断と、退けた案を記録する。
+> **状態**: コードは実装済みで、本番にデプロイ済み。実在する共有での最初の通し確認と実機の確認は、所有者の確認待ち。仕様は [REFERENCE_MODE.md](REFERENCE_MODE.md) と [AI_ACCESS.md](AI_ACCESS.md)。ここでは、その仕様を実装するときに決めた判断と、退けた案を記録する。
 
 ## 判断一覧
 
@@ -81,4 +81,4 @@
 - (初版) ロールバック: 新リソースはすべて追加なので、新しい CloudFront の動作 (`/share-sync-api/*`、`/ref`、`/ref/*`) と web を戻せば、旧共有に影響しない。
 - 閲覧専用化の変更のデプロイ手順、確認、ロールバックは [READONLY_APP_SHARE.md](READONLY_APP_SHARE.md)。新しいバケットとテーブルは RETAIN のため残り、データ削除は別途手で行う。
 - 旧方式を止める基準 (案): 新しい共有への移行が済み、旧共有の閲覧と旧 MCP の利用が一定期間なくなったとき。その時点で、旧 MCP の IAM とバックアップ読み取り権限、旧共有の発行を順に外す。
-- 実機で確認できていないこと: デプロイ、CloudFront を通した実際の応答、Playwright (`qa/tests/ja.sharesync.spec.ts` は書いただけで未実行)、AI クライアントからの MCP 接続、大きな共有での同期時間。
+- 実機で確認できていないこと (デプロイ済みだが、実在する共有での最初の通し確認は未実施): CloudFront を通した実際の応答、Playwright (`qa/tests/ja.sharesync.spec.ts` は書いただけで未実行)、AI クライアントからの MCP 接続、大きな共有での同期時間。
