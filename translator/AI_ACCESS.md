@@ -1,6 +1,6 @@
 # AI から出張の記録を読む（共有刷新仕様）
 
-> **状態**: 2026-12-10 の設計刷新。コードは実装済みだが、デプロイ前であり、本番の AI 共有はまだこの仕様ではない (デプロイしたらこの注記を外す)。実装の判断は [SHARE_SYNC_DESIGN.md](SHARE_SYNC_DESIGN.md) を参照。AI 用 URL の実際の形は `/share-sync-api/ai/<AIトークン>/llms.txt` (この文書の `/share-api/<AI用ID>/` は設計時の仮の形)。以下は刷新後の仕様を定める。人間の共有を含む全体の仕様は [REFERENCE_MODE.md](REFERENCE_MODE.md) を参照。
+> **状態**: 2026-12-10 の設計刷新。実装済みで、本番にデプロイ済み。実在する共有での最初の通し確認 (`llms.txt`、MCP の `get_photo`) は、所有者の確認待ち。旧 MCP (`rtm_`) は変更していない。実装の判断は [SHARE_SYNC_DESIGN.md](SHARE_SYNC_DESIGN.md) を参照。AI 用 URL の実際の形は `/share-sync-api/ai/<AIトークン>/llms.txt`。以下は刷新後の仕様を定める。人間の共有を含む全体の仕様は [REFERENCE_MODE.md](REFERENCE_MODE.md) を参照。
 
 AI に記録を読ませる方法は、AI 用 URL（Markdown / `llms.txt`）と MCP の 2 つとする。どちらも **人間の共有と同じ共有用データ**をReadOnlyで読む。
 
@@ -42,9 +42,9 @@ AI 用 URL には、人間のパスコードではなく、推測不能な AI �
 
 ### 形式
 
-- (設計時の仮の形。実際は冒頭のとおり `/share-sync-api/ai/<AIトークン>/...`。`/share-api/` は旧共有で、今は終了の応答だけ)
-- AI 用インデックス: `https://<サイト>/share-api/<AI用ID>/llms.txt`
-- 同じ内容の Markdown: `https://<サイト>/share-api/<AI用ID>/index.md`
+- AI 用インデックス: `https://<サイト>/share-sync-api/ai/<AIトークン>/llms.txt`
+- 同じ内容の Markdown: `https://<サイト>/share-sync-api/ai/<AIトークン>/index.md`
+- (`/share-api/` は旧共有の経路で、今は終了の応答だけを返す)
 - 個別の記録 Markdown: インデックス内のリンクから取得する
 
 インデックスは共有ごとに 1 つとする。旧仕様のように、複数の共有を選んで 1 つのインデックスへ登録する方式は廃止する。共有用データが更新されれば、インデックスとリンク先も同じ同期内容を返す。

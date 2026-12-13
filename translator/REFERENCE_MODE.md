@@ -2,7 +2,7 @@
 
 > **状態 (更新)**: 閲覧画面は専用のビューアをやめ、通常のアプリを閲覧専用で開く方式に変わった (`/#/shared/<共有ID>`、パスコードだけで入る。設計は [READONLY_APP_SHARE.md](READONLY_APP_SHARE.md))。旧スナップショット共有と旧 `/ref/`、`/share/` のビューアは終了した。下の「ReadOnlyの閲覧画面」と「既存の共有リンク」はこの変更を反映している。
 >
-> **状態 (2026-12-10 の設計刷新)**: コードは実装済みだが、デプロイ前であり、本番の共有はまだこの仕様ではない (デプロイしたらこの注記を外す)。実装の判断と手順は [SHARE_SYNC_DESIGN.md](SHARE_SYNC_DESIGN.md) を参照。以下は刷新後に実装する仕様を定める。AI 用の Markdown・`llms.txt`・MCP は [AI_ACCESS.md](AI_ACCESS.md) を参照。
+> **状態 (2026-12-10 の設計刷新)**: 実装済みで、本番にデプロイ済み。旧スナップショット共有と旧 `/ref/`、`/share/` のビューアは終了し、旧 `/share-api/*` は「この共有は終了しました」を返す。旧共有の保存データはまだ削除していない (削除手順は [READONLY_APP_SHARE.md](READONLY_APP_SHARE.md) にあり、所有者の明示的な承認を待つ)。実在する共有での最初の通し確認 (ブラウザで開く、AI 用 URL と MCP) は、所有者の確認待ち。実装の判断と手順は [SHARE_SYNC_DESIGN.md](SHARE_SYNC_DESIGN.md) を参照。以下は刷新後の仕様を定める。AI 用の Markdown・`llms.txt`・MCP は [AI_ACCESS.md](AI_ACCESS.md) を参照。
 
 ## 目的
 
